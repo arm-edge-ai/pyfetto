@@ -46,7 +46,7 @@ def get_device_build(trace: str) -> str:
     return str(df.iloc[0].android_build_fingerprint).split(":")[0]
 
 
-def get_device_cluster_map(trace: str) -> Dict[str, List[int]]:
+def get_cluster_map(trace: str) -> Dict[str, List[int]]:
     """Obtain `cluster_map` from perfetto trace using `cpu` table. Requires
     \"linux.system_info\" in perfetto config file.
 
@@ -57,17 +57,17 @@ def get_device_cluster_map(trace: str) -> Dict[str, List[int]]:
     df = run_query_string(trace, query)
     if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.cpu)):
         raise ValueError(
-            "get_device_cluster_map: provided trace has [NULL]s in cpu table,"
+            "get_cluster_map: provided trace has [NULL]s in cpu table,"
             ' make sure config contains "linux.system_info"'
         )
     elif df.cluster_id.apply(lambda v: v == df.cluster_id.iloc[0]).all():
         logging.warning(
-            "get_device_cluster_map: provided trace has same cluster_id for "
+            "get_cluster_map: provided trace has same cluster_id for "
             "every core, generated cluster_map may not be correct"
         )
 
     logging.warning(
-        "get_device_cluster_map: cluster_map obtained from trace "
+        "get_cluster_map: cluster_map obtained from trace "
         "will not have meaningful cluster names"
     )
     cluster_map: Dict[str, List[int]] = {}
@@ -82,7 +82,7 @@ def get_device_cluster_map(trace: str) -> Dict[str, List[int]]:
     return cluster_map
 
 
-def get_device_freq_ranges(trace: str) -> List[Tuple[int, int]]:
+def get_freq_ranges(trace: str) -> List[Tuple[int, int]]:
     """Obtain `freq_ranges` from perfetto trace using
     `cpu_available_frequencies` table. Requires \"linux.system_info\"
     in perfetto config file.
@@ -98,13 +98,13 @@ def get_device_freq_ranges(trace: str) -> List[Tuple[int, int]]:
     df = run_query_string(trace, query)
     if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.freq)):
         raise ValueError(
-            "get_device_freq_ranges: provided trace has [NULL]s in "
+            "get_freq_ranges: provided trace has [NULL]s in "
             'cpu_available_frequencies table, make sure config contains "linux'
             '.system_info"'
         )
     if _same(df.cluster_id):
         logging.warning(
-            "get_device_cluster_map: provided trace has same cluster_id for "
+            "get_cluster_map: provided trace has same cluster_id for "
             "every core, generated freq_ranges may not be correct"
         )
 
