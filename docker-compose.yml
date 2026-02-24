@@ -1,0 +1,24 @@
+services:
+  test-unit:
+    build: .
+    volumes:
+      - .:/app
+    command: uv run pytest --tb=short -q -m "not integration"
+
+  test-integration:
+    build: .
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    command: >
+      bash -c "
+        uv run python tests/download-traces.py &&
+        uv run pytest --run-integration --tb=short
+      "
+
+  lint:
+    build: .
+    volumes:
+      - .:/app
+    command: sh -c "uv run ruff check . && uv run ruff format --check ."

@@ -1,0 +1,245 @@
+"""Tests for idle/freq calculation with different starting trace conditions.
+
+Handwritten synthetic events with invented timestamps and frequencies.
+These tests complement test_pyfetto_complex_idle_and_freq.py by covering
+additional starting condition permutations not tested there.
+"""
+
+import pandas as pd
+import pytest
+
+import pyfetto.perfetto_parser.complex as complex_module
+
+BACK_FROM_IDLE_VALUE = 4294967295.0
+
+
+def calculate_activity(
+    raw_trace: pd.DataFrame, cpu_id: int, ts_start=None, ts_end=None
+):
+    cpuidle_df, cpufreq_df, suspend_df = complex_module.build_trace_single_dfs(
+        raw_trace
+    )
+
+    cpuidle_cpu = cpuidle_df[cpuidle_df.cpu == cpu_id].reset_index(drop=True)
+    cpufreq_cpu = cpufreq_df[cpufreq_df.cpu == cpu_id].reset_index(drop=True)
+    suspend_cpu = suspend_df[suspend_df.cpu == cpu_id].reset_index(drop=True)
+
+    ts_series = raw_trace["ts"]
+    if ts_series.is_monotonic_increasing:
+        raw_first_ts = int(ts_series.iloc[0])
+        raw_last_ts = int(ts_series.iloc[-1])
+    else:
+        raw_first_ts = int(ts_series.min())
+        raw_last_ts = int(ts_series.max())
+
+    return complex_module.calculate_idle_and_freq_residency_activity_for_cpu_bounded(
+        cpu_id=cpu_id,
+        cpuidle_cpu=cpuidle_cpu,
+        cpufreq_cpu=cpufreq_cpu,
+        suspend_cpu=suspend_cpu,
+        raw_trace_first_ts=raw_first_ts,
+        raw_trace_last_ts=raw_last_ts,
+        ts_start=ts_start,
+        ts_end=ts_end,
+    )
+
+
+# Starting condition: freq -> idle -> back-from-idle
+# Expected: No unknown frequency (freq known before any active period)
+DATA_FREQ_IDLE_BACK = pd.DataFrame(
+    [
+        {"ts": 1_000_000, "name": "cpufreq", "cpu": 0, "value": 800_000.0},
+        {"ts": 2_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {
+            "ts": 8_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 10_000_000, "name": "cpufreq", "cpu": 0, "value": 600_000.0},
+        {"ts": 11_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {
+            "ts": 18_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 20_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts": 25_000_000, "name": "cpufreq", "cpu": 0, "value": 400_000.0},
+        {"ts": 37_000_000, "name": "cpufreq", "cpu": 0, "value": 200_000.0},
+        {
+            "ts": 50_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 53_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+    ]
+)
+
+# Starting condition: idle -> freq -> back-from-idle
+# Expected: No unknown frequency (freq known before back-from-idle)
+DATA_IDLE_FREQ_BACK = pd.DataFrame(
+    [
+        {"ts": 20_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts": 25_000_000, "name": "cpufreq", "cpu": 0, "value": 400_000.0},
+        {"ts": 37_000_000, "name": "cpufreq", "cpu": 0, "value": 200_000.0},
+        {
+            "ts": 50_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 53_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+    ]
+)
+
+# Starting condition: back-from-idle -> freq -> idle
+# Expected: Some unknown frequency (freq unknown when exiting idle)
+DATA_BACK_FREQ_IDLE = pd.DataFrame(
+    [
+        {
+            "ts": 1_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 2_000_000, "name": "cpufreq", "cpu": 0, "value": 200_000.0},
+        {"ts": 7_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {
+            "ts": 9_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 10_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {
+            "ts": 14_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 17_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {
+            "ts": 23_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 29_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {
+            "ts": 31_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 33_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+    ]
+)
+
+# Starting condition: back-from-idle -> idle -> freq
+# Expected: Some unknown frequency (freq unknown during initial active period)
+DATA_BACK_IDLE_FREQ = pd.DataFrame(
+    [
+        {
+            "ts": 1_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 3_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts": 25_000_000, "name": "cpufreq", "cpu": 0, "value": 1_000_000.0},
+        {
+            "ts": 31_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 33_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {
+            "ts": 37_000_000,
+            "name": "cpuidle",
+            "cpu": 0,
+            "value": BACK_FROM_IDLE_VALUE,
+        },
+        {"ts": 41_000_000, "name": "cpufreq", "cpu": 0, "value": 800_000.0},
+    ]
+)
+
+
+def get_unknown_freq_perc(activity_df: pd.DataFrame) -> float:
+    """Calculate percentage of time at unknown frequency (-1)."""
+    breakdown = complex_module.get_activity_breakdown(activity_df)
+    if breakdown.empty:
+        return 0.0
+    unknown = breakdown[(breakdown["name"] == "cpufreq") & (breakdown["value"] == -1)]
+    if unknown.empty:
+        return 0.0
+    total = breakdown.dur_s.sum()
+    return unknown.dur_s.iloc[0] / total * 100 if total > 0 else 0.0
+
+
+@pytest.mark.parametrize(
+    ("test_name", "raw_trace", "cpu_id", "expected_unknown_freq_pct"),
+    (
+        (
+            "freq_idle_back",
+            DATA_FREQ_IDLE_BACK,
+            0,
+            0.0,
+        ),
+        (
+            "idle_freq_back",
+            DATA_IDLE_FREQ_BACK,
+            0,
+            0.0,
+        ),
+        (
+            "back_freq_idle",
+            DATA_BACK_FREQ_IDLE,
+            0,
+            pytest.approx(3.125),  # 1 ms unknown out of a 32 ms window.
+        ),
+        (
+            "back_idle_freq",
+            DATA_BACK_IDLE_FREQ,
+            0,
+            pytest.approx(5.0),  # 2 ms unknown out of a 40 ms window.
+        ),
+    ),
+)
+def test_starting_trace_scenarios(
+    test_name: str,
+    raw_trace: pd.DataFrame,
+    cpu_id: int,
+    expected_unknown_freq_pct: float,
+):
+    """Test unknown frequency percentage for different trace starting conditions."""
+    activity = calculate_activity(raw_trace, cpu_id)
+    actual_unknown_pct = get_unknown_freq_perc(activity)
+    assert actual_unknown_pct == expected_unknown_freq_pct
+
+
+@pytest.mark.parametrize(
+    ("test_name", "raw_trace", "cpu_id"),
+    (
+        ("freq_idle_back", DATA_FREQ_IDLE_BACK, 0),
+        ("idle_freq_back", DATA_IDLE_FREQ_BACK, 0),
+        ("back_freq_idle", DATA_BACK_FREQ_IDLE, 0),
+        ("back_idle_freq", DATA_BACK_IDLE_FREQ, 0),
+    ),
+)
+def test_activity_has_valid_structure(
+    test_name: str,
+    raw_trace: pd.DataFrame,
+    cpu_id: int,
+):
+    """Test that activity DataFrame has expected columns and non-empty result."""
+    activity = calculate_activity(raw_trace, cpu_id)
+    assert not activity.empty
+    assert "ts" in activity.columns
+    assert "name" in activity.columns
+    assert "cpu" in activity.columns
+    assert "value" in activity.columns
+    assert "dur" in activity.columns
+    assert (activity["dur"] >= 0).all()

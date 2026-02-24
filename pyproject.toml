@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=70.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyfetto"
+version = "0.5.0"
+description = "Performance trace processing and visualization toolkit"
+license = "BSD-3-Clause"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pandas>=1.3.0",
+    "matplotlib",
+    "seaborn",
+    "pandera>=0.18.0",
+    "pydantic>=2.0",
+]
+
+[project.scripts]
+pyfetto = "pyfetto.cli:main"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.1.0",
+    "pre-commit>=3.0.0",
+    "pytest>=8.0.0",
+    "pytest-cov>=4.1.0",
+    "requests>=2.25.0",
+    "dohq-artifactory>=1.0.1",
+    "pyright>=1.1.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["pyfetto*"]
+exclude = ["tests*", "plugins*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E225", "E4", "E7", "E9", "F"]
+ignore = ["E712"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short"
+markers = ["integration: requires trace files"]

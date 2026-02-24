@@ -1,0 +1,21 @@
+*.egg-info/
+*__pycache__*
+.DS_Store
+build/
+dist/
+.ruff_cache
+.idea/
+.idea/pyfetto.iml
+.env
+tests/traces/
+trace_processor
+.coverage
+coverage.xml
+htmlcov/
+*.coverage.*
+pyfetto-pytest-coverage-html.zip
+.venv/
+
+# Plugins
+plugins/*
+!plugins/.gitkeep

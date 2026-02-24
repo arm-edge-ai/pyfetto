@@ -1,0 +1,123 @@
+# Copyright 2022-2024 ARM Ltd. All rights reserved.
+# Use of this source code is governed by the BSD-3-Clause license that can be
+# found in the LICENSE file.
+
+"""Plugin auto-discovery for pyfetto.
+
+Scans the plugins/ directory (relative to repo root) for conforming
+plugin packages and loads their metadata, functions, and CLI handlers.
+"""
+
+import importlib.util
+import logging
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class LoadedPlugin:
+    """Descriptor for a successfully loaded plugin."""
+
+    meta: Any
+    available_functions: dict[str, Callable] = field(default_factory=dict)
+    build_parser: Callable | None = None
+    error: str | None = None
+
+
+def _resolve_plugins_dir(plugins_dir: Path | None = None) -> Path:
+    """Resolve the plugins directory path."""
+    env_path = os.environ.get("PYFETTO_PLUGINS_PATH")
+    if env_path:
+        return Path(env_path)
+    if plugins_dir:
+        return plugins_dir
+    # Default: <repo_root>/plugins/
+    return Path(__file__).parent.parent / "plugins"
+
+
+def _load_module_from_path(name: str, path: Path):
+    """Dynamically load a Python module from a file path."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
+    """Discover and load all plugins from the plugins directory.
+
+    Args:
+        plugins_dir: Path to plugins directory. Defaults to
+                     <repo_root>/plugins/ if not specified.
+                     Can be overridden via PYFETTO_PLUGINS_PATH env var.
+
+    Returns:
+        List of loaded plugin descriptors.
+    """
+    resolved_dir = _resolve_plugins_dir(plugins_dir)
+
+    if not resolved_dir.is_dir():
+        return []
+
+    plugins: list[LoadedPlugin] = []
+
+    for entry in sorted(resolved_dir.iterdir()):
+        if not entry.is_dir():
+            continue
+        init_file = entry / "__init__.py"
+        if not init_file.exists():
+            continue
+
+        plugin_name = entry.name
+        try:
+            module = _load_module_from_path(f"plugins.{plugin_name}", init_file)
+            if module is None:
+                logger.warning(
+                    "Failed to load plugin '%s': bad module spec", plugin_name
+                )
+                continue
+
+            if not hasattr(module, "PLUGIN_META"):
+                logger.warning("Plugin '%s' missing PLUGIN_META, skipping", plugin_name)
+                continue
+
+            if not hasattr(module, "AVAILABLE_FUNCTIONS"):
+                logger.warning(
+                    "Plugin '%s' missing AVAILABLE_FUNCTIONS, skipping",
+                    plugin_name,
+                )
+                continue
+
+            loaded = LoadedPlugin(
+                meta=module.PLUGIN_META,
+                available_functions=module.AVAILABLE_FUNCTIONS,
+            )
+
+            # Optionally load CLI
+            cli_file = entry / "cli.py"
+            if cli_file.exists():
+                try:
+                    cli_module = _load_module_from_path(
+                        f"plugins.{plugin_name}.cli", cli_file
+                    )
+                    if cli_module and hasattr(cli_module, "build_parser"):
+                        loaded.build_parser = cli_module.build_parser
+                except Exception as e:
+                    logger.warning("Plugin '%s' CLI failed to load: %s", plugin_name, e)
+
+            plugins.append(loaded)
+            logger.info("Loaded plugin: %s", plugin_name)
+
+        except Exception as e:
+            logger.warning("Failed to load plugin '%s': %s", plugin_name, e)
+            plugins.append(LoadedPlugin(meta=None, error=str(e)))
+
+    return plugins

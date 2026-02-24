@@ -1,0 +1,79 @@
+# Copyright 2022-2024 ARM Ltd. All rights reserved.
+# Use of this source code is governed by the BSD-3-Clause license that can be
+# found in the LICENSE file.
+
+from typing import Any, List, Dict
+import logging
+import pandas as pd
+
+
+# ---------------------- Data Transformation Operations ---------------------- #
+
+
+def append_df_with_overwrite_check(
+    df: pd.DataFrame,
+    cols_overwrite_check: List[str],
+    rows_data: List[Dict[str, Any]],
+    rows_msgs: List[str],
+) -> pd.DataFrame:
+    """
+    Append `rows_data` to `df` while checking whether there is earlier data in
+    the same categories as `cols_overwrite_check`. If earlier data is detected,
+    the corresponding warning message in `rows_msgs` will be logged.
+    """
+
+    # TODO: add defensive programming if need to be used elsewhere
+
+    for data, msg in zip(rows_data, rows_msgs):
+        # Check if this row is overwriting something
+        query_string = f"ts <= {data['ts']}"
+        for col in cols_overwrite_check:
+            if isinstance(data[col], str):
+                query_string += f"and {col} == '{data[col]}'"
+            else:
+                query_string += f"and {col} == {data[col]}"
+        df_prev = df.query(query_string)
+        if not df_prev.empty:
+            logging.warning(msg)
+
+        # If there is an exact match remove from input dataframe
+        if not df_prev[df_prev["ts"] == data["ts"]].empty:
+            query_string = f"not (ts == {data['ts']}"
+            for col in cols_overwrite_check:
+                if isinstance(data[col], str):
+                    query_string += f"and {col} == '{data[col]}'"
+                else:
+                    query_string += f"and {col} == {data[col]}"
+            query_string += ")"
+            df = df.query(query_string)
+
+    df_append = pd.DataFrame(rows_data)
+    df = pd.concat([df, df_append])
+    df.sort_values(by="ts", inplace=True)
+    return df.reset_index(drop=True)
+
+
+def demo_append_df_with_overwrite_check():
+    """
+    Short program to demonstrate how `append_df_with_overwrite_check` works.
+    """
+
+    df_original = pd.DataFrame(
+        [
+            {"ts": 0, "cpu": 0, "val": 20},
+            {"ts": 1, "cpu": 1, "val": 20},
+            {"ts": 2, "cpu": 0, "val": 20},
+        ]
+    )
+    print("Original DataFrame:")
+    print(df_original)
+
+    df_appended = append_df_with_overwrite_check(
+        df=df_original,
+        cols_overwrite_check=["cpu"],
+        rows_data=[{"ts": 1, "cpu": 1, "val": 10}],
+        rows_msgs=["Data for CPU1 at ts = 1 has been overwritten"],
+    )
+
+    print("Appended DataFrame:")
+    print(df_appended)

@@ -1,0 +1,179 @@
+# Testing
+
+This guide assumes you've completed the development setup in the main [README.md](../README.md).
+
+## Quick Start: Local Unit Tests
+
+Run unit tests with synthetic data (fast, no external dependencies):
+
+```bash
+# Run all unit tests
+uv run pytest
+
+# Run with verbose output
+uv run pytest -v
+
+# Run specific test file
+uv run pytest tests/test_update_cluster_map.py
+
+# Run with coverage report
+uv run pytest --cov=pyfetto --cov-report=html
+```
+
+Unit tests use mocked data and run in seconds. These are the tests that run in pre-commit hooks.
+
+## Docker Integration Tests
+
+Integration tests require real Perfetto trace files from Artifactory.
+
+### Setup
+
+1. Copy the environment template:
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Edit `.env` and add your Artifactory credentials:
+   ```bash
+   export ARTIFACTORY_API_KEY="your-api-key"
+   export ARTIFACTORY_USER="your-username"  # Optional, defaults to $USER
+   ```
+
+### Running Tests
+
+```bash
+# Run unit tests in Docker
+docker compose run test-unit
+
+# Run integration tests in Docker (downloads traces automatically)
+docker compose run test-integration
+```
+
+The Docker environment matches CI and includes all dependencies.
+
+## CI Pipeline
+
+The Jenkinsfile runs the following stages automatically on push:
+
+1. **Setup** - Environment setup via setup-env.sh
+2. **Lint** - ruff check and format validation
+3. **Test** - Downloads traces and runs all tests including integration tests
+
+See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
+
+---
+
+## Writing Tests
+
+### Unit vs Integration Tests
+
+| Type | Data Source | When to Run |
+|------|-------------|-------------|
+| Unit | Synthetic DataFrames (fake data) | Always (fast, local + CI) |
+| Integration | Real Perfetto trace files | On-demand with `--run-integration` |
+
+**Prefer unit tests.** Mock `run_query_string()` to avoid needing trace files.
+
+### Writing Parametrized Tests
+
+Use `@pytest.mark.parametrize` to test multiple scenarios in one function:
+
+```python
+import pytest
+import pandas as pd
+
+@pytest.mark.parametrize(
+    ("test_name", "cluster_map", "present_cpus", "expected"),
+    (
+        (
+            "filter_by_cpus_subset",
+            {"little": [0, 1, 2, 3], "big": [4, 5]},
+            [0, 1, 4],
+            {"little": [0, 1], "big": [4]},
+        ),
+        (
+            "empty_cpus_returns_empty",
+            {"little": [0, 1]},
+            [],
+            {},
+        ),
+    ),
+)
+def test_update_cluster_map(test_name, cluster_map, present_cpus, expected):
+    result = update_cluster_map(cluster_map, present_cpus=present_cpus)
+    assert dict(result) == expected
+```
+
+The `test_name` parameter makes pytest output readable:
+```
+test_update_cluster_map[filter_by_cpus_subset] PASSED
+test_update_cluster_map[empty_cpus_returns_empty] PASSED
+```
+
+### Mocking External Dependencies
+
+Use `monkeypatch` to avoid needing trace files in unit tests:
+
+```python
+def test_get_power_rails(monkeypatch):
+    # Create fake data
+    fake_df = pd.DataFrame([
+        {"ts": 0, "name": "power.rails.cpu", "value": 100},
+        {"ts": 1000, "name": "power.rails.cpu", "value": 150},
+    ])
+
+    # Replace run_query_string with our fake
+    monkeypatch.setattr(
+        "pyfetto.perfetto_parser.complex.run_query_string",
+        lambda trace_file, query: fake_df
+    )
+
+    # Test with dummy path - uses our fake data
+    result = get_power_rails("dummy.pftrace")
+    assert result["value"].mean() == 125
+```
+
+### Marking Integration Tests
+
+```python
+# Mark entire file
+pytestmark = pytest.mark.integration
+
+# Or mark individual test
+@pytest.mark.integration
+def test_with_real_trace():
+    result = get_device_build("tests/traces/yes-sysinfo.pftrace")
+    assert "samsung" in result
+```
+
+### Shared Test Utilities
+
+See `tests/fixtures.py` for reusable factories like `make_cpufreq_timeline()` and `DummyClusterMap`.
+
+---
+
+## Directory Structure
+
+```
+tests/
+    conftest.py          # --run-integration flag, shared fixtures
+    fixtures.py          # make_cpufreq_timeline(), DummyClusterMap, etc.
+    download-traces.py   # Downloads traces from Artifactory
+    traces/              # Trace files (gitignored except .gitkeep)
+    test_*.py            # Test files
+```
+
+---
+
+## Adding New Trace Files
+
+1. Upload trace to Artifactory
+2. Add filename to `tests/download-traces.py`:
+   ```python
+   TRACE_FILES = [
+       "no-sysinfo.pftrace",
+       "yes-sysinfo.pftrace",
+       "your-new-trace.pftrace",  # Add here
+   ]
+   ```
+3. Reference in test: `tests/traces/your-new-trace.pftrace`

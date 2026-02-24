@@ -1,0 +1,8 @@
+{
+  "typeCheckingMode": "basic",
+  "pythonVersion": "3.12",
+  "include": ["pyfetto"],
+  "exclude": ["plugins", "tests"],
+  "reportMissingImports": true,
+  "reportMissingTypeStubs": false
+}
