@@ -22,11 +22,28 @@ uv run pytest --cov=pyfetto --cov-report=html
 
 Unit tests use mocked data and run in seconds. These are the tests that run in pre-commit hooks.
 
-## Docker Integration Tests
+## Integration Tests
 
-Integration tests require real Perfetto trace files from Artifactory.
+Integration tests require real Perfetto trace files and `trace_processor_shell`.
 
-### Setup
+### Running Locally
+
+```bash
+# Run integration tests (requires trace files in tests/traces/)
+uv run pytest --run-integration
+
+# Run only integration tests
+uv run pytest --run-integration -m integration
+
+# Run all tests (unit + integration)
+uv run pytest --run-integration
+```
+
+Integration tests are skipped by default. The `--run-integration` flag enables them.
+
+### Running with Docker
+
+Docker handles trace downloads and dependencies automatically.
 
 1. Copy the environment template:
    ```bash
@@ -39,17 +56,14 @@ Integration tests require real Perfetto trace files from Artifactory.
    export ARTIFACTORY_USER="your-username"  # Optional, defaults to $USER
    ```
 
-### Running Tests
+3. Run tests:
+   ```bash
+   # Run unit tests in Docker
+   docker compose run test-unit
 
-```bash
-# Run unit tests in Docker
-docker compose run test-unit
-
-# Run integration tests in Docker (downloads traces automatically)
-docker compose run test-integration
-```
-
-The Docker environment matches CI and includes all dependencies.
+   # Run integration tests in Docker (downloads traces automatically)
+   docker compose run test-integration
+   ```
 
 ## CI Pipeline
 
