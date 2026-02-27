@@ -545,8 +545,8 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         df = df.ffill(axis=0)
 
         # Find duration in between timestamps
-        df.loc[:, "dur"] = df.index.values
-        df.loc[:, "dur"] = df["dur"].shift(-1) - df["dur"]
+        df["dur"] = df.index.values
+        df["dur"] = df["dur"].shift(-1) - df["dur"]
 
         # Replace missing thread info with "-"
         df.loc[:, "process_name"] = df["process_name"].fillna("-")

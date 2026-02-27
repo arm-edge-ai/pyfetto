@@ -812,7 +812,7 @@ def create_cluster_parallelism_graph(
         cluster = list(cluster_map.keys())[index]
 
         concurrency_palette = uxstyler.palette_mod(
-            bars_per_cluster[index] + 1,
+            int(bars_per_cluster[index]+1),
             uxstyler.COL_GREY.primary,
             uxstyler.COL_BLUE.primary,
         )
