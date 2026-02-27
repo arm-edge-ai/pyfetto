@@ -325,8 +325,8 @@ def get_thread_activity_bounded(
     sched_query = """SELECT process.name AS process_name, thread.name AS thread_name,
                    ts, ts_end, cpu, thread.tid AS pid, process.pid AS tgid
                    FROM sched
-                   INNER JOIN thread USING(utid)
-                   INNER JOIN process USING(upid) ORDER BY ts ASC"""
+                   LEFT JOIN thread USING(utid)
+                   LEFT JOIN process USING(upid) ORDER BY ts ASC"""
     sched = run_query_string(trace_filename, sched_query)
 
     # We do not care about the swapper thread to calculate any of this info -
@@ -637,8 +637,8 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         dtype={
             "process_name": "str",
             "thread_name": "str",
-            "pid": "int",
-            "tgid": "int",
+            "pid": "str",
+            "tgid": "str",
             "cluster": "str",
             "freq": "float",
             "dur": "float",
