@@ -132,14 +132,32 @@ def get_cluster_utilisation_timeline_bounded(
     # Calculate instant utilisation (the contribution to the number of active cores).
     if use_sched:
         # For sched_switch, we check if prev_pid and next_pid are 0 (idle):
-        # If prev_pid is 0, then the current state goes into no-idle from idle.
-        # If next_pid is 0, then the current state goes into idle from no-idle.
+        # If prev_pid is 0 and next_pid is not 0, then the current state goes into active from idle.
+        # If prev_pid is not 0 and next_pid is 0, then the current state goes into idle from active.
+        # Otherwise default should be no change, i.e. active to active or idle to idle.
         sched["comes_from_idle"] = sched.prev_pid == 0
         sched = sched.assign(
             instant_utilisation=lambda d: np.select(
-                [(d.next_pid == 0), d.comes_from_idle, ~d.comes_from_idle], [-1, 1, 0]
+                condlist=[((d.prev_pid == 0) & (d.next_pid != 0)), ((d.prev_pid != 0) & (d.next_pid == 0))],
+                choicelist=[1, -1],
+                default=0,
             )
         )
+        if not sched[(sched.prev_pid == 0) & (sched.next_pid == 0)].empty:
+            logging.warning("Idle-to-idle sched_switch event exists in this trace")
+        # Check result of calculation per cpu:
+        # If CPU was idle to begin with, then cumulative instant_utilisation should be between 0 and 1.
+        # If CPU was not idle to begin with, then cumulative instant_utilisation should be between -1 and 0.
+        for cpu in present_cpus:
+            cpu_active_count_slice = sched[sched.cpu == cpu]["instant_utilisation"].cumsum()
+            if sched[sched.cpu == cpu].iloc[0].prev_pid == 0:
+                assert (cpu_active_count_slice.max() <= 1), "Calculated CPU{} active core count greater than 1".format(cpu)
+                assert (cpu_active_count_slice.min() >= 0), "Calculated CPU{} active core count less than 0".format(cpu)
+            elif sched[sched.cpu == cpu].iloc[0].prev_pid != 0:
+                assert (cpu_active_count_slice.max() <= 0), "Calculated CPU{} active core count greater than 1".format(cpu)
+                assert (cpu_active_count_slice.min() >= -1), "Calculated CPU{} active core count less than 0".format(cpu)
+            else:
+                raise ValueError("Impossible, CPU{} is neither active nor idle at start".format(cpu))
     else:
         # For cpu_idle, we check if idle state is "back from idle":
         # If True, then the current state goes into no-idle from idle.
