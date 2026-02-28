@@ -2502,3 +2502,614 @@ def _create_comparison_chart_helper(
         plt.show()
 
 
+# CPU Utility and Throughput Calculations
+
+def _get_cluster(
+    cpu: int,
+    cluster_map: dict,
+):
+    """
+    Utility function to get cluster name of CPU from cluster map.
+
+    :cpu: CPU number to search for.
+    :cluster_map: Cluster map to search in. E.g. ``{"A55": [0, 1, 2, 3], ...}``.
+
+    Returns name of cluster, otherwise logs an error message and returns an empty string.
+    """
+    for cluster, cpus in cluster_map.items():
+        if cpu in cpus:
+            return cluster
+    logging.error(f"Requested cpu {cpu} does not exist in cluster_map")
+    return ""
+
+def create_utility_heatmap_graph(
+    df_utility_summary: pd.DataFrame,
+    cluster_capacity_map: dict,
+    cluster_map: dict,
+    freq_ranges: list,
+    cpu_color_map=None,
+    title="",
+    transparent=False,
+    darkmode=False,
+    savepath=None,
+):
+    """
+    Create a figure with 3 plots showing system properties when total CPU utility varies.
+    First plot shows percentage of time the system spent in a total utility range.
+    Second plot shows percentage of total CPU utility each CPU supplies.
+    Third plot shows average CPU utility and how utilised a CPU is.
+
+    :df_utility_summary: The pandas dataframe with the data to plot. Get this from |pyfetto.complex_sched.get_cpu_utility_summary|.
+    :cluster_capacity_map: A dict describing the utility capacity of each cluster. Example: |{"A55": 158, ...}|.
+    :cluster_map: A dict describing which CPUs correspond to which cluster.
+    :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
+    :cpu_color_map: Optional dict describing the color each CPU is represented in, in hex format.
+    :title: The suptitle of the figure.
+    :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
+    :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
+    :savepath: The path where to save the chart to disk.
+               The filename is generated automatically, using the title parameter.
+               If string is empty, the chart will not be saved.
+    """
+
+    # Extract required data format from utility summary
+    df_utility_summary = df_utility_summary.copy()
+    utility_range_boundary_labels = [0, *df_utility_summary["util_end"]]
+
+    cpu_labels = []
+    for name in df_utility_summary.columns:
+        if "_avg_util_perc" in name:
+            cpu_labels.append(int(name.replace("_avg_util_perc", "")))
+    cpu_labels.sort()
+    cpu_labels = [str(label) for label in cpu_labels]
+
+    utility_avg_data = df_utility_summary[
+        [f"{cpu}_avg_util" for cpu in cpu_labels]
+    ].copy()
+    utility_avg_data.rename(
+        columns={f"{cpu}_avg_util": cpu for cpu in cpu_labels}, inplace=True
+    )
+
+    utility_avg_cap_perc_data = utility_avg_data.copy()
+    for cpu in cpu_labels:
+        utility_avg_cap_perc_data[cpu] /= cluster_capacity_map[
+            _get_cluster(int(cpu), cluster_map)
+        ]
+
+    dur_perc_data = df_utility_summary[["dur_perc"]].copy().to_numpy().flatten()
+
+    utility_avg_perc_data = df_utility_summary[
+        [f"{cpu}_avg_util_perc" for cpu in cpu_labels]
+    ].copy()
+    utility_avg_perc_data.rename(
+        columns={f"{cpu}_avg_util_perc": cpu for cpu in cpu_labels}, inplace=True
+    )
+
+    cluster_seq = [cluster for cluster in cluster_map.keys()]
+    cluster_max_freq_map = dict([(cluster, max_freq) for cluster, (_, max_freq) in zip(cluster_map.keys(), freq_ranges)])
+
+    # Prep colors and info for per-cpu-related plots
+    # Color selection logic
+    # 1. Assign each color to a cluster.
+    #    a. 4 clusters: blue (littles), orange (low-mids), yellow (high-mids), green (elp).
+    #    b. 3 clusters: blue (littles), orange (mids), green (elp).
+    #    c. 2 clusters: blue (littles), orange (mids).
+    # 2. Assign desaturated colors to CPUs from big numbers down to smaller numbers.
+
+    BLUE_DESAT_TRANSIENT = ["#0091bd", "#65accd", "#9cc7de", "#cee3ee"]
+    ORANGE_DESAT_TRANSIENT = ["#ff6a00", "#ff924f", "#ffb789", "#ffdbc3"]
+    YELLOW_DESAT_TRANSIENT = ["#ffc800", "#ffd55f", "#ffe396", "#fff1cb"]
+    GREEN_DESAT_TRANSIENT = ["#96d600", "#b4e15f", "#cfeb96", "#e8f5cb"]
+
+    if cpu_color_map is None:
+        cpu_color_map = {}
+        # Check if we can accomodate set of cpus with color
+        if 1 <= len(cluster_map) and len(cluster_map) <= 4:
+            for cluster in cluster_map:
+                if 4 < len(cluster_map[cluster]):
+                    raise Exception(
+                        f"This cluster ({cluster}) has more than 4 CPUS so colors cannot be selected \
+                                     automatically. Please provide your own color mapping via cpu_color_map."
+                    )
+        else:
+            raise Exception(
+                f"Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
+                            selected automatically. Please provide your own color mapping via cpu_color_map."
+            )
+
+        # Otherwise we can automatically select colors
+        cpu_cluster_name_map = {}
+        cluster_color_seq = []
+        if len(cluster_seq) == 2:
+            cluster_color_seq = [BLUE_DESAT_TRANSIENT, ORANGE_DESAT_TRANSIENT]
+        elif len(cluster_seq) == 3:
+            cluster_color_seq = [
+                BLUE_DESAT_TRANSIENT,
+                ORANGE_DESAT_TRANSIENT,
+                GREEN_DESAT_TRANSIENT,
+            ]
+        else:
+            cluster_color_seq = [
+                BLUE_DESAT_TRANSIENT,
+                ORANGE_DESAT_TRANSIENT,
+                YELLOW_DESAT_TRANSIENT,
+                GREEN_DESAT_TRANSIENT,
+            ]
+
+        for cluster_ind, cluster in enumerate(cluster_seq):
+            cpus = cluster_map[cluster]
+            cpus.sort(reverse=True)
+            for cpu_ind, cpu in enumerate(cpus):
+                cpu_color_map[f"{cpu}"] = cluster_color_seq[cluster_ind][cpu_ind]
+                cpu_cluster_name_map[f"{cpu}"] = cluster
+    else:
+        # Construct cpu_cluster_name_map
+        cpu_cluster_name_map = {}
+        for cpu in cpu_color_map:
+            cluster = _get_cluster(cpu, cluster_map)
+            if cluster == "":
+                logging.error(
+                    f"cpu value {cpu} specified in cpu_cluster_map does not correspond to a cpu in cluster_map"
+                )
+                return False
+            else:
+                cpu_cluster_name_map[f"{cpu}"] = cluster
+
+    # Graph setup
+    uxs = uxstyler.UxStyler()
+    if darkmode:
+        uxs.set_darkmode(True)
+        plt.style.use("dark_background")
+    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, constrained_layout=True)
+    FIG_WIDTH = (
+        uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
+    )
+    FIG_HEIGHT = (
+        3.7 * 2
+        + (3.8 - 2.3)
+        / (1 / 38 - 1 / 32)
+        * (1 / 38 - 1 / (len(utility_range_boundary_labels) - 1))
+        + 2.3
+    )
+    fig.set_size_inches((FIG_WIDTH, FIG_HEIGHT))
+
+    if title:
+        ax1.set_title(title)
+    else:
+        ax1.set_title(f"CPU Utility Heatmap")
+
+    # Duration ratio plot
+    ETC_COLOR = "#333e48"
+    ax1.bar(
+        [i + 0.5 for i in range(len(utility_range_boundary_labels) - 1)],
+        [i * 100 for i in dur_perc_data],
+        width=0.82,
+        color=ETC_COLOR,
+    )
+    ax1.set_ylabel("Time in Total Util. Range / Total Trace Time [%]")
+    ax1.set_ylim([0, 100])
+    ax1.set_xticks([])
+
+    # Average utility split plot
+    bottom = np.zeros(len(utility_range_boundary_labels) - 1)
+    for cpu in utility_avg_perc_data.columns:
+        ax2.bar(
+            [i + 0.5 for i in range(len(utility_range_boundary_labels) - 1)],
+            utility_avg_perc_data[cpu] * 100,
+            width=0.82,
+            bottom=bottom,
+            color=cpu_color_map[cpu],
+        )
+        bottom += utility_avg_perc_data[cpu] * 100
+    ax2.set_ylabel("Distribution of Avg. Util. [%]")
+    ax2.set_ylim([0, 100])
+    ax2.set_xticks([])
+
+    legend_elem = []
+    cpus = list(utility_avg_perc_data.columns)
+    cpus.sort(reverse=True, key=lambda cpu_str: int(cpu_str))
+    for cpu in cpus:
+        legend_elem.append(
+            mpl.patches.Patch(
+                facecolor=cpu_color_map[cpu],
+                edgecolor="w",
+                label=f"{cpu} / {cpu_cluster_name_map[cpu]}",
+            )
+        )
+    ax2.legend(handles=legend_elem, bbox_to_anchor=(1.01, 0.8), title="CPU # / Cluster")
+
+    # Utilization heatmap plot
+    ax3.pcolor(utility_avg_cap_perc_data.transpose(), cmap="plasma", edgecolor="w")
+
+    range_count = len(utility_range_boundary_labels) - 1
+    if range_count % 2 == 0:
+        utility_tick_positions = [i * 2 for i in range(int(range_count / 2) + 1)]
+    else:
+        utility_tick_positions = [i * 2 for i in range(int(range_count / 2) + 1)] + [
+            range_count
+        ]
+    actual_labels = [utility_range_boundary_labels[i] for i in utility_tick_positions]
+
+    ax3.set_xticks(utility_tick_positions, labels=actual_labels)
+    ax3.set_yticks(
+        [0.5 + i * 1 for i in range(len(cpu_labels))],
+        labels=[f"{cpu}" for cpu in cpu_labels],
+    )
+    ax3.set_aspect("equal")
+    ax3.set_ylim([0, 8])
+    ax3.yaxis.grid()
+
+    ax3b = ax3.twinx()
+    ax3b.set_aspect("equal")
+    ax3b.set_ylim([0, 8])
+    ax3b.set_yticks(
+        [0.5 + i * 1 for i in range(8)],
+        labels=[
+            f"{cluster_capacity_map[_get_cluster(cpu, cluster_map)]} units\n({cluster_max_freq_map[_get_cluster(cpu, cluster_map)]} MHz)"
+            for cpu in range(8)
+        ],
+    )
+    ax3b.yaxis.grid()
+
+    for cpu_ind in range(len(cpu_labels)):
+        for utility_ind in range(len(utility_range_boundary_labels) - 1):
+            perc = utility_avg_cap_perc_data.iloc[utility_ind, cpu_ind]
+            util = utility_avg_data.iloc[utility_ind, cpu_ind]
+            if 0 <= util and perc < 0.56:
+                ax3.text(
+                    utility_ind + 0.5,
+                    cpu_ind + 0.5,
+                    int(np.round(util)),
+                    ha="center",
+                    va="center",
+                    color="w",
+                )
+            elif 0 <= util and 0.56 <= perc:
+                ax3.text(
+                    utility_ind + 0.5,
+                    cpu_ind + 0.5,
+                    int(np.round(util)),
+                    ha="center",
+                    va="center",
+                    color="k",
+                )
+            else:
+                ax3.pcolor(
+                    [utility_ind, utility_ind + 0.999],
+                    [cpu_ind, cpu_ind + 0.999],
+                    [[0.1]],
+                    vmax=1.0,
+                    vmin=0.0,
+                    cmap="binary",
+                    edgecolor="w",
+                    zorder=1000,
+                )
+                ax3.text(
+                    utility_ind + 0.5,
+                    cpu_ind + 0.5,
+                    "-",
+                    ha="center",
+                    va="center",
+                    color="k",
+                    zorder=1001,
+                )
+
+    ax3.set_xlim([0, len(utility_range_boundary_labels) - 1])
+    ax3.set_ylim([0, len(cpu_labels)])
+
+    ax3.set_xlabel("Total CPU Utilization [unit]")
+    ax3.set_ylabel("CPU #")
+    ax3b.set_ylabel("CPU Utility Capacity and Frequency")
+    COLORBAR_PADDING = -0.01 + (0 - 0.015) / (1 / 32 - 1 / 38) * (
+        1 / 32 - 1 / (len(utility_range_boundary_labels) - 1)
+    )
+    plt.colorbar(
+        mappable=mpl.cm.ScalarMappable(cmap="plasma"), ax=ax3b, pad=COLORBAR_PADDING
+    )
+
+    # Save graph
+    plt.show()
+    if savepath is not None:
+        Path(savepath).mkdir(parents=True, exist_ok=True)
+        savename = os.path.join(savepath, "cpuutil-{}.png".format(title))
+        fig.savefig(savename, bbox_inches="tight", transparent=transparent)
+
+
+def create_throughput_heatmap_graph(
+    df_throughput_summary: pd.DataFrame,
+    cpu_throughput_max_dict: dict,
+    cluster_map: dict,
+    freq_ranges: list,
+    cpu_color_map=None,
+    title="",
+    transparent=False,
+    darkmode=False,
+    savepath=None,
+):
+    """
+    Create a figure with 3 plots showing system properties when total CPU throughput varies.
+    First plot shows percentage of time the system spent in a total throughput range.
+    Second plot shows percentage of total instructions each CPU supplies.
+    Third plot shows average CPU throughput and how utilised a CPU is (percentage of throughput against max recorded).
+
+    :df_throughput_summary: The pandas dataframe with the data to plot. Get this from |pyfetto.complex_sched.get_throughput_summary|.
+    :cpu_throughput_max_dict: A dict describing the max recorded throughput of each cpu. Get this from |pyfetto.complex_sched.get_cpu_throughput_max_dict|.
+    :cluster_map: A dict describing which CPUs correspond to which cluster.
+    :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
+    :cpu_color_map: Optional dict describing the color each CPU is represented in, in hex format.
+    :title: The suptitle of the figure.
+    :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
+    :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
+    :savepath: The path where to save the chart to disk.
+               The filename is generated automatically, using the title parameter.
+               If string is empty, the chart will not be saved.
+    """
+
+    # Extract required data format from utility summary
+    df_throughput_summary = df_throughput_summary.copy()
+    throughput_range_boundary_labels = [0, *df_throughput_summary["mips_end"]]
+
+    cpu_labels = []
+    for name in df_throughput_summary.columns:
+        if "_avg_mips" in name:
+            cpu_labels.append(int(name.replace("_avg_mips", "")))
+    cpu_labels.sort()
+    cpu_labels = [str(label) for label in cpu_labels]
+
+    throughput_avg_data = df_throughput_summary[
+        [f"{cpu}_avg_mips" for cpu in cpu_labels]
+    ].copy()
+    throughput_avg_data.rename(
+        columns={f"{cpu}_avg_mips": cpu for cpu in cpu_labels}, inplace=True
+    )
+
+    throughput_max_throughput_perc_data = throughput_avg_data.copy()
+    for cpu in cpu_labels:
+        throughput_max_throughput_perc_data[cpu] /= cpu_throughput_max_dict[cpu]
+
+    dur_perc_data = df_throughput_summary[["dur_perc"]].copy().to_numpy().flatten()
+
+    finst_sum_perc_data = df_throughput_summary[
+        [f"{cpu}_finst_sum_perc" for cpu in cpu_labels]
+    ].copy()
+    finst_sum_perc_data.rename(
+        columns={f"{cpu}_finst_sum_perc": cpu for cpu in cpu_labels}, inplace=True
+    )
+
+    cluster_seq = [cluster for cluster in cluster_map.keys()]
+    cluster_max_freq_map = dict([(cluster, max_freq) for cluster, (_, max_freq) in zip(cluster_map.keys(), freq_ranges)])
+
+    # Prep colors and info for per-cpu-related plots
+    # Color selection logic
+    # 1. Assign each color to a cluster.
+    #    a. 4 clusters: blue (littles), orange (low-mids), yellow (high-mids), green (elp).
+    #    b. 3 clusters: blue (littles), orange (mids), green (elp).
+    #    c. 2 clusters: blue (littles), orange (mids).
+    # 2. Assign desaturated colors to CPUs from big numbers down to smaller numbers.
+
+    BLUE_DESAT_TRANSIENT = ["#0091bd", "#65accd", "#9cc7de", "#cee3ee"]
+    ORANGE_DESAT_TRANSIENT = ["#ff6a00", "#ff924f", "#ffb789", "#ffdbc3"]
+    YELLOW_DESAT_TRANSIENT = ["#ffc800", "#ffd55f", "#ffe396", "#fff1cb"]
+    GREEN_DESAT_TRANSIENT = ["#96d600", "#b4e15f", "#cfeb96", "#e8f5cb"]
+
+    if cpu_color_map is None:
+        cpu_color_map = {}
+        # Check if we can accomodate set of cpus with color
+        if 1 <= len(cluster_map) and len(cluster_map) <= 4:
+            for cluster in cluster_map:
+                if 4 < len(cluster_map[cluster]):
+                    raise Exception(
+                        f"This cluster ({cluster}) has more than 4 CPUS so colors cannot be selected \
+                                     automatically. Please provide your own color mapping via cpu_color_map."
+                    )
+        else:
+            raise Exception(
+                f"Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
+                            selected automatically. Please provide your own color mapping via cpu_color_map."
+            )
+
+        # Otherwise we can automatically select colors
+        cpu_cluster_name_map = {}
+        cluster_color_seq = []
+        if len(cluster_seq) == 2:
+            cluster_color_seq = [BLUE_DESAT_TRANSIENT, ORANGE_DESAT_TRANSIENT]
+        elif len(cluster_seq) == 3:
+            cluster_color_seq = [
+                BLUE_DESAT_TRANSIENT,
+                ORANGE_DESAT_TRANSIENT,
+                GREEN_DESAT_TRANSIENT,
+            ]
+        else:
+            cluster_color_seq = [
+                BLUE_DESAT_TRANSIENT,
+                ORANGE_DESAT_TRANSIENT,
+                YELLOW_DESAT_TRANSIENT,
+                GREEN_DESAT_TRANSIENT,
+            ]
+
+        for cluster_ind, cluster in enumerate(cluster_seq):
+            cpus = cluster_map[cluster]
+            cpus.sort(reverse=True)
+            for cpu_ind, cpu in enumerate(cpus):
+                cpu_color_map[f"{cpu}"] = cluster_color_seq[cluster_ind][cpu_ind]
+                cpu_cluster_name_map[f"{cpu}"] = cluster
+    else:
+        # Construct cpu_cluster_name_map
+        cpu_cluster_name_map = {}
+        for cpu in cpu_color_map:
+            cluster = _get_cluster(cpu, cluster_map)
+            if cluster == "":
+                logging.error(
+                    f"cpu value {cpu} specified in cpu_cluster_map does not correspond to a cpu in cluster_map"
+                )
+                return False
+            else:
+                cpu_cluster_name_map[f"{cpu}"] = cluster
+
+    # Graph setup
+    if darkmode:
+        uxs = uxstyler.UxStyler()
+        uxs.set_darkmode(True)
+        plt.style.use("dark_background")
+    else:
+        plt.style.use("default")
+        uxs = uxstyler.UxStyler()
+        uxs.set_darkmode(False)
+    
+    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, constrained_layout=True)
+    FIG_WIDTH = (
+        uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
+    )
+    FIG_HEIGHT = (
+        3.7 * 2
+        + (3.8 - 2.3)
+        / (1 / 38 - 1 / 32)
+        * (1 / 38 - 1 / (len(throughput_range_boundary_labels) - 1))
+        + 2.3
+    )
+    fig.set_size_inches((FIG_WIDTH, FIG_HEIGHT))
+
+    if title:
+        ax1.set_title(title)
+    else:
+        ax1.set_title(f"CPU Throughput Heatmap")
+
+    # Duration ratio plot
+    ETC_COLOR = "#333e48"
+    ax1.bar(
+        [i + 0.5 for i in range(len(throughput_range_boundary_labels) - 1)],
+        [i * 100 for i in dur_perc_data],
+        width=0.82,
+        color=ETC_COLOR,
+    )
+    ax1.set_ylabel("Active in Total MIPS Range / Total Active [%]")
+    ax1.set_ylim([0, 100])
+    ax1.set_xticks([])
+
+    # Average utility split plot
+    bottom = np.zeros(len(throughput_range_boundary_labels) - 1)
+    for cpu in finst_sum_perc_data.columns:
+        ax2.bar(
+            [i + 0.5 for i in range(len(throughput_range_boundary_labels) - 1)],
+            finst_sum_perc_data[cpu] * 100,
+            width=0.82,
+            bottom=bottom,
+            color=cpu_color_map[cpu],
+        )
+        bottom += finst_sum_perc_data[cpu] * 100
+    ax2.set_ylabel("Distribution of Total Instructions [%]")
+    ax2.set_ylim([0, 100])
+    ax2.set_xticks([])
+
+    legend_elem = []
+    cpus = list(finst_sum_perc_data.columns)
+    cpus.sort(reverse=True, key=lambda cpu_str: int(cpu_str))
+    for cpu in cpus:
+        legend_elem.append(
+            mpl.patches.Patch(
+                facecolor=cpu_color_map[cpu],
+                edgecolor="w",
+                label=f"{cpu} / {cpu_cluster_name_map[cpu]}",
+            )
+        )
+    ax2.legend(handles=legend_elem, bbox_to_anchor=(1.11, 0.75), title="CPU # / Cluster")
+    # ax2.legend(handles=legend_elem, title="CPU # / Cluster")
+
+
+    # Utilization heatmap plot
+    ax3.pcolor(throughput_max_throughput_perc_data.transpose(), cmap="viridis", edgecolor="w")
+
+    range_count = len(throughput_range_boundary_labels) - 1
+    if range_count % 2 == 0:
+        utility_tick_positions = [i * 2 for i in range(int(range_count / 2) + 1)]
+    else:
+        utility_tick_positions = [i * 2 for i in range(int(range_count / 2) + 1)] + [
+            range_count
+        ]
+    actual_labels = [throughput_range_boundary_labels[i] for i in utility_tick_positions]
+
+    ax3.set_xticks(utility_tick_positions, labels=actual_labels)
+    ax3.set_yticks(
+        [0.5 + i * 1 for i in range(len(cpu_labels))],
+        labels=[f"{cpu}" for cpu in cpu_labels],
+    )
+    ax3.set_aspect("equal")
+    ax3.set_ylim([0, 8])
+    ax3.yaxis.grid()
+
+    ax3b = ax3.twinx()
+    ax3b.set_aspect("equal")
+    ax3b.set_ylim([0, 8])
+    ax3b.set_yticks(
+        [0.5 + i * 1 for i in range(8)],
+        labels=[
+            f"{cpu_throughput_max_dict[str(cpu)]:.2f}\n({cluster_max_freq_map[_get_cluster(cpu, cluster_map)]} MHz)"
+            for cpu in range(8)
+        ],
+    )
+    ax3b.yaxis.grid()
+
+    for cpu_ind in range(len(cpu_labels)):
+        for throughput_ind in range(len(throughput_range_boundary_labels) - 1):
+            perc = throughput_max_throughput_perc_data.iloc[throughput_ind, cpu_ind]
+            tput = throughput_avg_data.iloc[throughput_ind, cpu_ind]
+            if 0 <= tput and perc < 0.56:
+                ax3.text(
+                    throughput_ind + 0.5,
+                    cpu_ind + 0.5,
+                    f"{tput:.2f}",
+                    ha="center",
+                    va="center",
+                    color="w",
+                )
+            elif 0 <= tput and 0.56 <= perc:
+                ax3.text(
+                    throughput_ind + 0.5,
+                    cpu_ind + 0.5,
+                    f"{tput:.2f}",
+                    ha="center",
+                    va="center",
+                    color="k",
+                )
+            else:
+                ax3.pcolor(
+                    [throughput_ind, throughput_ind + 0.999],
+                    [cpu_ind, cpu_ind + 0.999],
+                    [[0.1]],
+                    vmax=1.0,
+                    vmin=0.0,
+                    cmap="binary",
+                    edgecolor="w",
+                    zorder=1000,
+                )
+                ax3.text(
+                    throughput_ind + 0.5,
+                    cpu_ind + 0.5,
+                    "-",
+                    ha="center",
+                    va="center",
+                    color="k",
+                    zorder=1001,
+                )
+
+    ax3.set_xlim([0, len(throughput_range_boundary_labels) - 1])
+    ax3.set_ylim([0, len(cpu_labels)])
+
+    ax3.set_xlabel("Total MIPS")
+    ax3.set_ylabel("CPU #")
+    ax3b.set_ylabel("Max Present MIPS and Frequency")
+    COLORBAR_PADDING = -0.01 + (0 - 0.015) / (1 / 32 - 1 / 38) * (
+        1 / 32 - 1 / (len(throughput_range_boundary_labels) - 1)
+    )
+    plt.colorbar(
+        mappable=mpl.cm.ScalarMappable(cmap="viridis"), ax=ax3b, pad=COLORBAR_PADDING
+    )
+
+    # Save graph
+    plt.show()
+    if savepath is not None:
+        Path(savepath).mkdir(parents=True, exist_ok=True)
+        savename = os.path.join(savepath, "cputput-{}.png".format(title))
+        fig.savefig(savename, bbox_inches="tight", transparent=transparent)
+
+
