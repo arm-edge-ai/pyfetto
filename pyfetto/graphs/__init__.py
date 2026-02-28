@@ -11,6 +11,8 @@ from pyfetto.graphs.graphs import (
     create_thread_freq_summary_graph,
     create_thread_summary_comparison_graph,
     create_freq_and_idle_comparison_graph,
+    create_utility_heatmap_graph,
+    create_throughput_heatmap_graph,
 )
 
 __all__ = [
@@ -22,4 +24,6 @@ __all__ = [
     "create_thread_freq_summary_graph",
     "create_thread_summary_comparison_graph",
     "create_freq_and_idle_comparison_graph",
+    "create_utility_heatmap_graph",
+    "create_throughput_heatmap_graph",
 ]
