@@ -26,10 +26,10 @@ def test_get_device_build_pass():
     )
 
 
-def test_get_device_build_fail():
-    with pytest.raises(ValueError) as err:
-        get_device_build(NO_SYSINFO_TRACE)
-    assert err.type is ValueError, "raised error not matched"
+def test_get_device_build_no_sysinfo():
+    assert get_device_build(NO_SYSINFO_TRACE) == "samsung/pa1qxeea/pa1q", (
+        "device fingerprint not matched"
+    )
 
 
 def test_get_cluster_map_pass():
