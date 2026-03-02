@@ -2624,7 +2624,7 @@ def get_cpu_utility_summary(
     """
     Get per CPU utility statistics per utility range.
 
-    :utility_activity: Output from |pyfetto.complex_sched.get_cpu_utility_activity|.
+    :utility_activity: Output from |pyfetto.perfetto_parser.complex.get_cpu_utility_activity|.
     :utility_bin_count: (Default: 24) Number of utility ranges to report summary in.
     :utility_lim: Optional limit to reported utility range. E.g. |(0, 128)|.
 
@@ -3127,7 +3127,7 @@ def calculate_power_activity_per_cpu(
     :param trace_filename: Path of the trace to be parsed.
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :param raw_idle_and_freq_residency: Optional dataframe from |pyfetto.complex.get_raw_idle_and_freq_residency_info|, will run function if not provided.
-    :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.complex_thread.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
+    :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.perfetto_parser.complex.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
 
     :returns: Dataframe with the columns ts, ts_end, dur, cpu_0 - cpu_n.
               cpu_n = power drawn by nth cpu within that period of time (in W).
@@ -3242,8 +3242,8 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     :param ts_end: Optional end timestamp in nanoseconds.
     :param perc_threshold: Optional runtime threshold for threads to be featured in analysis (default: 1.0).
     :param raw_idle_and_freq_residency: Optional dataframe from |pyfetto.complex.get_raw_idle_and_freq_residency_info|, will run function if not provided.
-    :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.complex_thread.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
-    :param power_activity_per_cpu: Optional dataframe from |pyfetto.complex_thread.calculate_power_activity_per_cpu|, will run function if not provided.
+    :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.perfetto_parser.complex.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
+    :param power_activity_per_cpu: Optional dataframe from |pyfetto.perfetto_parser.complex.calculate_power_activity_per_cpu|, will run function if not provided.
     :param thread_activity_bounded: Optional dataframe from |pyfetto.complex.get_thread_activity_bounded|, will run function if not provided.
     :param thread_time_and_cluster_residency_bounded: Optional dataframe from |pyfetto.complex.get_thread_time_and_cluster_residency_bounded|, will run function if not provided.
 
@@ -3439,10 +3439,10 @@ def get_thread_energy_cluster_residency_summary(
     :param ts_start: Optional start timestamp in nanoseconds.
     :param ts_end: Optional end timestamp in nanoseconds.
     :param perc_threshold: Optional runtime threshold for threads to be featured in analysis (default: 1.0).
-    :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Optional dataframe from |pyfetto.complex_thread.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|, will run function if not provided.
+    :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Optional dataframe from |pyfetto.perfetto_parser.complex.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|, will run function if not provided.
     :param raw_idle_and_freq_residency: Optional dataframe from |pyfetto.complex.get_raw_idle_and_freq_residency_info|, will run function if not provided.
-    :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.complex_thread.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
-    :param power_activity_per_cpu: Optional dataframe from |pyfetto.complex_thread.calculate_power_activity_per_cpu|, will run function if not provided.
+    :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.perfetto_parser.complex.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
+    :param power_activity_per_cpu: Optional dataframe from |pyfetto.perfetto_parser.complex.calculate_power_activity_per_cpu|, will run function if not provided.
     :param thread_activity_bounded: Optional dataframe from |pyfetto.complex.get_thread_activity_bounded|, will run function if not provided.
     :param thread_time_and_cluster_residency_bounded: Optional dataframe from |pyfetto.complex.get_thread_time_and_cluster_residency_bounded|, will run function if not provided.
 

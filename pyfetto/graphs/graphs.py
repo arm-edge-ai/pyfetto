@@ -2540,7 +2540,7 @@ def create_utility_heatmap_graph(
     Second plot shows percentage of total CPU utility each CPU supplies.
     Third plot shows average CPU utility and how utilised a CPU is.
 
-    :df_utility_summary: The pandas dataframe with the data to plot. Get this from |pyfetto.complex_sched.get_cpu_utility_summary|.
+    :df_utility_summary: The pandas dataframe with the data to plot. Get this from |pyfetto.perfetto_parser.complex.get_cpu_utility_summary|.
     :cluster_capacity_map: A dict describing the utility capacity of each cluster. Example: |{"A55": 158, ...}|.
     :cluster_map: A dict describing which CPUs correspond to which cluster.
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
@@ -2833,8 +2833,8 @@ def create_throughput_heatmap_graph(
     Second plot shows percentage of total instructions each CPU supplies.
     Third plot shows average CPU throughput and how utilised a CPU is (percentage of throughput against max recorded).
 
-    :df_throughput_summary: The pandas dataframe with the data to plot. Get this from |pyfetto.complex_sched.get_throughput_summary|.
-    :cpu_throughput_max_dict: A dict describing the max recorded throughput of each cpu. Get this from |pyfetto.complex_sched.get_cpu_throughput_max_dict|.
+    :df_throughput_summary: The pandas dataframe with the data to plot. Get this from |pyfetto.perfetto_parser.complex.get_throughput_summary|.
+    :cpu_throughput_max_dict: A dict describing the max recorded throughput of each cpu. Get this from |pyfetto.perfetto_parser.complex.get_cpu_throughput_max_dict|.
     :cluster_map: A dict describing which CPUs correspond to which cluster.
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
     :cpu_color_map: Optional dict describing the color each CPU is represented in, in hex format.
@@ -3127,7 +3127,7 @@ def create_thread_energy_residency_analysis(
 ) -> None:
     """Draw a view of threads vs. energy usage, augmented with cluster information. 
     
-    :param thread_energy_cluster_residency_summary: Dataframe to plot. Obtain from |pyfetto.complex_thread.get_thread_energy_cluster_residency_summary|.
+    :param thread_energy_cluster_residency_summary: Dataframe to plot. Obtain from |pyfetto.perfetto_parser.complex.get_thread_energy_cluster_residency_summary|.
     :param cluster_map: List of cluster map keys in the order of little to big cores. E.g. ['A55', 'A78', 'X1'].
     :param title: Optional title of the figure. Will automatically generate if None.
     :param xlim: Optional limits for x-axis. Will automatically select if None.
@@ -3208,7 +3208,7 @@ def create_thread_slice_power_distribution(
 ) -> None:
     """Draw a view of threads vs. power distribution, augmented with cluster information. 
     
-    :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.complex_thread.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
+    :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.perfetto_parser.complex.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
     :param cluster_map: Dict describing which cpus correspond to which cluster.
     :param title: Optional title of the figure. Will automatically generate if None.
     :param xlim: Optional limits for x-axis. Will be chosen by seaborn if None.
@@ -3280,7 +3280,7 @@ def create_power_frequency_verification(
 ) -> None:
     """Draw a view of power drawn in each slice vs OPP each slice was run at. 
     
-    :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.complex_thread.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
+    :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.perfetto_parser.complex.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
     :param cluster_map: Dict describing which cpus correspond to which cluster.
     :param title: Optional title of the figure. Will automatically generate if None.
     :param xlim: Optional limits for x-axis. Will be chosen by seaborn if None.
@@ -3471,7 +3471,7 @@ def create_scheduling_duration_vs_frequency_analysis(
 ) -> None:
     """Draw a view of threads vs. power distribution, augmented with cluster information. 
     
-    :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.complex_thread.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
+    :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.perfetto_parser.complex.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
     :param cluster_map: Dict describing which cpus correspond to which cluster.
     :param title: Optional title of the figure. Will automatically generate if None.
     :param xlim: Optional limits for x-axis. Will be chosen by seaborn if None.
