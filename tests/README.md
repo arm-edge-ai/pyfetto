@@ -51,9 +51,9 @@ Docker handles trace downloads and dependencies automatically.
    ```
 
 2. Edit `.env` and add your Artifactory credentials:
-   ```bash
-   export ARTIFACTORY_API_KEY="your-api-key"
-   export ARTIFACTORY_USER="your-username"  # Optional, defaults to $USER
+   ```
+   ARTIFACTORY_API_KEY=your-api-key
+   ARTIFACTORY_USER=your-username
    ```
 
 3. Run tests:
