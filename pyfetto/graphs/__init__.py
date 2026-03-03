@@ -13,6 +13,11 @@ from pyfetto.graphs.graphs import (
     create_freq_and_idle_comparison_graph,
     create_utility_heatmap_graph,
     create_throughput_heatmap_graph,
+    create_thread_energy_residency_analysis,
+    create_thread_slice_power_distribution,
+    create_power_frequency_verification,
+    create_scheduling_duration_and_interval_analysis,
+    create_scheduling_duration_vs_frequency_analysis,
 )
 
 __all__ = [
@@ -26,6 +31,11 @@ __all__ = [
     "create_freq_and_idle_comparison_graph",
     "create_utility_heatmap_graph",
     "create_throughput_heatmap_graph",
+    "create_thread_energy_residency_analysis",
+    "create_thread_slice_power_distribution",
+    "create_power_frequency_verification",
+    "create_scheduling_duration_and_interval_analysis",
+    "create_scheduling_duration_vs_frequency_analysis",
 ]
 
 _plugin_graphs_loaded = False
