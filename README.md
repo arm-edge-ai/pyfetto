@@ -88,6 +88,13 @@ graphs.create_thread_summary_graph(
 | Thread IPC | `create_thread_ipc_graphs` | Instructions per cycle per thread |
 | Thread comparison | `create_thread_summary_comparison_graph` | Compare thread residency across two traces |
 | Freq/idle comparison | `create_freq_and_idle_comparison_graph` | Compare OPP residency across two traces |
+| Utility heatmap | `create_utility_heatmap_graph` | Total utility and utility split |
+| Throughput heatmap | `get_cpu_throughput_summary` | Total MIPS and instruction split |
+| Thread energy summary | `get_thread_energy_cluster_residency_summary` | Thread energy and cluster residency |
+| Thread slice power distribution | `get_raw_thread_slice_freq_energy_power_and_cluster_residency_info` | Thread slice energy and cluster residency |
+| Thread slice power and frequency | `create_power_frequency_verification` | Thread slice power and frequency |
+| Thread slice duration and interval | `create_scheduling_duration_and_interval_analysis` | Thread slice duration and interval |
+| Thread slice duration and frequency | `create_scheduling_duration_vs_frequency_analysis` | Thread slice duration and frequency |
 
 <img src="images/concurrency_charts.png" width="900px"/>
 
