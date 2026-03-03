@@ -17,5 +17,4 @@ pyfetto-pytest-coverage-html.zip
 .venv/
 
 # Plugins
-plugins/*
-!plugins/.gitkeep
+plugins/

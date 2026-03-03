@@ -25,8 +25,13 @@ class LoadedPlugin:
 
     meta: Any
     available_functions: dict[str, Callable] = field(default_factory=dict)
+    graph_functions: dict[str, Callable] = field(default_factory=dict)
+    parser_functions: dict[str, Callable] = field(default_factory=dict)
     build_parser: Callable | None = None
     error: str | None = None
+
+
+_cached_plugins: list["LoadedPlugin"] | None = None
 
 
 def _resolve_plugins_dir(plugins_dir: Path | None = None) -> Path:
@@ -54,6 +59,9 @@ def _load_module_from_path(name: str, path: Path):
 def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
     """Discover and load all plugins from the plugins directory.
 
+    Results are cached at the module level so the filesystem scan only
+    happens once per process (when using the default plugins_dir).
+
     Args:
         plugins_dir: Path to plugins directory. Defaults to
                      <repo_root>/plugins/ if not specified.
@@ -62,6 +70,10 @@ def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
     Returns:
         List of loaded plugin descriptors.
     """
+    global _cached_plugins
+    if _cached_plugins is not None and plugins_dir is None:
+        return _cached_plugins
+
     resolved_dir = _resolve_plugins_dir(plugins_dir)
 
     if not resolved_dir.is_dir():
@@ -99,6 +111,8 @@ def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
             loaded = LoadedPlugin(
                 meta=module.PLUGIN_META,
                 available_functions=module.AVAILABLE_FUNCTIONS,
+                graph_functions=getattr(module, "GRAPH_FUNCTIONS", {}),
+                parser_functions=getattr(module, "PARSER_FUNCTIONS", {}),
             )
 
             # Optionally load CLI
@@ -120,4 +134,6 @@ def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
             logger.warning("Failed to load plugin '%s': %s", plugin_name, e)
             plugins.append(LoadedPlugin(meta=None, error=str(e)))
 
+    if plugins_dir is None:
+        _cached_plugins = plugins
     return plugins
