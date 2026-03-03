@@ -9,6 +9,8 @@ from collections import defaultdict
 from typing import Optional
 import intervaltree as ivt
 
+from perfetto.trace_processor import TraceProcessor
+
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_string
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 
@@ -976,7 +978,9 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     return df_summary
 
 
-def get_raw_idle_and_freq_residency_info(trace_filename: str) -> pd.DataFrame:
+def get_raw_idle_and_freq_residency_info(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+) -> pd.DataFrame:
     """Call this function to extract the raw freq/idle info that is needed to be passed
     to calculate_idle_and_freq_residency_activity_for_cpu.
 
@@ -987,11 +991,13 @@ def get_raw_idle_and_freq_residency_info(trace_filename: str) -> pd.DataFrame:
     raw_trace = run_query_string(
         trace_filename,
         "SELECT ts, t.name, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpuidle' OR t.name = 'cpufreq'",
+        trace_processor,
     )
 
     suspend_df = run_query_string(
         trace_filename,
         "select * from slice where category='Suspend/Resume Latency' and (name like '%syscore_resume%' or name like '%timekeeping_freeze%')",
+        trace_processor,
     )
     if len(suspend_df) != 0:
         cols = ["ts", "name", "cpu", "value"]
@@ -1014,16 +1020,20 @@ def get_raw_idle_and_freq_residency_info(trace_filename: str) -> pd.DataFrame:
     return raw_trace
 
 
-def get_present_cpus(trace_filename=None, raw_trace=None) -> list:
+def get_present_cpus(
+    trace_filename=None, raw_trace=None, trace_processor: TraceProcessor | None = None
+) -> list:
     """Find available cpus from perfetto trace or from raw trace.
 
     :trace_filename: str - The filename of the trace to be parsed.
     :raw_trace: pd.DataFrame - The pandas DataFrame returned by get_raw_idle_and_freq_residency_info.
     """
+    print(f"in get_present_cpus - trace_processor: {trace_processor}")
     if trace_filename is not None:
         tmp_df = run_query_string(
             trace_filename,
             "SELECT cpu FROM ftrace_event",
+            trace_processor,
         )
         if tmp_df.empty:
             logging.warning(
@@ -1332,6 +1342,7 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
 
 def get_per_cpu_idle_and_frequency_breakdown_bounded(
     trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
     raw_trace=None,
     ts_start=None,
     ts_end=None,
@@ -1363,16 +1374,22 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
 
     # Get raw trace if not given
     if raw_trace is None:
-        raw_trace = get_raw_idle_and_freq_residency_info(trace_filename)
+        raw_trace = get_raw_idle_and_freq_residency_info(
+            trace_filename, trace_processor
+        )
     else:
         raw_trace = raw_trace.copy(deep=True)
 
-    cpus_present = get_present_cpus(raw_trace=raw_trace)
+    cpus_present = get_present_cpus(
+        raw_trace=raw_trace, trace_processor=trace_processor
+    )
     # Set first and last timestamps if not given
     if ts_start is None:
-        ts_start = run_query(trace_filename, "start_ts").iloc[0].start_ts
+        ts_start = (
+            run_query(trace_filename, "start_ts", trace_processor).iloc[0].start_ts
+        )
     if ts_end is None:
-        ts_end = run_query(trace_filename, "end_ts").iloc[0].end_ts
+        ts_end = run_query(trace_filename, "end_ts", trace_processor).iloc[0].end_ts
 
     # Append initial state for each core that is present in cpus_present
     if len(initial_freqs) != 0:

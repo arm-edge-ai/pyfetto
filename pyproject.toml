@@ -17,6 +17,7 @@ dependencies = [
     "pandera>=0.18.0",
     "pydantic>=2.0",
     "python-dotenv>=1.0.0",
+    "perfetto>=0.16.0",
 ]
 
 [project.scripts]

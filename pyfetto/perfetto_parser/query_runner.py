@@ -13,9 +13,121 @@ import pyfetto.perfetto_parser.databank_of_queries as databank_of_queries
 
 import pandas as pd
 
+from collections import namedtuple
+import pathlib
+from functools import lru_cache
+import weakref
+import logging
+
+from perfetto.trace_processor import TraceProcessor
+import perfetto.trace_processor as tp
+
 TRACE_PROCESSOR_SHELL = os.environ.get("TRACE_PROCESSOR_SHELL", None)
 VERBOSE = os.environ.get("PYFETTO_VERBOSE", None) == "1"
 NON_STRICT = os.environ.get("PYFETTO_NON_STRICT", None) == "1"
+
+_FileSignature = namedtuple("_FileSignature", ["path", "mtime_ns", "size"])
+_FileSignature.__doc__ = """_FileSignature represents identifying metadata for a file.
+It is used to detect when file contents may have changed."""
+
+
+def _build_file_signature(trace_path: str) -> _FileSignature:
+    """Return a file signature for the given filepath.
+
+    The signature consists of:
+    - resolved absolute path
+    - modification time in nanoseconds
+    - file size in bytes
+    """
+    path = pathlib.Path(trace_path).resolve()
+    stat_result = path.stat()
+
+    return _FileSignature(
+        path=str(path),
+        mtime_ns=stat_result.st_mtime_ns,
+        size=stat_result.st_size,
+    )
+
+
+@lru_cache(maxsize=4)
+def _get_trace_processor(filesig: _FileSignature) -> tp.TraceProcessor:
+    """_get_trace_processor returns a trace processor for a given _FileSignature.
+    Caching is used to ensure traces aren't constantly reloaded.
+
+    _get_trace_processor accept a _FileSignature instead of just a file path to avoid
+    cache invalidation issues. If a file is changed, its st_mtime/st_size will
+    change too, and we will create a new trace_processor.
+    """
+
+    tp_binary_path = os.environ.get("TRACE_PROCESSOR_SHELL", None)
+
+    logging.info("TraceProcessor bin_path=%r", tp_binary_path)
+    if tp_binary_path is None:
+        logging.warning(
+            "Warning: no TRACE_PROCESSOR_SHELL specified; letting perfetto SDK pick a default"
+        )
+
+    trace_processor = tp.TraceProcessor(
+        trace=filesig.path,
+        config=tp.TraceProcessorConfig(
+            bin_path=tp_binary_path,
+            ingest_ftrace_in_raw=True,
+        ),
+    )
+
+    # Ensure clean-up when evicted from cache
+    # TODO remove the tp final arg
+    weakref.finalize(trace_processor, type(trace_processor).close, trace_processor)
+
+    return trace_processor
+
+
+def get_trace_processor(trace_path: str) -> tp.TraceProcessor:
+    filesig = _build_file_signature(trace_path)
+    return _get_trace_processor(filesig)
+
+
+def run_query_string_using_tp_python_api(
+    trace_filename: str, query_string: str, trace_processor: TraceProcessor
+) -> pd.DataFrame:
+    """Run a query on a perfetto trace and return it as a pandas DataFrame
+
+    :trace_filename: The path to the perfetto trace on the filesystem
+    :query_string:   A valid SQL query for perfetto
+
+    For example:
+
+    query = "SELECT pid, tid, thread.name AS thread_name,
+        process.name AS process_name
+    FROM thread LEFT JOIN process USING(upid)"
+    pyfetto_legacy.run_query_string("my_trace.pftrace", query)
+    """
+    # TODO remove logging alert below
+    print(" 😀  USING legacy cli subprocess query 😀")
+    # file_signature = _build_file_signature(trace_filename)
+    # trace_processor = _get_trace_processor(file_signature)
+    df = trace_processor.query(query_string).as_pandas_dataframe()
+    if df.empty:
+        logging.debug("Query returned 0 rows: %s", query_string)
+    return df
+
+
+def run_query_string(
+    trace_filename: str,
+    query_string: str,
+    trace_processor: TraceProcessor | None = None,
+) -> pd.DataFrame:
+    print(f"in run_query_string - trace_filename: {trace_filename}")
+    print(f"in run_query_string - query_string: {query_string}")
+    print(f"in run_query_string - trace_processor: {trace_processor}")
+    if isinstance(trace_processor, TraceProcessor):
+        return run_query_string_using_tp_python_api(
+            trace_filename,
+            query_string,
+            trace_processor,
+        )
+    else:
+        return run_query_string_using_cli_subprocess(trace_filename, query_string)
 
 
 def _filter_out_non_ascii_bytes(b):
@@ -122,7 +234,9 @@ def get_trace_processor_shell_binary_command():
     return binary
 
 
-def run_query_string(trace_filename: str, query_string: str) -> pd.DataFrame:
+def run_query_string_using_cli_subprocess(
+    trace_filename: str, query_string: str
+) -> pd.DataFrame:
     """Run a query on a perfetto trace and return it as a pandas DataFrame
 
     :trace_filename: The path to the perfetto trace on the filesystem
@@ -133,7 +247,8 @@ def run_query_string(trace_filename: str, query_string: str) -> pd.DataFrame:
     query = "SELECT pid, tid, thread.name AS thread_name, process.name AS process_name FROM thread LEFT JOIN process USING(upid)"
     pyfetto.run_query_string("my_trace.pftrace", query)
     """
-
+    # TODO remove logging alert below
+    print(" 🥶  USING legacy cli subprocess query 🥶")
     binary = get_trace_processor_shell_binary_command()
 
     with tempfile.TemporaryDirectory() as tempdir:
@@ -185,13 +300,16 @@ def run_query_string(trace_filename: str, query_string: str) -> pd.DataFrame:
         return df
 
 
-def run_query(trace_filename, query_name):
+def run_query(
+    trace_filename, query_name, trace_processor: TraceProcessor | None = None
+):
+    print(f"in run_query - trace_processor: {trace_processor}")
     query_string = databank_of_queries.queries.get(query_name, None)
 
     if query_string is None:
         raise RuntimeError("No query found with name '{}'".format(query_name))
 
-    return run_query_string(trace_filename, query_string)
+    return run_query_string(trace_filename, query_string, trace_processor)
 
 
 def run_query_with_args(trace_filename, query_name, **kwargs):
