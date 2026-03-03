@@ -1,0 +1,44 @@
+# Copyright 2026 ARM Ltd. All rights reserved.
+# Use of this source code is governed by the BSD-3-Clause license that can be
+# found in the LICENSE file.
+
+from pathlib import Path
+import pickle
+
+import pytest
+import pandas as pd
+
+from pyfetto.perfetto_parser.complex import (
+    get_thread_energy_cluster_residency_summary,
+    get_raw_thread_slice_freq_energy_power_and_cluster_residency_info,
+)
+
+
+pytestmark = pytest.mark.integration
+DIR_TRACE = Path(__file__).parent/"traces"
+PATH_TRACE_TEST = DIR_TRACE/"pixel9-youtube-sched-power.pftrace"
+PATH_DATA_THREAD_ENERGY_RESIDENCY = DIR_TRACE/"thread-energy-residency.pickle"
+PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY = DIR_TRACE/"thread-slice-raw-power-residency.pickle"
+PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]} # pixel 9
+
+
+def test_get_thread_energy_cluster_residency_summary():
+    with open(str(PATH_DATA_THREAD_ENERGY_RESIDENCY), "rb") as file:
+        data_out = pickle.load(file)
+
+    out = get_thread_energy_cluster_residency_summary(
+        trace_filename=str(PATH_TRACE_TEST),
+        cluster_map=PIXEL9_CLUSTER_MAP,
+    )
+    assert (type(out) == pd.DataFrame) and (out.equals(data_out))
+
+
+def test_get_raw_thread_slice_freq_energy_power_and_cluster_residency_info():
+    with open(str(PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY), "rb") as file:
+        data_out = pickle.load(file)
+    
+    out = get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
+        trace_filename=str(PATH_TRACE_TEST),
+        cluster_map=PIXEL9_CLUSTER_MAP,
+    )
+    assert (type(out) == pd.DataFrame) and (out.equals(data_out))
