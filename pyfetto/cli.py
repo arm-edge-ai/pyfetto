@@ -9,6 +9,8 @@ import re
 import sys
 from io import StringIO
 
+from dotenv import load_dotenv
+
 from pyfetto.perfetto_parser.databank_of_queries import queries
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
 import pyfetto.perfetto_parser.complex
@@ -149,6 +151,8 @@ def _handle_list(args, plugins=None):
 
 def main():
     """Main CLI entry point."""
+    load_dotenv()
+
     parser, subparsers = build_base_parser()
 
     # Auto-discover and register plugins

@@ -53,9 +53,9 @@ def get_cluster_map(trace: str) -> Dict[str, List[int]]:
     :trace: Path to perfetto trace on filesystem.
     """
 
-    query = "SELECT cluster_id, cpu FROM cpu"
+    query = "SELECT cluster_id, cpu, processor FROM cpu"
     df = run_query_string(trace, query)
-    if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.cpu)):
+    if df.empty or not _valid(df.processor):
         raise ValueError(
             "get_cluster_map: provided trace has [NULL]s in cpu table,"
             ' make sure config contains "linux.system_info"'
