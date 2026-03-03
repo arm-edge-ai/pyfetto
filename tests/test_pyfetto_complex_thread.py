@@ -22,23 +22,28 @@ PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY = DIR_TRACE/"thread-slice-raw-power-r
 PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]} # pixel 9
 
 
-def test_get_thread_energy_cluster_residency_summary():
+@pytest.fixture(scope="module")
+def raw_slice_df():
+    return get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
+        trace_filename=str(PATH_TRACE_TEST),
+        cluster_map=PIXEL9_CLUSTER_MAP,
+    )
+
+
+def test_get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(raw_slice_df):
+    with open(str(PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY), "rb") as file:
+        data_out = pickle.load(file)
+
+    assert (type(raw_slice_df) == pd.DataFrame) and (raw_slice_df.equals(data_out))
+
+
+def test_get_thread_energy_cluster_residency_summary(raw_slice_df):
     with open(str(PATH_DATA_THREAD_ENERGY_RESIDENCY), "rb") as file:
         data_out = pickle.load(file)
 
     out = get_thread_energy_cluster_residency_summary(
         trace_filename=str(PATH_TRACE_TEST),
         cluster_map=PIXEL9_CLUSTER_MAP,
-    )
-    assert (type(out) == pd.DataFrame) and (out.equals(data_out))
-
-
-def test_get_raw_thread_slice_freq_energy_power_and_cluster_residency_info():
-    with open(str(PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY), "rb") as file:
-        data_out = pickle.load(file)
-    
-    out = get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
-        trace_filename=str(PATH_TRACE_TEST),
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        raw_thread_slice_freq_energy_power_and_cluster_residency_info=raw_slice_df,
     )
     assert (type(out) == pd.DataFrame) and (out.equals(data_out))
