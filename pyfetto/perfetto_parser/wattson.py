@@ -37,11 +37,7 @@ def get_timestamp_estimates(trace_file, fill_null: float = np.nan):
     if fill_null is None:
         return estimates_df
 
-    # dealing with downcasting manually, if possible
-    pd.set_option("future.no_silent_downcasting", True)
-    estimates_df = estimates_df.replace(to_replace=NULL, value=fill_null).infer_objects(
-        copy=False
-    )
+    estimates_df = estimates_df.replace(to_replace=NULL, value=fill_null).infer_objects()
 
     return estimates_df
 
