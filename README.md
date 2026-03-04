@@ -85,7 +85,7 @@ graphs.create_thread_summary_graph(
 | Thread frequency summary | `create_thread_freq_summary_graph` | Thread runtime with frequency breakdown |
 | Idle/frequency breakdown | `create_freq_and_idle_graph` | Per-CPU or per-cluster OPP residency |
 | Power rails | `create_power_rails_graph` | Power consumption (Pixel devices) |
-| Thread IPC | `create_thread_ipc_graphs` | Instructions per cycle per thread |
+| Thread IPC | `create_thread_ipc_graphs` | IPC variation over frequency per thread (requires PMU counters) |
 | Thread comparison | `create_thread_summary_comparison_graph` | Compare thread residency across two traces |
 | Freq/idle comparison | `create_freq_and_idle_comparison_graph` | Compare OPP residency across two traces |
 | Utility heatmap | `create_utility_heatmap_graph` | Total utility and utility split |
@@ -101,6 +101,29 @@ graphs.create_thread_summary_graph(
 <img src="images/thread_summary.png" width="350px"/> <img src="images/thread_freq_residency.png" width="400px"/>
 
 <img src="images/OPP_res_per_cpu.png" width="400px"/> <img src="images/OPP_res_per_cluster.png" width="400px"/>
+
+#### Thread IPC graphs
+
+IPC (instructions per cycle) graphs show how IPC varies with frequency for the top threads. This requires a trace recorded with PMU counters (`INST_RETIRED` and `CPU_CYCLES`) -- see the [perfetto config section](#example-perfetto-config) for the required `linux.perf_event_config` data source.
+
+```python
+from pyfetto.perfetto_parser import complex, device_config
+from pyfetto import graphs
+
+perfetto_trace = "path/to/trace.perfetto-trace"
+cluster_map = device_config.get_cluster_map(perfetto_trace)
+
+# Calculate per-thread IPC data (top 5 threads by runtime)
+epsilon = 0.1
+ipc_df = complex.get_per_thread_ipc(
+    perfetto_trace, cluster_map, num_threads=5, epsilon=epsilon
+)
+
+# Plot IPC variation over frequency for each thread
+graphs.create_thread_ipc_graphs(
+    ipc_df, cluster_map, epsilon=epsilon, savepath="output_dir"
+)
+```
 
 ### As a CLI
 
@@ -223,6 +246,31 @@ data_sources: {
             battery_counters: BATTERY_COUNTER_CHARGE
             battery_counters: BATTERY_COUNTER_CURRENT
             collect_power_rails: true
+        }
+    }
+}
+
+# Enable PMU counters for IPC and top-down analysis.
+data_sources: {
+    config {
+        name: "linux.perf_event_config"
+        perf_event_config {
+            timebase {
+                frequency: 200
+                counter: PERF_COUNT_SW_CPU_CLOCK
+                name: "sched/sched_switch"
+            }
+            callstack_sampling {
+                kernel_frames: false
+            }
+            per_cpu_counters {
+                counter: PERF_TYPE_RAW
+                name: "INST_RETIRED"
+            }
+            per_cpu_counters {
+                counter: PERF_TYPE_RAW
+                name: "CPU_CYCLES"
+            }
         }
     }
 }
