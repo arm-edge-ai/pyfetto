@@ -16,10 +16,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pyfetto.perfetto_parser.complex import (
-    get_per_thread_ipc,
-    get_tda_data,
-)
+from pyfetto.perfetto_parser.complex import get_per_thread_ipc
+from plugins.perfetto_parser.tda import get_tda_data
 
 CLUSTER_MAP = {"LITTLE": [0, 1, 2, 3], "MID": [4, 5], "BIG": [6, 7]}
 
@@ -294,9 +292,9 @@ class TestGetTdaData:
         ])
         return pmu, durations, sched
 
-    @patch("pyfetto.perfetto_parser.complex._get_thread_sched_out_samples")
-    @patch("pyfetto.perfetto_parser.complex._get_thread_durations")
-    @patch("pyfetto.perfetto_parser.complex._get_pmu_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_sched_out_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_durations")
+    @patch("plugins.perfetto_parser.tda._get_pmu_samples")
     def test_returns_nested_dict_structure(self, mock_pmu, mock_dur, mock_sched):
         s1_pmu, s1_dur, s1_sched = self._build_stage_data(STAGE1_COUNTERS)
         s2fe_pmu, s2fe_dur, s2fe_sched = self._build_stage_data(STAGE2_FE_COUNTERS)
@@ -314,9 +312,9 @@ class TestGetTdaData:
 
         assert isinstance(result, defaultdict)
 
-    @patch("pyfetto.perfetto_parser.complex._get_thread_sched_out_samples")
-    @patch("pyfetto.perfetto_parser.complex._get_thread_durations")
-    @patch("pyfetto.perfetto_parser.complex._get_pmu_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_sched_out_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_durations")
+    @patch("plugins.perfetto_parser.tda._get_pmu_samples")
     def test_has_entries_for_top_threads_and_all_clusters(self, mock_pmu, mock_dur, mock_sched):
         s1_pmu, s1_dur, s1_sched = self._build_stage_data(STAGE1_COUNTERS)
         s2fe_pmu, s2fe_dur, s2fe_sched = self._build_stage_data(STAGE2_FE_COUNTERS)
@@ -337,9 +335,9 @@ class TestGetTdaData:
             for cluster in PIXEL9_CLUSTER_MAP:
                 assert cluster in result[thread], f"Missing cluster {cluster} for {thread}"
 
-    @patch("pyfetto.perfetto_parser.complex._get_thread_sched_out_samples")
-    @patch("pyfetto.perfetto_parser.complex._get_thread_durations")
-    @patch("pyfetto.perfetto_parser.complex._get_pmu_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_sched_out_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_durations")
+    @patch("plugins.perfetto_parser.tda._get_pmu_samples")
     def test_stage1_categories_present(self, mock_pmu, mock_dur, mock_sched):
         s1_pmu, s1_dur, s1_sched = self._build_stage_data(STAGE1_COUNTERS)
         s2fe_pmu, s2fe_dur, s2fe_sched = self._build_stage_data(STAGE2_FE_COUNTERS)
@@ -364,9 +362,9 @@ class TestGetTdaData:
                         f"Missing stage1 category {cat} for {thread}/{cluster}"
                     )
 
-    @patch("pyfetto.perfetto_parser.complex._get_thread_sched_out_samples")
-    @patch("pyfetto.perfetto_parser.complex._get_thread_durations")
-    @patch("pyfetto.perfetto_parser.complex._get_pmu_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_sched_out_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_durations")
+    @patch("plugins.perfetto_parser.tda._get_pmu_samples")
     def test_stage2_frontend_subcategories_present(self, mock_pmu, mock_dur, mock_sched):
         s1_pmu, s1_dur, s1_sched = self._build_stage_data(STAGE1_COUNTERS)
         s2fe_pmu, s2fe_dur, s2fe_sched = self._build_stage_data(STAGE2_FE_COUNTERS)
@@ -388,9 +386,9 @@ class TestGetTdaData:
                 assert "frontend_core_bound" in fe_children
                 assert "frontend_mem_bound" in fe_children
 
-    @patch("pyfetto.perfetto_parser.complex._get_thread_sched_out_samples")
-    @patch("pyfetto.perfetto_parser.complex._get_thread_durations")
-    @patch("pyfetto.perfetto_parser.complex._get_pmu_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_sched_out_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_durations")
+    @patch("plugins.perfetto_parser.tda._get_pmu_samples")
     def test_stage2_backend_subcategories_present(self, mock_pmu, mock_dur, mock_sched):
         s1_pmu, s1_dur, s1_sched = self._build_stage_data(STAGE1_COUNTERS)
         s2fe_pmu, s2fe_dur, s2fe_sched = self._build_stage_data(STAGE2_FE_COUNTERS)
@@ -412,9 +410,9 @@ class TestGetTdaData:
                 assert "backend_core_bound" in be_children
                 assert "backend_mem_bound" in be_children
 
-    @patch("pyfetto.perfetto_parser.complex._get_thread_sched_out_samples")
-    @patch("pyfetto.perfetto_parser.complex._get_thread_durations")
-    @patch("pyfetto.perfetto_parser.complex._get_pmu_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_sched_out_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_durations")
+    @patch("plugins.perfetto_parser.tda._get_pmu_samples")
     def test_stage1_percentages_sum_to_100(self, mock_pmu, mock_dur, mock_sched):
         """Stage 1 categories (frontend, backend, bad_spec, retiring) should sum to ~100%.
 
@@ -454,9 +452,9 @@ class TestGetTdaData:
                     f"Stage 1 sum for {thread}/{cluster} = {total}, expected 100"
                 )
 
-    @patch("pyfetto.perfetto_parser.complex._get_thread_sched_out_samples")
-    @patch("pyfetto.perfetto_parser.complex._get_thread_durations")
-    @patch("pyfetto.perfetto_parser.complex._get_pmu_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_sched_out_samples")
+    @patch("plugins.perfetto_parser.tda._get_thread_durations")
+    @patch("plugins.perfetto_parser.tda._get_pmu_samples")
     def test_num_threads_controls_output(self, mock_pmu, mock_dur, mock_sched):
         s1_pmu, s1_dur, s1_sched = self._build_stage_data(STAGE1_COUNTERS)
         s2fe_pmu, s2fe_dur, s2fe_sched = self._build_stage_data(STAGE2_FE_COUNTERS)
