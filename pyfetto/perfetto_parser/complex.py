@@ -1586,6 +1586,8 @@ def get_per_cluster_idle_and_frequency_breakdown_bounded(
 def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     trace_path_A,
     trace_path_B,
+    trace_processor_a,
+    trace_processor_b,
     raw_trace_A=None,
     ts_start_A=None,
     ts_end_A=None,
