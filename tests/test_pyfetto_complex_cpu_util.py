@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+"""Integration tests for CPU utility activity and summary."""
+
 from pathlib import Path
 import pickle
 
@@ -30,7 +32,7 @@ def test_get_cpu_utility_activity():
         util_ftrace_event_list=["sched_cpu_util_cfs", "sched_cpu_util_rt"],
         util_arg_set_key_list=["cpu_util", "util"],
     )
-    assert (type(out) == pd.DataFrame) and (out.equals(data_out))
+    assert isinstance(out, pd.DataFrame) and out.equals(data_out)
 
 
 def test_get_cpu_utility_summary():
@@ -42,4 +44,4 @@ def test_get_cpu_utility_summary():
     out = get_cpu_utility_summary(
         utility_activity=data_in,
     )
-    assert (type(out) == pd.DataFrame) and (out.equals(data_out))
+    assert isinstance(out, pd.DataFrame) and out.equals(data_out)

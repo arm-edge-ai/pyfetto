@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+"""Integration tests for CPU throughput activity and summary."""
+
 from pathlib import Path
 import pickle
 
@@ -30,7 +32,7 @@ def test_get_cpu_throughput_activity():
     out = get_cpu_throughput_activity(
         trace_filename=str(PATH_TRACE_CPU_TPUT),
     )
-    assert (type(out) == pd.DataFrame) and (out.equals(data_out))
+    assert isinstance(out, pd.DataFrame) and out.equals(data_out)
 
 
 def test_get_cpu_throughput_max_dict():
@@ -42,7 +44,7 @@ def test_get_cpu_throughput_max_dict():
     out = get_cpu_throughput_max_dict(
         throughput_activity=data_in,
     )
-    assert (type(out) == dict) and (out == data_out)
+    assert isinstance(out, dict) and out == data_out
 
 
 def test_get_cpu_throughput_summary():
@@ -54,4 +56,4 @@ def test_get_cpu_throughput_summary():
     out = get_cpu_throughput_summary(
         throughput_activity=data_in,
     )
-    assert (type(out) == pd.DataFrame) and (out.equals(data_out))
+    assert isinstance(out, pd.DataFrame) and out.equals(data_out)

@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+"""Integration tests for device configuration parsing (build info, cluster map, freq ranges)."""
+
 from pathlib import Path
 
 import pytest
