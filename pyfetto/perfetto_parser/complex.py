@@ -1887,9 +1887,14 @@ def get_power_rails(
         df["energy_uws_diff"] = df["value"].diff()
         df["timediff_ns"] = df["ts"].diff()
         column_name = f"{rail}"
+        df["energy_uws_diff"] = pd.to_numeric(df["energy_uws_diff"], errors="coerce")
+        df["timediff_ns"] = pd.to_numeric(df["timediff_ns"], errors="coerce")
+        df["ts"] = pd.to_numeric(df["ts"], errors="coerce")
+        # avoid divide-by-zero -> make 0 become NaN
+        df.loc[df["timediff_ns"] == 0, "timediff_ns"] = pd.NA
         # Convert ms to seconds
-        df[column_name] = (df["energy_uws_diff"] / 1000000) / (
-            df["timediff_ns"] / 1000000000
+        df[column_name] = (df["energy_uws_diff"] / 1_000_000) / (
+            df["timediff_ns"] / 1_000_000_000
         )
         df.drop(["value", "energy_uws_diff", "timediff_ns"], axis=1, inplace=True)
         df.set_index(["ts"], inplace=True)
