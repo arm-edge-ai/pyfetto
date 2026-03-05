@@ -103,9 +103,7 @@ def run_query_string_using_tp_python_api(
     pyfetto_legacy.run_query_string("my_trace.pftrace", query)
     """
     # TODO remove logging alert below
-    print(" 😀  USING legacy cli subprocess query 😀")
-    # file_signature = _build_file_signature(trace_filename)
-    # trace_processor = _get_trace_processor(file_signature)
+    print(" 😀  USING NEW Perfetto Python API TP")
     df = trace_processor.query(query_string).as_pandas_dataframe()
     if df.empty:
         logging.debug("Query returned 0 rows: %s", query_string)
@@ -117,9 +115,6 @@ def run_query_string(
     query_string: str,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
-    print(f"in run_query_string - trace_filename: {trace_filename}")
-    print(f"in run_query_string - query_string: {query_string}")
-    print(f"in run_query_string - trace_processor: {trace_processor}")
     if isinstance(trace_processor, TraceProcessor):
         return run_query_string_using_tp_python_api(
             trace_filename,
@@ -248,7 +243,7 @@ def run_query_string_using_cli_subprocess(
     pyfetto.run_query_string("my_trace.pftrace", query)
     """
     # TODO remove logging alert below
-    print(" 🥶  USING legacy cli subprocess query 🥶")
+    print(" 🥶  USING legacy cli subprocess query")
     binary = get_trace_processor_shell_binary_command()
 
     with tempfile.TemporaryDirectory() as tempdir:
@@ -303,7 +298,6 @@ def run_query_string_using_cli_subprocess(
 def run_query(
     trace_filename, query_name, trace_processor: TraceProcessor | None = None
 ):
-    print(f"in run_query - trace_processor: {trace_processor}")
     query_string = databank_of_queries.queries.get(query_name, None)
 
     if query_string is None:

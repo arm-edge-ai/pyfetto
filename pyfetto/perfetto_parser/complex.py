@@ -66,7 +66,12 @@ def update_cluster_map(cluster_map: dict, present_cpus=[], present_clusters=[]):
 
 
 def get_cluster_utilisation_timeline_bounded(
-    trace_filename: str, cluster_map: dict, ts_start=None, ts_end=None, use_sched=True
+    trace_filename: str,
+    cluster_map: dict,
+    ts_start=None,
+    ts_end=None,
+    use_sched=True,
+    trace_processor: TraceProcessor = None,
 ) -> pd.DataFrame:
     """Return a timeline of the number of active cores in each cluster.
 
@@ -86,7 +91,7 @@ def get_cluster_utilisation_timeline_bounded(
       - duration: the amount of time until the next ftrace event.
     """
     if use_sched:
-        if not run_query(trace_filename, "sched_switch_error").empty:
+        if not run_query(trace_filename, "sched_switch_error", trace_processor).empty:
             logging.error("mismatched_sched_switch_tids error detected. Exiting...")
             return pd.DataFrame()
         ftr_event = "sched_switch"
@@ -99,7 +104,7 @@ def get_cluster_utilisation_timeline_bounded(
         query = """SELECT ts, t.name, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t
                    ON c.track_id = t.id WHERE t.name = 'cpuidle'"""
 
-    sched = run_query_string(trace_filename, query)
+    sched = run_query_string(trace_filename, query, trace_processor)
     if sched.empty:
         logging.warning(f"The trace does not contain {ftr_event} events.")
         return sched
@@ -280,6 +285,7 @@ def get_cluster_utilisation_timeline_bounded(
 def get_cluster_parallelism_bounded(
     trace_filename: str,
     cluster_map: dict,
+    trace_processor: TraceProcessor = None,
     ts_start=None,
     ts_end=None,
     use_sched=True,
@@ -302,7 +308,7 @@ def get_cluster_parallelism_bounded(
     1, 2,... cpus were active at the same time.
     """
     sched = get_cluster_utilisation_timeline_bounded(
-        trace_filename, cluster_map, ts_start, ts_end, use_sched
+        trace_filename, cluster_map, ts_start, ts_end, use_sched, trace_processor
     )
 
     if sched.empty:
@@ -321,7 +327,7 @@ def get_cluster_parallelism_bounded(
 
 
 def get_thread_activity_bounded(
-    trace_filename: str, ts_start=None, ts_end=None
+    trace_filename: str, ts_start=None, ts_end=None, trace_processor=None
 ) -> pd.DataFrame:
     # TODO: Renaming tid to pid and pid to tgpid is confusing and inconsistent.
     sched_query = """SELECT process.name AS process_name, thread.name AS thread_name,
@@ -329,7 +335,7 @@ def get_thread_activity_bounded(
                    FROM sched
                    LEFT JOIN thread USING(utid)
                    LEFT JOIN process USING(upid) ORDER BY ts ASC"""
-    sched = run_query_string(trace_filename, sched_query)
+    sched = run_query_string(trace_filename, sched_query, trace_processor)
 
     # We do not care about the swapper thread to calculate any of this info -
     # remove it.
@@ -366,6 +372,7 @@ def get_thread_activity_bounded(
 def get_thread_time_and_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict,
+    trace_processor: TraceProcessor = None,
     ts_start=None,
     ts_end=None,
     perc_threshold=1.0,
@@ -395,12 +402,14 @@ def get_thread_time_and_cluster_residency_bounded(
       'cluster2' (percentage of runtime_ms on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid")
       etc
     """
-    if not run_query(trace_filename, "sched_switch_error").empty:
+    if not run_query(trace_filename, "sched_switch_error", trace_processor).empty:
         logging.error("mismatched_sched_switch_tids error detected. Exiting...")
         return pd.DataFrame()
 
     if thread_activity is None:
-        sched = get_thread_activity_bounded(trace_filename, ts_start, ts_end)
+        sched = get_thread_activity_bounded(
+            trace_filename, ts_start, ts_end, trace_processor
+        )
     else:
         sched = thread_activity
 
@@ -656,6 +665,8 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
     trace_filename_A: str,
     trace_filename_B: str,
     cluster_map,
+    trace_processor_a: TraceProcessor | None = None,
+    trace_processor_b: TraceProcessor | None = None,
     ts_start_A=None,
     ts_end_A=None,
     ts_start_B=None,
@@ -714,23 +725,24 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
       'cluster2[`trace_B_name`]runtime_ms' (runtime of trace B on the first cluster in ms),
       etc
     """
-
-    thread_df_B = get_thread_time_and_cluster_residency_bounded(
-        trace_filename_B,
-        cluster_map,
-        ts_start=ts_start_B,
-        ts_end=ts_end_B,
-        perc_threshold=perc_threshold_B,
-        thread_activity=thread_activity_B,
-    )
-
     thread_df_A = get_thread_time_and_cluster_residency_bounded(
         trace_filename_A,
         cluster_map,
+        trace_processor_a,
         ts_start=ts_start_A,
         ts_end=ts_end_A,
         perc_threshold=perc_threshold_A,
         thread_activity=thread_activity_A,
+    )
+
+    thread_df_B = get_thread_time_and_cluster_residency_bounded(
+        trace_filename_B,
+        cluster_map,
+        trace_processor_b,
+        ts_start=ts_start_B,
+        ts_end=ts_end_B,
+        perc_threshold=perc_threshold_B,
+        thread_activity=thread_activity_B,
     )
 
     return calculate_comparison_for_thread_time_and_cluster_residency_bounded(
@@ -881,6 +893,7 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
 def get_thread_time_and_freq_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict,
+    trace_processor: TraceProcessor = None,
     ts_start=None,
     ts_end=None,
     initial_freqs={},
@@ -913,11 +926,13 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     if thread_activity is not None:
         raw_thread = thread_activity.copy()
     else:
-        raw_thread = get_thread_activity_bounded(trace_filename, ts_start, ts_end)
+        raw_thread = get_thread_activity_bounded(
+            trace_filename, ts_start, ts_end, trace_processor
+        )
 
     # Query for frequency info
     raw_freq_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpufreq'"
-    raw_freq = run_query_string(trace_filename, raw_freq_query)
+    raw_freq = run_query_string(trace_filename, raw_freq_query, trace_processor)
     if raw_freq.empty and initial_freqs is None:
         logging.error(
             "No frequency information is present for this trace and initial_freqs was not provided either"
@@ -937,7 +952,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         )
 
     # Find present CPUs
-    present_cpus = get_present_cpus(trace_filename)
+    present_cpus = get_present_cpus(trace_filename, trace_processor=trace_processor)
 
     # Find starting and ending timestamp
     if ts_start is None:
@@ -1028,7 +1043,6 @@ def get_present_cpus(
     :trace_filename: str - The filename of the trace to be parsed.
     :raw_trace: pd.DataFrame - The pandas DataFrame returned by get_raw_idle_and_freq_residency_info.
     """
-    print(f"in get_present_cpus - trace_processor: {trace_processor}")
     if trace_filename is not None:
         tmp_df = run_query_string(
             trace_filename,
@@ -1488,7 +1502,6 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         )
 
         df_cpu = get_activity_breakdown(activity_df)
-        # print(f"Got activity_breakdown: {datetime.now() - start}")
         if df_cpu is None or df_cpu.empty:
             continue
 
@@ -1514,9 +1527,6 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
 
         # accumulate
         cpu_activity_dfs.append(df_cpu)
-        # print(f"end of cpu_id {cpu_id}: {datetime.now() - start}")
-
-    # print("After cpu_id loop")
 
     if cpu_activity_dfs:
         results = pd.concat(cpu_activity_dfs, ignore_index=True)
@@ -1586,8 +1596,8 @@ def get_per_cluster_idle_and_frequency_breakdown_bounded(
 def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     trace_path_A,
     trace_path_B,
-    trace_processor_a,
-    trace_processor_b,
+    trace_processor_a: TraceProcessor | None = None,
+    trace_processor_b: TraceProcessor | None = None,
     raw_trace_A=None,
     ts_start_A=None,
     ts_end_A=None,
@@ -1607,6 +1617,8 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
 
     :trace_filename_A: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events for trace A.
     :trace_filename_B: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events for trace B.
+    :trace_processor_a: Perfetto Python API trace processor for trace_path_A generated using query_runner.get_trace_processor
+    :trace_processor_b: Perfetto Python API trace processor for trace_path_B generated using query_runner.get_trace_processor
     :raw_trace_A: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace A. Will be calculated automatically if not provided.
     :ts_start_A: Optional start timestamp in nanoseconds for trace A.
     :ts_end_A: Optional end timestamp in nanoseconds for trace A.
@@ -1637,6 +1649,7 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     """
     breakdown_A = get_per_cpu_idle_and_frequency_breakdown_bounded(
         trace_path_A,
+        trace_processor=trace_processor_a,
         raw_trace=raw_trace_A,
         ts_start=ts_start_A,
         ts_end=ts_end_A,
@@ -1645,6 +1658,7 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     )
     breakdown_B = get_per_cpu_idle_and_frequency_breakdown_bounded(
         trace_path_B,
+        trace_processor=trace_processor_b,
         raw_trace=raw_trace_B,
         ts_start=ts_start_B,
         ts_end=ts_end_B,
@@ -1666,6 +1680,8 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     trace_filename_A,
     trace_filename_B,
     cluster_map,
+    trace_processor_a: TraceProcessor | None = None,
+    trace_processor_b: TraceProcessor | None = None,
     raw_trace_A=None,
     ts_start_A=None,
     ts_end_A=None,
@@ -1717,6 +1733,7 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     """
     breakdown_A = get_per_cpu_idle_and_frequency_breakdown_bounded(
         trace_filename_A,
+        trace_processor=trace_processor_a,
         raw_trace=raw_trace_A,
         ts_start=ts_start_A,
         ts_end=ts_end_A,
@@ -1725,6 +1742,7 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     )
     breakdown_B = get_per_cpu_idle_and_frequency_breakdown_bounded(
         trace_filename_B,
+        trace_processor=trace_processor_b,
         raw_trace=raw_trace_B,
         ts_start=ts_start_B,
         ts_end=ts_end_B,
@@ -1820,7 +1838,9 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
     return comparison
 
 
-def get_energy_rails(trace_filename: str) -> dict:
+def get_energy_rails(
+    trace_filename: str, trace_processor: TraceProcessor = None
+) -> dict:
     """Call this function to extract the energy rails info.
 
     :trace_filename: The path to a perfetto trace with collect_power_rails enabled.
@@ -1831,6 +1851,7 @@ def get_energy_rails(trace_filename: str) -> dict:
         run_query_string(
             trace_filename,
             "SELECT t.name FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id",
+            trace_processor,
         )["name"]
     )
 
@@ -1843,12 +1864,15 @@ def get_energy_rails(trace_filename: str) -> dict:
                 'SELECT ts, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name="'
                 + rail
                 + '"',
+                trace_processor,
             )
             energy_rails_dict[rail].drop(["name"], axis=1, inplace=True)
     return energy_rails_dict
 
 
-def get_power_rails(trace_filename: str) -> pd.DataFrame:
+def get_power_rails(
+    trace_filename: str, trace_processor: TraceProcessor = None
+) -> pd.DataFrame:
     """Call this function to extract the average power info.
     Chart use: Create power rails graph using pyfetto-graph.graphs.create_power_rails_graph
 
@@ -1856,7 +1880,7 @@ def get_power_rails(trace_filename: str) -> pd.DataFrame:
 
     Returns a pandas DataFrame with the average power for each rail.
     """
-    energy_dict = get_energy_rails(trace_filename)
+    energy_dict = get_energy_rails(trace_filename, trace_processor)
     power_dict = {}
     for rail in energy_dict:
         df = energy_dict[rail]
@@ -1985,7 +2009,11 @@ def _merge_pmus_and_thread_samples(
 
 
 def get_per_thread_ipc(
-    trace_filename: str, cluster_map: dict, num_threads=5, epsilon=0.1
+    trace_filename: str,
+    cluster_map: dict,
+    # trace_processor: TraceProcessor = None,
+    num_threads=5,
+    epsilon=0.1,
 ):
     def add_frequency_information(
         freq_samples: pd.DataFrame, pmu_thread_samples: pd.DataFrame
