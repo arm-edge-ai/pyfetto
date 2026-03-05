@@ -3002,7 +3002,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
         thread_cluster_df = thread_time_and_cluster_residency_bounded
     else:
         thread_cluster_df = get_thread_time_and_cluster_residency_bounded(
-            trace_filename, cluster_map, ts_start, ts_end, perc_threshold, thread_activity=thread_df
+            trace_filename, cluster_map, ts_start=ts_start, ts_end=ts_end, perc_threshold=perc_threshold, thread_activity=thread_df
         )
 
     # TODO: there is a better and right way to do this instead of using exisiting funcs
