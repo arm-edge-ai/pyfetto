@@ -130,21 +130,25 @@ Use `monkeypatch` to avoid needing trace files in unit tests:
 
 ```python
 def test_get_power_rails(monkeypatch):
-    # Create fake data
-    fake_df = pd.DataFrame([
-        {"ts": 0, "name": "power.rails.cpu", "value": 100},
-        {"ts": 1000, "name": "power.rails.cpu", "value": 150},
-    ])
+    # Mock run_query_string to return different data per query
+    def mock_run_query_string(trace_filename, query_string, trace_processor=None):
+        if "WHERE" not in query_string:
+            # Rail names query
+            return pd.DataFrame({"name": ["power.rails.cpu"]})
+        # Per-rail energy data (ts in ns, value in uWs)
+        return pd.DataFrame([
+            {"ts": 1_000_000_000, "name": "power.rails.cpu", "value": 0},
+            {"ts": 2_000_000_000, "name": "power.rails.cpu", "value": 1_000_000},
+        ])
 
-    # Replace run_query_string with our fake
     monkeypatch.setattr(
         "pyfetto.perfetto_parser.complex.run_query_string",
-        lambda trace_file, query: fake_df
+        mock_run_query_string,
     )
 
-    # Test with dummy path - uses our fake data
     result = get_power_rails("dummy.pftrace")
-    assert result["value"].mean() == 125
+    # 1_000_000 uWs over 1s = 1.0 W
+    assert result["power.rails.cpu"].iloc[0] == pytest.approx(1.0)
 ```
 
 ### Marking Integration Tests
