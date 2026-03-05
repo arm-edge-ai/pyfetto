@@ -1,26 +1,39 @@
-"""Shared pytest fixtures and configuration for pyfetto tests."""
+"""Root conftest: plugin test discovery, shared CLI options, and fixtures."""
+
+from pathlib import Path
 
 import pytest
 
-from fixtures import DummyClusterMap, make_cpufreq_timeline
+from tests.fixtures import DummyClusterMap, make_cpufreq_timeline
+
+PLUGINS_DIR = Path(__file__).parent / "plugins"
 
 
 def pytest_addoption(parser):
-    """Add custom command line options."""
     parser.addoption(
         "--run-integration",
         action="store_true",
         default=False,
         help="Run integration tests (requires trace_processor_shell and trace files)",
     )
+    parser.addoption(
+        "--no-plugins",
+        action="store_true",
+        default=False,
+        help="Skip plugin tests",
+    )
 
 
 def pytest_configure(config):
-    """Register custom markers."""
     config.addinivalue_line(
         "markers",
         "integration: requires trace_processor_shell and trace files",
     )
+    if config.getoption("--no-plugins", default=False) or not PLUGINS_DIR.is_dir():
+        return
+    plugin_test_dirs = [str(d) for d in sorted(PLUGINS_DIR.glob("*/tests")) if d.is_dir()]
+    if plugin_test_dirs:
+        config.args.extend(plugin_test_dirs)
 
 
 def pytest_collection_modifyitems(config, items):
