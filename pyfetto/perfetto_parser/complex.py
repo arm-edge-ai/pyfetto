@@ -2447,23 +2447,20 @@ def get_cpu_throughput_activity(
     """
 
     # Query for necessary data and check
-    def _run(query):
-        return run_query_string(trace_filename, query, trace_processor)
-
     raw_freq_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpufreq'"
-    raw_freq_df = _run(raw_freq_query)
+    raw_freq_df = run_query_string(trace_filename, raw_freq_query, trace_processor)
     assert raw_freq_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
     )
 
     raw_idle_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpuidle'"
-    raw_idle_df = _run(raw_idle_query)
+    raw_idle_df = run_query_string(trace_filename, raw_idle_query, trace_processor)
     assert raw_idle_df.index.size > 0, (
         "Provided trace does not contain any cpuidle information"
     )
 
     raw_inst_query = "SELECT ts, cpu, value FROM counters AS c JOIN perf_counter_track AS t ON c.track_id = t.id WHERE c.name = 'armv8_pmuv3-inst_retired'"
-    raw_inst_df = _run(raw_inst_query)
+    raw_inst_df = run_query_string(trace_filename, raw_inst_query, trace_processor)
     assert raw_inst_df.index.size > 0, (
         "Provided trace does not contain any armv8_pmuv3-inst_retired information"
     )
