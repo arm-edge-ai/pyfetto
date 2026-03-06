@@ -4,6 +4,7 @@
 
 import logging
 import pandas as pd
+from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import (
     run_query,
@@ -21,7 +22,11 @@ def _update_process_name(df):
 
 
 def get_jank_frames_per_process_bounded(
-    trace_filename: str, df_actual_frametimeline=None, ts_start=None, ts_end=None
+    trace_filename: str,
+    df_actual_frametimeline=None,
+    ts_start=None,
+    ts_end=None,
+    trace_processor: TraceProcessor = None,
 ) -> pd.DataFrame:
     """Get the count of frames per jank_type and per process.
 
@@ -35,7 +40,7 @@ def get_jank_frames_per_process_bounded(
     the total number of frames and the janks percentage for each process.
     """
 
-    def _get_janks(df_frames):
+    def _get_janks(df_frames) -> pd.DataFrame:
         # Remove duplicated slices
         df_frames = df_frames.drop_duplicates("slice_name", keep="last")
         # Get number of frames for each jank type
@@ -50,7 +55,9 @@ def get_jank_frames_per_process_bounded(
         return df_result
 
     if df_actual_frametimeline is None:
-        df_actual_frametimeline = run_query(trace_filename, "actual_frame_timeline")
+        df_actual_frametimeline = run_query(
+            trace_filename, "actual_frame_timeline", trace_processor=trace_processor
+        )
     else:
         df_actual_frametimeline = df_actual_frametimeline.copy()
     if df_actual_frametimeline.empty:
@@ -130,6 +137,7 @@ def get_per_frame_fps_bounded(
     vsync_allowance=33333333,
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor = None,
 ) -> (pd.DataFrame, float):
     """Use this function to calculate the average frames per second (fps) value from the FrameTimeline data.
 
@@ -150,7 +158,9 @@ def get_per_frame_fps_bounded(
     The function also returns the average fps value (filtered with vsync_allowance).
     """
     if df_actual_frametimeline is None:
-        df_actual_frametimeline = run_query(trace_filename, "actual_frame_timeline")
+        df_actual_frametimeline = run_query(
+            trace_filename, "actual_frame_timeline", trace_processor=trace_processor
+        )
     else:
         df_actual_frametimeline = df_actual_frametimeline.copy()
     if df_actual_frametimeline.empty:
@@ -233,6 +243,7 @@ def get_sf_frame_duration_bounded(
     end_slice_str="composite ",
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor = None,
 ) -> pd.DataFrame:
     """Get the actual duration from the SurfaceFlinger frames reported by the its thread
 
@@ -253,7 +264,10 @@ def get_sf_frame_duration_bounded(
     """
     # Get SurfaceFlinger start and end thread slices for all frames
     df_thread_slices = run_query_with_args(
-        trace_filename, "slices_by_thread_name_str", thread_name_str=sf_thread_name
+        trace_filename,
+        "slices_by_thread_name_str",
+        trace_processor=trace_processor,
+        thread_name_str=sf_thread_name,
     )
     if df_thread_slices.empty:
         logging.warning(f"There are no slices from thread {sf_thread_name}.")
@@ -330,6 +344,7 @@ def get_app_frame_duration_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor = None,
 ) -> pd.DataFrame:
     """Get the frame duration from an application reported by FrameTimeline
 
@@ -347,7 +362,9 @@ def get_app_frame_duration_bounded(
       app_end_ts: the timestamp the frame was ready to be passed from the application to SurfaceFlinger
     """
     if df_actual_frametimeline is None:
-        df = run_query(trace_filename, "actual_frame_timeline")
+        df = run_query(
+            trace_filename, "actual_frame_timeline", trace_processor=trace_processor
+        )
     else:
         df = df_actual_frametimeline.copy()
     if df.empty:
@@ -399,6 +416,7 @@ def get_total_frame_duration_bounded(
     df_sf_duration=None,
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor = None,
 ) -> pd.DataFrame:
     """Get the total frame duration
 
@@ -427,7 +445,12 @@ def get_total_frame_duration_bounded(
     """
     if df_app_duration is None:
         df_app_duration = get_app_frame_duration_bounded(
-            trace_filename, app_process_name, df_actual_frametimeline, ts_start, ts_end
+            trace_filename,
+            app_process_name,
+            df_actual_frametimeline,
+            ts_start,
+            ts_end,
+            trace_processor=trace_processor,
         )
     if df_app_duration.empty:
         return pd.DataFrame()
@@ -441,6 +464,7 @@ def get_total_frame_duration_bounded(
             end_slice_str,
             ts_start,
             ts_end,
+            trace_processor=trace_processor,
         )
     if df_sf_duration.empty:
         return pd.DataFrame()
@@ -464,6 +488,7 @@ def get_per_frame_metrics_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor = None,
 ) -> pd.DataFrame:
     """Get per frame metrics
 
@@ -502,14 +527,22 @@ def get_per_frame_metrics_bounded(
                             SELECT * FROM android_frames"""
     slices_query = "SELECT * from slice"
     # Dataframe with useful metrics for each frame
-    df_frame_metrics = run_query_string(trace_filename, frame_metrics_query)
+    df_frame_metrics = run_query_string(
+        trace_filename, frame_metrics_query, trace_processor=trace_processor
+    )
     # Dataframe with all related the slices id for each frame
-    df_frame_slices = run_query_string(trace_filename, frame_slices_query)
+    df_frame_slices = run_query_string(
+        trace_filename, frame_slices_query, trace_processor=trace_processor
+    )
     # Dataframe with all slices info
-    df_slices = run_query_string(trace_filename, slices_query)
+    df_slices = run_query_string(
+        trace_filename, slices_query, trace_processor=trace_processor
+    )
     # Dataframe with actual frame timemline slices
     if df_actual_frametimeline is None:
-        df_actual_frametimeline = run_query(trace_filename, "actual_frame_timeline")
+        df_actual_frametimeline = run_query(
+            trace_filename, "actual_frame_timeline", trace_processor=trace_processor
+        )
     else:
         df_actual_frametimeline = df_actual_frametimeline.copy()
     if df_actual_frametimeline.empty:

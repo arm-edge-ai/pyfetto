@@ -1,6 +1,7 @@
 # Copyright 2022-2024 ARM Ltd. All rights reserved.
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
+from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import (
     run_query,
@@ -9,7 +10,9 @@ from pyfetto.perfetto_parser.query_runner import (
 )
 
 
-def get_renderer_lifetime_bounds(trace_filename):
+def get_renderer_lifetime_bounds(
+    trace_filename, trace_processor: TraceProcessor = None
+):
     pid_tgid_map = run_query(trace_filename, "pid_tgid_map")
 
     # Find the CrRendererMain thread
@@ -19,14 +22,18 @@ def get_renderer_lifetime_bounds(trace_filename):
 
     # We need the UTID to find all of the scheduling slices for that thread.
     renderer_utid = run_query_string(
-        trace_filename, f"SELECT utid FROM thread WHERE tid = {renderer_pid};"
+        trace_filename,
+        f"SELECT utid FROM thread WHERE tid = {renderer_pid};",
+        trace_processor,
     )
 
     assert len(renderer_utid) == 1
     renderer_utid = renderer_utid.iloc[0].utid
 
     renderer_slices = run_query_string(
-        trace_filename, f"SELECT * FROM sched WHERE utid = {renderer_utid} ORDER BY ts;"
+        trace_filename,
+        f"SELECT * FROM sched WHERE utid = {renderer_utid} ORDER BY ts;",
+        trace_processor,
     )
 
     # Okay, here's where the magic heuristics come in!
@@ -60,8 +67,14 @@ def get_renderer_lifetime_bounds(trace_filename):
     return ts_start, ts_end
 
 
-def get_cputime_within_renderer_lifetime(trace_filename):
+def get_cputime_within_renderer_lifetime(
+    trace_filename, trace_processor: TraceProcessor = None
+):
     ts_start, ts_end = get_renderer_lifetime_bounds(trace_filename)
     return run_query_with_args(
-        trace_filename, "thread_cpu_runtime_ms_bounded", start=ts_start, end=ts_end
+        trace_filename,
+        "thread_cpu_runtime_ms_bounded",
+        trace_processor=trace_processor,
+        start=ts_start,
+        end=ts_end,
     )

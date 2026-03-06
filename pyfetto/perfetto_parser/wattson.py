@@ -8,6 +8,8 @@ import pandas as pd
 import numpy as np
 import json
 
+from perfetto.trace_processor import TraceProcessor
+
 import pyfetto.perfetto_parser.query_runner as qr
 
 WATTSON_ESTIMATES_QUERY = (
@@ -15,7 +17,9 @@ WATTSON_ESTIMATES_QUERY = (
 )
 
 
-def get_timestamp_estimates(trace_file, fill_null: float = np.nan):
+def get_timestamp_estimates(
+    trace_file, fill_null: float = np.nan, trace_processor: TraceProcessor = None
+):
     """
     Get Wattson power estimates for the given trace per timestamp
 
@@ -32,12 +36,16 @@ def get_timestamp_estimates(trace_file, fill_null: float = np.nan):
         gpu_mw: object
     """
     NULL = "[NULL]"
-    estimates_df = qr.run_query_string(trace_file, WATTSON_ESTIMATES_QUERY)
+    estimates_df = qr.run_query_string(
+        trace_file, WATTSON_ESTIMATES_QUERY, trace_processor=trace_processor
+    )
 
     if fill_null is None:
         return estimates_df
 
-    estimates_df = estimates_df.replace(to_replace=NULL, value=fill_null).infer_objects()
+    estimates_df = estimates_df.replace(
+        to_replace=NULL, value=fill_null
+    ).infer_objects()
 
     return estimates_df
 
