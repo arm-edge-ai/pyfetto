@@ -36,16 +36,24 @@ def get_offline_cpus(
     from pyfetto.perfetto_parser.query_runner import run_query_with_args
 
     if ts_start is None and ts_end is None:
-        df = run_query(trace_filename, "offline_cpus", trace_processor)
+        df = run_query(trace_filename, "offline_cpus", trace_processor=trace_processor)
     else:
         # Fill in missing bounds from trace
         if ts_start is None:
-            ts_start = run_query(trace_filename, "start_ts", trace_processor).iloc[0, 0]
+            ts_start = run_query(
+                trace_filename, "start_ts", trace_processor=trace_processor
+            ).iloc[0, 0]
         if ts_end is None:
-            ts_end = run_query(trace_filename, "end_ts", trace_processor).iloc[0, 0]
+            ts_end = run_query(
+                trace_filename, "end_ts", trace_processor=trace_processor
+            ).iloc[0, 0]
 
         df = run_query_with_args(
-            trace_filename, "offline_cpus_bounded", ts_start=ts_start, ts_end=ts_end
+            trace_filename,
+            "offline_cpus_bounded",
+            trace_processor=trace_processor,
+            ts_start=ts_start,
+            ts_end=ts_end,
         )
 
     return list(df.cpu) if not df.empty else []
@@ -98,7 +106,9 @@ def get_cluster_utilisation_timeline_bounded(
       - duration: the amount of time until the next ftrace event.
     """
     if use_sched:
-        if not run_query(trace_filename, "sched_switch_error", trace_processor).empty:
+        if not run_query(
+            trace_filename, "sched_switch_error", trace_processor=trace_processor
+        ).empty:
             logging.error("mismatched_sched_switch_tids error detected. Exiting...")
             return pd.DataFrame()
         ftr_event = "sched_switch"
@@ -111,7 +121,7 @@ def get_cluster_utilisation_timeline_bounded(
         query = """SELECT ts, t.name, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t
                    ON c.track_id = t.id WHERE t.name = 'cpuidle'"""
 
-    sched = run_query_string(trace_filename, query, trace_processor)
+    sched = run_query_string(trace_filename, query, trace_processor=trace_processor)
     if sched.empty:
         logging.warning(f"The trace does not contain {ftr_event} events.")
         return sched
@@ -331,7 +341,12 @@ def get_cluster_parallelism_bounded(
     1, 2,... cpus were active at the same time.
     """
     sched = get_cluster_utilisation_timeline_bounded(
-        trace_filename, cluster_map, ts_start, ts_end, use_sched, trace_processor
+        trace_filename,
+        cluster_map,
+        ts_start,
+        ts_end,
+        use_sched,
+        trace_processor=trace_processor,
     )
 
     if sched.empty:
@@ -358,7 +373,9 @@ def get_thread_activity_bounded(
                    FROM sched
                    LEFT JOIN thread USING(utid)
                    LEFT JOIN process USING(upid) ORDER BY ts ASC"""
-    sched = run_query_string(trace_filename, sched_query, trace_processor)
+    sched = run_query_string(
+        trace_filename, sched_query, trace_processor=trace_processor
+    )
 
     # We do not care about the swapper thread to calculate any of this info -
     # remove it.
@@ -426,13 +443,15 @@ def get_thread_time_and_cluster_residency_bounded(
       'cluster2' (percentage of runtime_ms on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid")
       etc
     """
-    if not run_query(trace_filename, "sched_switch_error", trace_processor).empty:
+    if not run_query(
+        trace_filename, "sched_switch_error", trace_processor=trace_processor
+    ).empty:
         logging.error("mismatched_sched_switch_tids error detected. Exiting...")
         return pd.DataFrame()
 
     if thread_activity is None:
         sched = get_thread_activity_bounded(
-            trace_filename, ts_start, ts_end, trace_processor
+            trace_filename, ts_start, ts_end, trace_processor=trace_processor
         )
     else:
         sched = thread_activity
@@ -954,12 +973,14 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         raw_thread = thread_activity.copy()
     else:
         raw_thread = get_thread_activity_bounded(
-            trace_filename, ts_start, ts_end, trace_processor
+            trace_filename, ts_start, ts_end, trace_processor=trace_processor
         )
 
     # Query for frequency info
     raw_freq_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpufreq'"
-    raw_freq = run_query_string(trace_filename, raw_freq_query, trace_processor)
+    raw_freq = run_query_string(
+        trace_filename, raw_freq_query, trace_processor=trace_processor
+    )
     if raw_freq.empty and initial_freqs is None:
         logging.error(
             "No frequency information is present for this trace and initial_freqs was not provided either"
@@ -1034,13 +1055,13 @@ def get_raw_idle_and_freq_residency_info(
     raw_trace = run_query_string(
         trace_filename,
         "SELECT ts, t.name, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpuidle' OR t.name = 'cpufreq'",
-        trace_processor,
+        trace_processor=trace_processor,
     )
 
     suspend_df = run_query_string(
         trace_filename,
         "select * from slice where category='Suspend/Resume Latency' and (name like '%syscore_resume%' or name like '%timekeeping_freeze%')",
-        trace_processor,
+        trace_processor=trace_processor,
     )
     if len(suspend_df) != 0:
         cols = ["ts", "name", "cpu", "value"]
@@ -1076,7 +1097,7 @@ def get_present_cpus(
         tmp_df = run_query_string(
             trace_filename,
             "SELECT cpu FROM ftrace_event",
-            trace_processor,
+            trace_processor=trace_processor,
         )
         if tmp_df.empty:
             logging.warning(
@@ -1419,7 +1440,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
     # Get raw trace if not given
     if raw_trace is None:
         raw_trace = get_raw_idle_and_freq_residency_info(
-            trace_filename, trace_processor
+            trace_filename, trace_processor=trace_processor
         )
     else:
         raw_trace = raw_trace.copy(deep=True)
@@ -1430,10 +1451,16 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
     # Set first and last timestamps if not given
     if ts_start is None:
         ts_start = (
-            run_query(trace_filename, "start_ts", trace_processor).iloc[0].start_ts
+            run_query(trace_filename, "start_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .start_ts
         )
     if ts_end is None:
-        ts_end = run_query(trace_filename, "end_ts", trace_processor).iloc[0].end_ts
+        ts_end = (
+            run_query(trace_filename, "end_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .end_ts
+        )
 
     # Append initial state for each core that is present in cpus_present
     if len(initial_freqs) != 0:
@@ -1884,7 +1911,7 @@ def get_energy_rails(
         run_query_string(
             trace_filename,
             "SELECT t.name FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id",
-            trace_processor,
+            trace_processor=trace_processor,
         )["name"]
     )
 
@@ -1897,7 +1924,7 @@ def get_energy_rails(
                 'SELECT ts, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name="'
                 + rail
                 + '"',
-                trace_processor,
+                trace_processor=trace_processor,
             )
             energy_rails_dict[rail].drop(["name"], axis=1, inplace=True)
     return energy_rails_dict
@@ -1914,7 +1941,7 @@ def get_power_rails(
 
     Returns a pandas DataFrame with the average power for each rail.
     """
-    energy_dict = get_energy_rails(trace_filename, trace_processor)
+    energy_dict = get_energy_rails(trace_filename, trace_processor=trace_processor)
     power_dict = {}
     for rail in energy_dict:
         df = energy_dict[rail]
@@ -2088,10 +2115,14 @@ def get_per_thread_ipc(
         ipc["cluster"] = ipc["cpu"].apply(lambda cpu: get_cluster(cluster_map, cpu))
         return ipc
 
-    pmu_samples = _get_pmu_samples(trace_filename, trace_processor)
-    thread_durations = _get_thread_durations(trace_filename, trace_processor)
-    thread_samples = _get_thread_sched_out_samples(trace_filename, trace_processor)
-    freq_samples = _get_freq_samples(trace_filename, trace_processor)
+    pmu_samples = _get_pmu_samples(trace_filename, trace_processor=trace_processor)
+    thread_durations = _get_thread_durations(
+        trace_filename, trace_processor=trace_processor
+    )
+    thread_samples = _get_thread_sched_out_samples(
+        trace_filename, trace_processor=trace_processor
+    )
+    freq_samples = _get_freq_samples(trace_filename, trace_processor=trace_processor)
     top_threads = _get_top_threads(thread_durations, num_threads)
     top_thread_utids = _get_top_thread_utids(top_threads, thread_durations)
     merged_pmu_thread_samples = _merge_pmus_and_thread_samples(
@@ -2138,28 +2169,40 @@ def get_cpu_utility_activity(
         logging.warning(
             "No end timestamp information provided, inferring automatically from trace"
         )
-        ts_end = run_query(trace_filename, "end_ts", trace_processor).iloc[0].end_ts
+        ts_end = (
+            run_query(trace_filename, "end_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .end_ts
+        )
     elif ts_start is None and ts_end is not None:
         logging.warning(
             "No start timestamp information provided, inferring automatically from trace"
         )
         ts_start = (
-            run_query(trace_filename, "start_ts", trace_processor).iloc[0].start_ts
+            run_query(trace_filename, "start_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .start_ts
         )
     else:
         logging.warning(
             "No start and stop timestamp information provided, inferring automatically from trace"
         )
         ts_start = (
-            run_query(trace_filename, "start_ts", trace_processor).iloc[0].start_ts
+            run_query(trace_filename, "start_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .start_ts
         )
-        ts_end = run_query(trace_filename, "end_ts", trace_processor).iloc[0].end_ts
+        ts_end = (
+            run_query(trace_filename, "end_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .end_ts
+        )
 
     # Obtain raw utility information
     raw_util_dfs = []
     for name, key in zip(util_ftrace_event_list, util_arg_set_key_list):
         query = f"SELECT ts, EXTRACT_ARG(arg_set_id, 'cpu') AS cpu, EXTRACT_ARG(arg_set_id, '{key}') AS util FROM ftrace_event WHERE name='{name}'"
-        df = run_query_string(trace_filename, query, trace_processor)
+        df = run_query_string(trace_filename, query, trace_processor=trace_processor)
         raw_util_dfs.append(df)
 
     # Filter out empty frames and warn
@@ -2225,7 +2268,9 @@ def get_cpu_utility_activity(
     # 2. Obtain idle information for any CPU at any point in time
     # Get raw idle information
     query = "SELECT ts, t.name, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpuidle'"
-    raw_idle_df = run_query_string(trace_filename, query, trace_processor)
+    raw_idle_df = run_query_string(
+        trace_filename, query, trace_processor=trace_processor
+    )
     raw_idle_df.index = raw_idle_df["ts"]
     raw_idle_df["on"] = raw_idle_df["value"] == 4294967295
     raw_idle_df = raw_idle_df[["ts", "cpu", "on"]]
@@ -2448,19 +2493,25 @@ def get_cpu_throughput_activity(
 
     # Query for necessary data and check
     raw_freq_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpufreq'"
-    raw_freq_df = run_query_string(trace_filename, raw_freq_query, trace_processor)
+    raw_freq_df = run_query_string(
+        trace_filename, raw_freq_query, trace_processor=trace_processor
+    )
     assert raw_freq_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
     )
 
     raw_idle_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpuidle'"
-    raw_idle_df = run_query_string(trace_filename, raw_idle_query, trace_processor)
+    raw_idle_df = run_query_string(
+        trace_filename, raw_idle_query, trace_processor=trace_processor
+    )
     assert raw_idle_df.index.size > 0, (
         "Provided trace does not contain any cpuidle information"
     )
 
     raw_inst_query = "SELECT ts, cpu, value FROM counters AS c JOIN perf_counter_track AS t ON c.track_id = t.id WHERE c.name = 'armv8_pmuv3-inst_retired'"
-    raw_inst_df = run_query_string(trace_filename, raw_inst_query, trace_processor)
+    raw_inst_df = run_query_string(
+        trace_filename, raw_inst_query, trace_processor=trace_processor
+    )
     assert raw_inst_df.index.size > 0, (
         "Provided trace does not contain any armv8_pmuv3-inst_retired information"
     )
@@ -2469,22 +2520,34 @@ def get_cpu_throughput_activity(
         logging.warning(
             "No end timestamp information provided, inferring automatically from trace"
         )
-        ts_end = run_query(trace_filename, "end_ts", trace_processor).iloc[0].end_ts
+        ts_end = (
+            run_query(trace_filename, "end_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .end_ts
+        )
     elif ts_start is None and ts_end is not None:
         logging.warning(
             "No start timestamp information provided, inferring automatically from trace"
         )
         ts_start = (
-            run_query(trace_filename, "start_ts", trace_processor).iloc[0].start_ts
+            run_query(trace_filename, "start_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .start_ts
         )
     else:
         logging.warning(
             "No start and stop timestamp information provided, inferring automatically from trace"
         )
         ts_start = (
-            run_query(trace_filename, "start_ts", trace_processor).iloc[0].start_ts
+            run_query(trace_filename, "start_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .start_ts
         )
-        ts_end = run_query(trace_filename, "end_ts").iloc[0].end_ts
+        ts_end = (
+            run_query(trace_filename, "end_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .end_ts
+        )
     ts_df = pd.DataFrame(
         data=[[ts_start, "start"], [ts_end, "end"]], columns=["ts", "name"]
     )
@@ -2935,7 +2998,7 @@ def calculate_energy_and_power_activity_per_cluster(
     raw_energy_df = run_query_string(
         trace_filename,
         "select track_id, ts, value, counter_track.name as name from counter INNER JOIN counter_track where (track_id == counter_track.id and counter_track.name like '%power.rails.cpu%')",
-        trace_processor,
+        trace_processor=trace_processor,
     )
 
     # 02. clean up query results
@@ -3142,7 +3205,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     elif energy_and_power_activity_per_cluster is not None:
         if raw_idle_and_freq_residency is None:
             raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
-                trace_filename, trace_processor
+                trace_filename, trace_processor=trace_processor
             )
         cpu_power_df = calculate_power_activity_per_cpu(
             trace_filename,
@@ -3154,7 +3217,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     else:
         if raw_idle_and_freq_residency is None:
             raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
-                trace_filename, trace_processor
+                trace_filename, trace_processor=trace_processor
             )
         energy_and_power_activity_per_cluster = (
             calculate_energy_and_power_activity_per_cluster(
@@ -3200,14 +3263,20 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     # 02. utility to find OPP within a slice
     if ts_start is None:
         ts_start = (
-            run_query(trace_filename, "start_ts", trace_processor).iloc[0].start_ts
+            run_query(trace_filename, "start_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .start_ts
         )
     if ts_end is None:
-        ts_end = run_query(trace_filename, "end_ts", trace_processor).iloc[0].end_ts
+        ts_end = (
+            run_query(trace_filename, "end_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .end_ts
+        )
 
     if raw_idle_and_freq_residency is None:
         raw_freq_df = get_raw_idle_and_freq_residency_info(
-            trace_filename, trace_processor
+            trace_filename, trace_processor=trace_processor
         )
     else:
         raw_freq_df = raw_idle_and_freq_residency

@@ -13,7 +13,9 @@ from pyfetto.perfetto_parser.query_runner import (
 def get_renderer_lifetime_bounds(
     trace_filename, trace_processor: TraceProcessor = None
 ):
-    pid_tgid_map = run_query(trace_filename, "pid_tgid_map")
+    pid_tgid_map = run_query(
+        trace_filename, "pid_tgid_map", trace_processor=trace_processor
+    )
 
     # Find the CrRendererMain thread
     thread_candidates = pid_tgid_map[pid_tgid_map.thread_name == "CrRendererMain"]
@@ -24,7 +26,7 @@ def get_renderer_lifetime_bounds(
     renderer_utid = run_query_string(
         trace_filename,
         f"SELECT utid FROM thread WHERE tid = {renderer_pid};",
-        trace_processor,
+        trace_processor=trace_processor,
     )
 
     assert len(renderer_utid) == 1
@@ -33,7 +35,7 @@ def get_renderer_lifetime_bounds(
     renderer_slices = run_query_string(
         trace_filename,
         f"SELECT * FROM sched WHERE utid = {renderer_utid} ORDER BY ts;",
-        trace_processor,
+        trace_processor=trace_processor,
     )
 
     # Okay, here's where the magic heuristics come in!
@@ -70,7 +72,9 @@ def get_renderer_lifetime_bounds(
 def get_cputime_within_renderer_lifetime(
     trace_filename, trace_processor: TraceProcessor = None
 ):
-    ts_start, ts_end = get_renderer_lifetime_bounds(trace_filename)
+    ts_start, ts_end = get_renderer_lifetime_bounds(
+        trace_filename, trace_processor=trace_processor
+    )
     return run_query_with_args(
         trace_filename,
         "thread_cpu_runtime_ms_bounded",

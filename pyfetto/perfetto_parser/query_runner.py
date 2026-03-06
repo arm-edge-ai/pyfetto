@@ -120,7 +120,7 @@ def run_query_string(
         return run_query_string_using_tp_python_api(
             trace_filename,
             query_string,
-            trace_processor,
+            trace_processor=trace_processor,
         )
     else:
         return run_query_string_using_cli_subprocess(trace_filename, query_string)
@@ -304,7 +304,9 @@ def run_query(
     if query_string is None:
         raise RuntimeError("No query found with name '{}'".format(query_name))
 
-    return run_query_string(trace_filename, query_string, trace_processor)
+    return run_query_string(
+        trace_filename, query_string, trace_processor=trace_processor
+    )
 
 
 def run_query_with_args(

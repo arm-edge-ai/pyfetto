@@ -19,7 +19,11 @@ def get_cputime_within_toggle_mti_applaunch_window(
     ts_end = toggle_mti_entries.iloc[1].ts
 
     return run_query_with_args(
-        trace_filename, "thread_cpu_runtime_ms_bounded", start=ts_start, end=ts_end
+        trace_filename,
+        "thread_cpu_runtime_ms_bounded",
+        trace_processor=trace_processor,
+        start=ts_start,
+        end=ts_end,
     )
 
 
