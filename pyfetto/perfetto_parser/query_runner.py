@@ -94,6 +94,7 @@ def run_query_string_using_tp_python_api(
 
     :trace_filename: The path to the perfetto trace on the filesystem
     :query_string:   A valid SQL query for perfetto
+    :trace_processor: TraceProcessor instance (from get_trace_processor(trace_filename)).
 
     For example:
 
