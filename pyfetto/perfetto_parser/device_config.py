@@ -36,6 +36,7 @@ def get_device_build(trace: str, trace_processor: TraceProcessor = None) -> str:
     Can be used to provide meaningful cluster names in the future.
 
     :trace: Path to perfetto trace on filesystem.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
     query = "SELECT android_build_fingerprint FROM machine"
@@ -55,6 +56,7 @@ def get_cluster_map(
     \"linux.system_info\" in perfetto config file.
 
     :trace: Path to perfetto trace on filesystem.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
     query = "SELECT cluster_id, cpu, processor FROM cpu"
@@ -94,6 +96,7 @@ def get_freq_ranges(
     in perfetto config file.
 
     :trace: Path to perfetto trace on filesystem.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
     query = (

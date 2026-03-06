@@ -26,6 +26,7 @@ def get_offline_cpus(
     """Return list of CPU IDs that were offline during the trace (or time range).
 
     :trace_filename: The path to a perfetto trace.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
     :ts_start: Optional start timestamp (nanoseconds). If None, uses trace start.
     :ts_end: Optional end timestamp (nanoseconds). If None, uses trace end.
 
@@ -1644,10 +1645,10 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
 ) -> pd.DataFrame:
     """Get a comparison of frequency and idle information from two traces per cluster.
 
-    :trace_filename_A: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events for trace A.
-    :trace_filename_B: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events for trace B.
-    :trace_processor_a: Optional TraceProcessor instance for trace A (from query_runner.get_trace_processor(trace_filename_A)).
-    :trace_processor_b: Optional TraceProcessor instance for trace B (from query_runner.get_trace_processor(trace_filename_B)).
+    :trace_path_A: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events for trace A.
+    :trace_path_B: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events for trace B.
+    :trace_processor_a: Optional TraceProcessor instance for trace A (from query_runner.get_trace_processor(trace_path_A)).
+    :trace_processor_b: Optional TraceProcessor instance for trace B (from query_runner.get_trace_processor(trace_path_B)).
     :raw_trace_A: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace A. Will be calculated automatically if not provided.
     :ts_start_A: Optional start timestamp in nanoseconds for trace A.
     :ts_end_A: Optional end timestamp in nanoseconds for trace A.
@@ -2118,6 +2119,7 @@ def get_cpu_utility_activity(
     :trace_filename: Path to a Perfetto trace with 'cpufreq' and 'cpuidle' ftrace events and 'armv8_pmuv3-inst_retired' PMU counter.
     :util_ftrace_event_list: List of ftrace event names to use. Analysis sums all utility reported by events in list.
     :util_arg_set_key_list: List of argument set keys to use.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
     :ts_start: Optional start timestamp in nanoseconds.
     :ts_end: Optional end timestamp in nanoseconds.
 
@@ -2431,6 +2433,7 @@ def get_cpu_throughput_activity(
     """Get throughput and idle information for every CPU at any point in time.
 
     :trace_filename: Path to a Perfetto trace with 'cpufreq' and 'cpuidle' ftrace events and 'armv8_pmuv3-inst_retired' PMU counter.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
     :ts_start: Optional start timestamp in nanoseconds.
     :ts_end: Optional end timestamp in nanoseconds.
 
@@ -2741,14 +2744,14 @@ def get_cpu_throughput_max_dict(
 
 def get_cpu_throughput_summary(
     throughput_activity: pd.DataFrame,
-    throughput_bin_count=24,
+    throughput_bin_size=24,
     throughput_lim=None,
 ) -> pd.DataFrame:
     """
     Get per CPU throughput statistics per throughput range.
 
     :throughput_activity: Output from |get_cpu_throughput_activity|.
-    :throughput_bin_step: (Default: 24) Size of each throughput range to report statistics in.
+    :throughput_bin_size: (Default: 24) Size of each throughput range to report statistics in.
     :throughput_lim: Optional limit to reported throughput range. E.g. |[0, 128]|.
 
     This function returns a pandas.DataFrame. For every throughput range, it reports:
@@ -2772,22 +2775,20 @@ def get_cpu_throughput_summary(
         tput_min = 0
         tput_max = (
             int(
-                np.ceil(throughput_activity["mips_sum"].max() / throughput_bin_count)
-                + 1
+                np.ceil(throughput_activity["mips_sum"].max() / throughput_bin_size) + 1
             )
-            * throughput_bin_count
+            * throughput_bin_size
         )
     else:
         tput_min = (
-            int(np.ceil(throughput_lim[0] / throughput_bin_count))
-            * throughput_bin_count
+            int(np.ceil(throughput_lim[0] / throughput_bin_size)) * throughput_bin_size
         )
         tput_max = (
-            int(np.ceil(throughput_lim[1] / throughput_bin_count) + 1)
-            * throughput_bin_count
+            int(np.ceil(throughput_lim[1] / throughput_bin_size) + 1)
+            * throughput_bin_size
         )
         tput_min, tput_max = throughput_lim
-    tput_step = int((tput_max - tput_min) / throughput_bin_count)
+    tput_step = int((tput_max - tput_min) / throughput_bin_size)
     range_list = [
         (start, start + tput_step) for start in range(tput_min, tput_max, tput_step)
     ]
@@ -2925,6 +2926,7 @@ def calculate_energy_and_power_activity_per_cluster(
 
     :param trace_filename: Path of the trace to be parsed.
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
+    :param trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     :returns: Dataframe with the columns cluster, ts, ts_end, dur, acc_energy, energy, power.
               acc_energy = total energy used by cluster at THE END of the period.

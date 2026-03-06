@@ -35,6 +35,7 @@ def get_jank_frames_per_process_bounded(
                               Will be calculated automatically if not provided.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe that gives the number of frames for each jank type, for no janks,
     the total number of frames and the janks percentage for each process.
@@ -148,6 +149,7 @@ def get_per_frame_fps_bounded(
     :vsync_allowance: FPS is calculated from chunks of frames that are scheduled within vsync_allowance ms the one from the other.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each SurfaceFlinger frame:
       ts: the timestamp the frame started on SurfaceFlinger
@@ -255,6 +257,7 @@ def get_sf_frame_duration_bounded(
     :end_slice_str: The thread slice name that marks the end of the frames on SurfaceFlinger.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each SurfaceFlinger frame:
       sf_token: frame token
@@ -354,6 +357,7 @@ def get_app_frame_duration_bounded(
                               Will be calculated automatically if not provided.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each application frame:
       sf_token: frame token
@@ -432,6 +436,7 @@ def get_total_frame_duration_bounded(
     :df_sf_duration: The pandas DataFrame returned by get_sf_frame_duration. Will be calculated automatically if not provided.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each application frame:
       sf_token: frame token
@@ -498,6 +503,7 @@ def get_per_frame_metrics_bounded(
                               Will be calculated automatically if not provided.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each frame:
       frame_id: Frame id

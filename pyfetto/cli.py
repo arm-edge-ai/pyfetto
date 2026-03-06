@@ -76,7 +76,11 @@ def build_base_parser():
 
 
 def _handle_query(args, trace_processor: TraceProcessor = None):
-    """Handle the query subcommand."""
+    """Handle the query subcommand.
+
+    :args: Parsed CLI arguments for the query subcommand.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(args.input)).
+    """
     available_queries, _ = _get_available_queries()
     complex_queries = _get_available_complex_queries()
 

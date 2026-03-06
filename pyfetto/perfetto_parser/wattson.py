@@ -25,6 +25,7 @@ def get_timestamp_estimates(
 
     :trace_file: The path to the trace file containing wattson power estimates
     :fill_null: (default: np.nan) The float replacement for `[NULL]` values in the Wattson Estimates table. Set to None to skip this step.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_file)).
 
     This function returns a pandas.DataFrame with the following columns:
         ts: int
