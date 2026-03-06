@@ -51,12 +51,12 @@ def _build_file_signature(trace_path: str) -> _FileSignature:
 
 @lru_cache(maxsize=4)
 def _get_trace_processor(filesig: _FileSignature) -> tp.TraceProcessor:
-    """_get_trace_processor returns a trace processor for a given _FileSignature.
-    Caching is used to ensure traces aren't constantly reloaded.
+    """Return a trace processor for a given _FileSignature.
 
-    _get_trace_processor accept a _FileSignature instead of just a file path to avoid
-    cache invalidation issues. If a file is changed, its st_mtime/st_size will
-    change too, and we will create a new trace_processor.
+    Caching avoids reloading the same trace repeatedly.
+    _FileSignature is used instead of a raw path to avoid cache invalidation issues when a file changes
+    (mtime/size changes create a new trace processor).
+    If TRACE_PROCESSOR_SHELL is unset, the Perfetto SDK chooses a default binary.
     """
 
     tp_binary_path = os.environ.get("TRACE_PROCESSOR_SHELL", None)
@@ -76,8 +76,7 @@ def _get_trace_processor(filesig: _FileSignature) -> tp.TraceProcessor:
     )
 
     # Ensure clean-up when evicted from cache
-    # TODO remove the tp final arg
-    weakref.finalize(trace_processor, type(trace_processor).close, trace_processor)
+    weakref.finalize(trace_processor, trace_processor.close)
 
     return trace_processor
 
@@ -103,8 +102,6 @@ def run_query_string_using_tp_python_api(
     FROM thread LEFT JOIN process USING(upid)"
     pyfetto_legacy.run_query_string("my_trace.pftrace", query)
     """
-    # TODO remove logging alert below
-    print(" 😀  USING NEW Perfetto Python API TP")
     df = trace_processor.query(query_string).as_pandas_dataframe()
     if df.empty:
         logging.debug("Query returned 0 rows: %s", query_string)
@@ -243,8 +240,6 @@ def run_query_string_using_cli_subprocess(
     query = "SELECT pid, tid, thread.name AS thread_name, process.name AS process_name FROM thread LEFT JOIN process USING(upid)"
     pyfetto.run_query_string("my_trace.pftrace", query)
     """
-    # TODO remove logging alert below
-    print(" 🥶  USING legacy cli subprocess query")
     binary = get_trace_processor_shell_binary_command()
 
     with tempfile.TemporaryDirectory() as tempdir:
