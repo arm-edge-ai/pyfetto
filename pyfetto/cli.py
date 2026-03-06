@@ -10,6 +10,7 @@ import sys
 from io import StringIO
 
 from dotenv import load_dotenv
+from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.databank_of_queries import queries
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
@@ -74,7 +75,7 @@ def build_base_parser():
     return parser, subparsers
 
 
-def _handle_query(args):
+def _handle_query(args, trace_processor: TraceProcessor = None):
     """Handle the query subcommand."""
     available_queries, _ = _get_available_queries()
     complex_queries = _get_available_complex_queries()
@@ -88,9 +89,11 @@ def _handle_query(args):
     elif args.args:
         arg_elems = args.args.split(",")
         kwargs = {x.split("=")[0]: x.split("=")[1] for x in arg_elems}
-        df = run_query_with_args(args.input, args.query, **kwargs)
+        df = run_query_with_args(
+            args.input, args.query, trace_processor=trace_processor, **kwargs
+        )
     elif args.query in available_queries:
-        df = run_query(args.input, args.query)
+        df = run_query(args.input, args.query, trace_processor=trace_processor)
     else:
         print(f"Query '{args.query}' not found")
         sys.exit(1)
