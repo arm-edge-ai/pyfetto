@@ -5,21 +5,14 @@
 """Unified pyfetto CLI with plugin auto-discovery."""
 
 import argparse
-import logging
 import re
 import sys
 from io import StringIO
 
 from dotenv import load_dotenv
-from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.databank_of_queries import queries
-from pyfetto.perfetto_parser.query_runner import (
-    get_trace_processor,
-    get_trace_processor_shell_binary_command,
-    run_query,
-    run_query_with_args,
-)
+from pyfetto.perfetto_parser.query_runner import get_trace_processor, run_query, run_query_with_args
 import pyfetto.perfetto_parser.complex
 from pyfetto.plugin_loader import discover_plugins
 
@@ -71,6 +64,13 @@ def build_base_parser():
         action="store_true",
         help="Output as confluence table format",
     )
+    query_parser.add_argument(
+        "--backend",
+        choices=["cli", "python-api"],
+        default="cli",
+        help="Query backend: 'cli' uses trace_processor_shell binary (default), "
+        "'python-api' uses the Perfetto Python API",
+    )
 
     # Core: list command
     subparsers.add_parser("list", help="List available queries and plugins")
@@ -81,12 +81,12 @@ def build_base_parser():
     return parser, subparsers
 
 
-def _handle_query(args, trace_processor: TraceProcessor | None = None):
-    """Handle the query subcommand.
+def _handle_query(args):
+    """Handle the query subcommand."""
+    trace_processor = None
+    if args.backend == "python-api":
+        trace_processor = get_trace_processor(args.input)
 
-    :args: Parsed CLI arguments for the query subcommand.
-    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(args.input)).
-    """
     available_queries, _ = _get_available_queries()
     complex_queries = _get_available_complex_queries()
 
@@ -99,9 +99,7 @@ def _handle_query(args, trace_processor: TraceProcessor | None = None):
     elif args.args:
         arg_elems = args.args.split(",")
         kwargs = {x.split("=")[0]: x.split("=")[1] for x in arg_elems}
-        df = run_query_with_args(
-            args.input, args.query, trace_processor=trace_processor, **kwargs
-        )
+        df = run_query_with_args(args.input, args.query, trace_processor=trace_processor, **kwargs)
     elif args.query in available_queries:
         df = run_query(args.input, args.query, trace_processor=trace_processor)
     else:
@@ -177,13 +175,7 @@ def main():
     args = parser.parse_args()
 
     if args.command == "query":
-        trace_processor = None
-        try:
-            get_trace_processor_shell_binary_command()
-        except RuntimeError:
-            logging.info("trace_processor_shell binary not found; using Python API instead")
-            trace_processor = get_trace_processor(args.input)
-        _handle_query(args, trace_processor=trace_processor)
+        _handle_query(args)
     elif args.command == "list":
         _handle_list(args, plugins)
     elif hasattr(args, "handler"):

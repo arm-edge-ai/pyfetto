@@ -119,8 +119,17 @@ def run_query_string(
             query_string,
             trace_processor=trace_processor,
         )
-    else:
+
+    try:
         return run_query_string_using_cli_subprocess(trace_filename, query_string)
+    except RuntimeError:
+        logging.info("trace_processor_shell binary not found; using Python API instead")
+        tp_instance = get_trace_processor(trace_filename)
+        return run_query_string_using_tp_python_api(
+            trace_filename,
+            query_string,
+            trace_processor=tp_instance,
+        )
 
 
 def _filter_out_non_ascii_bytes(b):
