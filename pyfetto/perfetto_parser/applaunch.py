@@ -3,14 +3,14 @@
 # found in the LICENSE file.
 from perfetto.trace_processor import TraceProcessor
 
-from pyfetto.perfetto_parser.query_runner import run_query_string
+from pyfetto.perfetto_parser.query_runner import run_query
 
 
 def get_applaunch_time_ms(
     trace_filename: str, trace_processor: TraceProcessor = None
 ) -> int:
-    logcat_entries = run_query_string(
-        trace_filename, "SELECT * FROM android_logs", trace_processor=trace_processor
+    logcat_entries = run_query(
+        trace_filename, "android_logs", trace_processor=trace_processor
     )
     fully_drawn_msg = logcat_entries[logcat_entries.msg.str.contains("Fully drawn")]
     str_timestamp = fully_drawn_msg.msg.iloc[0].split()[-1]

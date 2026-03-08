@@ -150,4 +150,45 @@ queries = {
         "WHERE (track_id == counter_track.id "
         "AND counter_track.name LIKE '%power.rails.cpu%')"
     ),
+    # --- applaunch.py / toggle_mti.py queries ---
+    "android_logs": (
+        "SELECT * FROM android_logs"
+    ),
+    # --- device_config.py queries ---
+    "machine_build_fingerprint": (
+        "SELECT android_build_fingerprint FROM machine"
+    ),
+    "cpu_cluster_info": (
+        "SELECT cluster_id, cpu, processor FROM cpu"
+    ),
+    "cpu_available_freq_by_cluster": (
+        "SELECT cluster_id, freq FROM cpu as C "
+        "LEFT JOIN cpu_available_frequencies as F "
+        "ON C.cpu = F.cpu"
+    ),
+    # --- renderer.py queries ---
+    "thread_utid_by_tid": (
+        "SELECT utid FROM thread WHERE tid = {tid};"
+    ),
+    "sched_by_utid": (
+        "SELECT * FROM sched WHERE utid = {utid} ORDER BY ts;"
+    ),
+    # --- frametimeline.py queries ---
+    "per_frame_metrics": (
+        "INCLUDE PERFETTO MODULE android.frames.per_frame_metrics;\n"
+        "SELECT c.frame_id, f.overrun, c.app_vsync_delay, f.ui_time, c.do_frame_dur, c.draw_frame_dur,\n"
+        "c.cpu_time, f.was_jank, f.was_slow_frame, f.was_big_jank, f.was_huge_jank \n"
+        "FROM android_cpu_time_per_frame as c INNER JOIN android_frame_stats f on c.frame_id=f.frame_id"
+    ),
+    "android_frames": (
+        "INCLUDE PERFETTO MODULE android.frames.timeline;\n"
+        "SELECT * FROM android_frames"
+    ),
+    "all_slices": (
+        "SELECT * from slice"
+    ),
+    # --- wattson.py queries ---
+    "wattson_estimates": (
+        "INCLUDE PERFETTO MODULE wattson.estimates; SELECT * FROM _system_state_mw"
+    ),
 }
