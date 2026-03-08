@@ -18,8 +18,8 @@ PATH_TRACE_POWER = DIR_TRACE / "pixel9-youtube-sched-power.pftrace"
 PATH_DATA_POWER_RAILS = DIR_TRACE / "power-rails.pickle"
 
 
-def _make_mock_run_query_string(rails_data):
-    """Create a mock run_query_string that returns appropriate data per query.
+def _make_mock_run_query(rails_data):
+    """Create a mock run_query that returns counter_track_names data.
 
     rails_data: dict mapping rail name to list of (ts, value) tuples.
     Values use realistic types: ts as int64 (nanoseconds), value as float64
@@ -27,21 +27,32 @@ def _make_mock_run_query_string(rails_data):
     """
     all_names = list(rails_data.keys()) + ["cpu_frequency", "cpu_idle"]
 
-    def mock_run_query_string(trace_filename, query_string, trace_processor=None):
-        # Rail names query (no WHERE clause)
-        if "WHERE" not in query_string:
+    def mock_run_query(trace_filename, query_name, trace_processor=None):
+        if query_name == "counter_track_names":
             return pd.DataFrame({"name": all_names})
-        # Per-rail data query
-        for rail_name in rails_data:
-            if rail_name in query_string:
+        raise ValueError(f"Unexpected query: {query_name}")
+
+    return mock_run_query
+
+
+def _make_mock_run_query_with_args(rails_data):
+    """Create a mock run_query_with_args that returns per-rail energy data."""
+
+    def mock_run_query_with_args(
+        trace_filename, query_name, trace_processor=None, **kwargs
+    ):
+        if query_name == "energy_rail_by_name":
+            rail_name = kwargs["rail_name"]
+            if rail_name in rails_data:
                 rows = [
                     {"ts": ts, "name": rail_name, "value": float(val)}
                     for ts, val in rails_data[rail_name]
                 ]
                 return pd.DataFrame(rows)
-        return pd.DataFrame(columns=["ts", "name", "value"])
+            return pd.DataFrame(columns=["ts", "name", "value"])
+        raise ValueError(f"Unexpected query: {query_name}")
 
-    return mock_run_query_string
+    return mock_run_query_with_args
 
 
 class TestGetPowerRails:
@@ -55,8 +66,12 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            _make_mock_run_query_string(rails_data),
+            "pyfetto.perfetto_parser.complex.run_query",
+            _make_mock_run_query(rails_data),
+        )
+        monkeypatch.setattr(
+            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            _make_mock_run_query_with_args(rails_data),
         )
 
         result = get_power_rails("dummy.pftrace")
@@ -81,8 +96,12 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            _make_mock_run_query_string(rails_data),
+            "pyfetto.perfetto_parser.complex.run_query",
+            _make_mock_run_query(rails_data),
+        )
+        monkeypatch.setattr(
+            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            _make_mock_run_query_with_args(rails_data),
         )
 
         result = get_power_rails("dummy.pftrace")
@@ -104,8 +123,12 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            _make_mock_run_query_string(rails_data),
+            "pyfetto.perfetto_parser.complex.run_query",
+            _make_mock_run_query(rails_data),
+        )
+        monkeypatch.setattr(
+            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            _make_mock_run_query_with_args(rails_data),
         )
 
         result = get_power_rails("dummy.pftrace")
@@ -124,8 +147,12 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            _make_mock_run_query_string(rails_data),
+            "pyfetto.perfetto_parser.complex.run_query",
+            _make_mock_run_query(rails_data),
+        )
+        monkeypatch.setattr(
+            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            _make_mock_run_query_with_args(rails_data),
         )
 
         result = get_power_rails("dummy.pftrace")
@@ -143,8 +170,12 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            _make_mock_run_query_string(rails_data),
+            "pyfetto.perfetto_parser.complex.run_query",
+            _make_mock_run_query(rails_data),
+        )
+        monkeypatch.setattr(
+            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            _make_mock_run_query_with_args(rails_data),
         )
 
         result = get_power_rails("dummy.pftrace")
@@ -157,12 +188,14 @@ class TestGetPowerRails:
     def test_empty_trace_returns_empty_dataframe(self, monkeypatch):
         """A trace with no power rails returns an empty DataFrame."""
 
-        def mock_run_query_string(trace_filename, query_string, trace_processor=None):
-            return pd.DataFrame({"name": ["cpu_frequency", "cpu_idle"]})
+        def mock_run_query(trace_filename, query_name, trace_processor=None):
+            if query_name == "counter_track_names":
+                return pd.DataFrame({"name": ["cpu_frequency", "cpu_idle"]})
+            raise ValueError(f"Unexpected query: {query_name}")
 
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            mock_run_query_string,
+            "pyfetto.perfetto_parser.complex.run_query",
+            mock_run_query,
         )
 
         result = get_power_rails("dummy.pftrace")
@@ -182,8 +215,12 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            _make_mock_run_query_string(rails_data),
+            "pyfetto.perfetto_parser.complex.run_query",
+            _make_mock_run_query(rails_data),
+        )
+        monkeypatch.setattr(
+            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            _make_mock_run_query_with_args(rails_data),
         )
 
         result = get_power_rails("dummy.pftrace")
@@ -203,8 +240,12 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            _make_mock_run_query_string(rails_data),
+            "pyfetto.perfetto_parser.complex.run_query",
+            _make_mock_run_query(rails_data),
+        )
+        monkeypatch.setattr(
+            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            _make_mock_run_query_with_args(rails_data),
         )
 
         result = get_power_rails("dummy.pftrace")
@@ -228,8 +269,12 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_string",
-            _make_mock_run_query_string(rails_data),
+            "pyfetto.perfetto_parser.complex.run_query",
+            _make_mock_run_query(rails_data),
+        )
+        monkeypatch.setattr(
+            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            _make_mock_run_query_with_args(rails_data),
         )
 
         result = get_power_rails("dummy.pftrace")
