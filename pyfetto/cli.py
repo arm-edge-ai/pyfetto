@@ -67,9 +67,10 @@ def build_base_parser():
     query_parser.add_argument(
         "--backend",
         choices=["cli", "python-api"],
-        default="cli",
-        help="Query backend: 'cli' uses trace_processor_shell binary (default), "
-        "'python-api' uses the Perfetto Python API",
+        default=None,
+        help="Query backend: 'cli' uses trace_processor_shell binary, "
+        "'python-api' uses the Perfetto Python API. "
+        "If not specified, tries cli first then falls back to python-api.",
     )
 
     # Core: list command
@@ -86,6 +87,9 @@ def _handle_query(args):
     trace_processor = None
     if args.backend == "python-api":
         trace_processor = get_trace_processor(args.input)
+    elif args.backend == "cli":
+        from pyfetto.perfetto_parser.query_runner import get_trace_processor_shell_binary_command
+        get_trace_processor_shell_binary_command()
 
     available_queries, _ = _get_available_queries()
     complex_queries = _get_available_complex_queries()

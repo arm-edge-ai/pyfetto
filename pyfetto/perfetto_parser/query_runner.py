@@ -123,7 +123,7 @@ def run_query_string(
     try:
         return run_query_string_using_cli_subprocess(trace_filename, query_string)
     except RuntimeError:
-        logging.info("trace_processor_shell binary not found; using Python API instead")
+        warn("trace_processor_shell binary not found; falling back to Python API")
         tp_instance = get_trace_processor(trace_filename)
         return run_query_string_using_tp_python_api(
             trace_filename,
@@ -213,6 +213,7 @@ def _quote_json(b: bytes) -> bytes:
     return bytes(new_b)
 
 
+@lru_cache(maxsize=1)
 def get_trace_processor_shell_binary_command():
     binary_in_path = (
         subprocess.run(
