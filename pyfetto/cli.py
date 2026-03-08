@@ -5,6 +5,7 @@
 """Unified pyfetto CLI with plugin auto-discovery."""
 
 import argparse
+import logging
 import re
 import sys
 from io import StringIO
@@ -13,7 +14,12 @@ from dotenv import load_dotenv
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.databank_of_queries import queries
-from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
+from pyfetto.perfetto_parser.query_runner import (
+    get_trace_processor,
+    get_trace_processor_shell_binary_command,
+    run_query,
+    run_query_with_args,
+)
 import pyfetto.perfetto_parser.complex
 from pyfetto.plugin_loader import discover_plugins
 
@@ -89,7 +95,7 @@ def _handle_query(args, trace_processor: TraceProcessor | None = None):
         if func is None:
             print(f"Complex query '{args.query}' not found")
             sys.exit(1)
-        df = func(args.input)
+        df = func(args.input, trace_processor=trace_processor)
     elif args.args:
         arg_elems = args.args.split(",")
         kwargs = {x.split("=")[0]: x.split("=")[1] for x in arg_elems}
@@ -171,7 +177,13 @@ def main():
     args = parser.parse_args()
 
     if args.command == "query":
-        _handle_query(args)
+        trace_processor = None
+        try:
+            get_trace_processor_shell_binary_command()
+        except RuntimeError:
+            logging.info("trace_processor_shell binary not found; using Python API instead")
+            trace_processor = get_trace_processor(args.input)
+        _handle_query(args, trace_processor=trace_processor)
     elif args.command == "list":
         _handle_list(args, plugins)
     elif hasattr(args, "handler"):
