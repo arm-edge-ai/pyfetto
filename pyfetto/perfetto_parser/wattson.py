@@ -12,13 +12,9 @@ from perfetto.trace_processor import TraceProcessor
 
 import pyfetto.perfetto_parser.query_runner as qr
 
-WATTSON_ESTIMATES_QUERY = (
-    "INCLUDE PERFETTO MODULE wattson.estimates; SELECT * FROM _system_state_mw"
-)
-
 
 def get_timestamp_estimates(
-    trace_file, fill_null: float = np.nan, trace_processor: TraceProcessor = None
+    trace_file, fill_null: float = np.nan, trace_processor: TraceProcessor | None = None
 ):
     """
     Get Wattson power estimates for the given trace per timestamp
@@ -37,8 +33,8 @@ def get_timestamp_estimates(
         gpu_mw: object
     """
     NULL = "[NULL]"
-    estimates_df = qr.run_query_string(
-        trace_file, WATTSON_ESTIMATES_QUERY, trace_processor=trace_processor
+    estimates_df = qr.run_query(
+        trace_file, "wattson_estimates", trace_processor=trace_processor
     )
 
     if fill_null is None:

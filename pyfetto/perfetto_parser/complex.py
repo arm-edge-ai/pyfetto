@@ -11,7 +11,7 @@ import intervaltree as ivt
 
 from perfetto.trace_processor import TraceProcessor
 
-from pyfetto.perfetto_parser.query_runner import run_query, run_query_string
+from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 
 BACK_FROM_IDLE_VALUE = 4294967295
@@ -19,7 +19,7 @@ BACK_FROM_IDLE_VALUE = 4294967295
 
 def get_offline_cpus(
     trace_filename: str,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
 ) -> list:
@@ -85,7 +85,7 @@ def get_cluster_utilisation_timeline_bounded(
     ts_start=None,
     ts_end=None,
     use_sched=True,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Return a timeline of the number of active cores in each cluster.
 
@@ -112,16 +112,13 @@ def get_cluster_utilisation_timeline_bounded(
             logging.error("mismatched_sched_switch_tids error detected. Exiting...")
             return pd.DataFrame()
         ftr_event = "sched_switch"
-        query = """SELECT f.ts, f.cpu, t.tid as prev_pid, a.int_value as next_pid FROM ftrace_event as f
-                   LEFT JOIN args a ON a.arg_set_id=f.arg_set_id
-                   LEFT JOIN thread t on t.utid=f.utid where f.name='sched_switch' AND a.flat_key='next_pid'"""
+        query_name = "sched_switch_ftrace"
     else:
         # TODO: In this case, do we need to check change to the same idle state?
         ftr_event = "cpu_idle"
-        query = """SELECT ts, t.name, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t
-                   ON c.track_id = t.id WHERE t.name = 'cpuidle'"""
+        query_name = "cpuidle_counter_with_name"
 
-    sched = run_query_string(trace_filename, query, trace_processor=trace_processor)
+    sched = run_query(trace_filename, query_name, trace_processor=trace_processor)
     if sched.empty:
         logging.warning(f"The trace does not contain {ftr_event} events.")
         return sched
@@ -317,7 +314,7 @@ def get_cluster_utilisation_timeline_bounded(
 def get_cluster_parallelism_bounded(
     trace_filename: str,
     cluster_map: dict,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
     use_sched=True,
@@ -368,13 +365,8 @@ def get_thread_activity_bounded(
     trace_filename: str, ts_start=None, ts_end=None, trace_processor=None
 ) -> pd.DataFrame:
     # TODO: Renaming tid to pid and pid to tgpid is confusing and inconsistent.
-    sched_query = """SELECT process.name AS process_name, thread.name AS thread_name,
-                   ts, ts_end, cpu, thread.tid AS pid, process.pid AS tgid
-                   FROM sched
-                   LEFT JOIN thread USING(utid)
-                   LEFT JOIN process USING(upid) ORDER BY ts ASC"""
-    sched = run_query_string(
-        trace_filename, sched_query, trace_processor=trace_processor
+    sched = run_query(
+        trace_filename, "sched_thread_activity", trace_processor=trace_processor
     )
 
     # We do not care about the swapper thread to calculate any of this info -
@@ -412,7 +404,7 @@ def get_thread_activity_bounded(
 def get_thread_time_and_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
     perc_threshold=1.0,
@@ -938,7 +930,7 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
 def get_thread_time_and_freq_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
     initial_freqs={},
@@ -977,9 +969,8 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         )
 
     # Query for frequency info
-    raw_freq_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpufreq'"
-    raw_freq = run_query_string(
-        trace_filename, raw_freq_query, trace_processor=trace_processor
+    raw_freq = run_query(
+        trace_filename, "cpufreq_counter", trace_processor=trace_processor
     )
     if raw_freq.empty and initial_freqs is None:
         logging.error(
@@ -1052,16 +1043,12 @@ def get_raw_idle_and_freq_residency_info(
 
     Returns a pandas DataFrame.
     """
-    raw_trace = run_query_string(
-        trace_filename,
-        "SELECT ts, t.name, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpuidle' OR t.name = 'cpufreq'",
-        trace_processor=trace_processor,
+    raw_trace = run_query(
+        trace_filename, "cpuidle_and_cpufreq_counter", trace_processor=trace_processor
     )
 
-    suspend_df = run_query_string(
-        trace_filename,
-        "select * from slice where category='Suspend/Resume Latency' and (name like '%syscore_resume%' or name like '%timekeeping_freeze%')",
-        trace_processor=trace_processor,
+    suspend_df = run_query(
+        trace_filename, "suspend_resume_slices", trace_processor=trace_processor
     )
     if len(suspend_df) != 0:
         cols = ["ts", "name", "cpu", "value"]
@@ -1094,10 +1081,8 @@ def get_present_cpus(
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
     """
     if trace_filename is not None:
-        tmp_df = run_query_string(
-            trace_filename,
-            "SELECT cpu FROM ftrace_event",
-            trace_processor=trace_processor,
+        tmp_df = run_query(
+            trace_filename, "ftrace_cpus", trace_processor=trace_processor
         )
         if tmp_df.empty:
             logging.warning(
@@ -1898,7 +1883,7 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
 
 
 def get_energy_rails(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> dict:
     """Call this function to extract the energy rails info.
 
@@ -1908,10 +1893,8 @@ def get_energy_rails(
     Returns a dictionary with the energy info for each rail.
     """
     all_rails = set(
-        run_query_string(
-            trace_filename,
-            "SELECT t.name FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id",
-            trace_processor=trace_processor,
+        run_query(
+            trace_filename, "counter_track_names", trace_processor=trace_processor
         )["name"]
     )
 
@@ -1919,19 +1902,18 @@ def get_energy_rails(
 
     for rail in all_rails:
         if rail.startswith("power."):
-            energy_rails_dict[rail] = run_query_string(
+            energy_rails_dict[rail] = run_query_with_args(
                 trace_filename,
-                'SELECT ts, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name="'
-                + rail
-                + '"',
+                "energy_rail_by_name",
                 trace_processor=trace_processor,
+                rail_name=rail,
             )
             energy_rails_dict[rail].drop(["name"], axis=1, inplace=True)
     return energy_rails_dict
 
 
 def get_power_rails(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> pd.DataFrame:
     """Call this function to extract the average power info.
     Chart use: Create power rails graph using pyfetto-graph.graphs.create_power_rails_graph
@@ -1975,76 +1957,34 @@ def get_power_rails(
 
 
 # Returns all PMUs sampled in the trace
-def _get_pmu_samples(trace_filename: str, trace_processor: TraceProcessor = None):
-    return run_query_string(
-        trace_filename=trace_filename,
-        query_string="""
-            SELECT
-                ts,
-                cpu,
-                t.name as counter_name,
-                value as counter_value
-            FROM counter c
-            JOIN perf_counter_track t ON c.track_id = t.id
-            WHERE counter_name != "sched/sched_switch"
-        """,
-        trace_processor=trace_processor,
+def _get_pmu_samples(trace_filename: str, trace_processor: TraceProcessor | None = None):
+    return run_query(
+        trace_filename, "pmu_samples", trace_processor=trace_processor
     )
 
 
 # Returns the sampled frequency of each cpu, at a certain timestsamp
-def _get_freq_samples(trace_filename: str, trace_processor: TraceProcessor = None):
-    return run_query_string(
-        trace_filename=trace_filename,
-        query_string="""
-                SELECT
-                    ts,
-                    cpu,
-                    value AS freq
-                FROM counter AS c JOIN cpu_counter_track AS t
-                ON c.track_id = t.id
-                WHERE t.name = 'cpufreq'
-            """,
-        trace_processor=trace_processor,
+def _get_freq_samples(trace_filename: str, trace_processor: TraceProcessor | None = None):
+    return run_query(
+        trace_filename, "cpufreq_samples", trace_processor=trace_processor
     )
 
 
 # Returns all thread utids and names, along with the total time they ran
 # and their corresponding process name
-def _get_thread_durations(trace_filename: str, trace_processor: TraceProcessor = None):
-    return run_query_string(
-        trace_filename=trace_filename,
-        query_string="""
-                SELECT
-                    SUM(dur) AS duration,
-                    t.utid AS utid,
-                    t.name AS thread_name,
-                    p.name AS process_name
-                FROM sched AS s JOIN thread AS t ON s.utid = t.utid
-                JOIN process AS p ON t.upid = p.upid
-                WHERE p.name IS NOT NULL
-                GROUP BY t.utid, t.name, p.name
-            """,
-        trace_processor=trace_processor,
+def _get_thread_durations(trace_filename: str, trace_processor: TraceProcessor | None = None):
+    return run_query(
+        trace_filename, "thread_durations", trace_processor=trace_processor
     )
 
 
 # Returns thread utids and names, along with the timestamps at which and the cpus
 # from which they were scheduled out
 def _get_thread_sched_out_samples(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ):
-    return run_query_string(
-        trace_filename=trace_filename,
-        query_string="""
-                SELECT
-                    ts_end AS ts,
-                    cpu,
-                    t.utid AS utid,
-                    t.name AS thread_name
-                FROM sched AS s JOIN thread AS t ON s.utid = t.utid
-            """,
-        trace_processor=trace_processor,
+    return run_query(
+        trace_filename, "thread_sched_out_samples", trace_processor=trace_processor
     )
 
 
@@ -2083,7 +2023,7 @@ def _merge_pmus_and_thread_samples(
 def get_per_thread_ipc(
     trace_filename: str,
     cluster_map: dict,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     num_threads=5,
     epsilon=0.1,
 ):
@@ -2141,7 +2081,7 @@ def get_cpu_utility_activity(
     trace_filename: str,
     util_ftrace_event_list: list,
     util_arg_set_key_list: list,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
 ) -> pd.DataFrame:
@@ -2201,8 +2141,10 @@ def get_cpu_utility_activity(
     # Obtain raw utility information
     raw_util_dfs = []
     for name, key in zip(util_ftrace_event_list, util_arg_set_key_list):
-        query = f"SELECT ts, EXTRACT_ARG(arg_set_id, 'cpu') AS cpu, EXTRACT_ARG(arg_set_id, '{key}') AS util FROM ftrace_event WHERE name='{name}'"
-        df = run_query_string(trace_filename, query, trace_processor=trace_processor)
+        df = run_query_with_args(
+            trace_filename, "ftrace_event_util",
+            trace_processor=trace_processor, name=name, key=key,
+        )
         raw_util_dfs.append(df)
 
     # Filter out empty frames and warn
@@ -2267,9 +2209,8 @@ def get_cpu_utility_activity(
 
     # 2. Obtain idle information for any CPU at any point in time
     # Get raw idle information
-    query = "SELECT ts, t.name, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpuidle'"
-    raw_idle_df = run_query_string(
-        trace_filename, query, trace_processor=trace_processor
+    raw_idle_df = run_query(
+        trace_filename, "cpuidle_counter_with_name", trace_processor=trace_processor
     )
     raw_idle_df.index = raw_idle_df["ts"]
     raw_idle_df["on"] = raw_idle_df["value"] == 4294967295
@@ -2471,7 +2412,7 @@ def get_cpu_utility_summary(
 
 def get_cpu_throughput_activity(
     trace_filename: str,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
 ) -> pd.DataFrame:
@@ -2492,25 +2433,22 @@ def get_cpu_throughput_activity(
     """
 
     # Query for necessary data and check
-    raw_freq_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpufreq'"
-    raw_freq_df = run_query_string(
-        trace_filename, raw_freq_query, trace_processor=trace_processor
+    raw_freq_df = run_query(
+        trace_filename, "cpufreq_counter", trace_processor=trace_processor
     )
     assert raw_freq_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
     )
 
-    raw_idle_query = "SELECT ts, cpu, value FROM counter AS c LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id WHERE t.name = 'cpuidle'"
-    raw_idle_df = run_query_string(
-        trace_filename, raw_idle_query, trace_processor=trace_processor
+    raw_idle_df = run_query(
+        trace_filename, "cpuidle_counter", trace_processor=trace_processor
     )
     assert raw_idle_df.index.size > 0, (
         "Provided trace does not contain any cpuidle information"
     )
 
-    raw_inst_query = "SELECT ts, cpu, value FROM counters AS c JOIN perf_counter_track AS t ON c.track_id = t.id WHERE c.name = 'armv8_pmuv3-inst_retired'"
-    raw_inst_df = run_query_string(
-        trace_filename, raw_inst_query, trace_processor=trace_processor
+    raw_inst_df = run_query(
+        trace_filename, "inst_retired_pmu", trace_processor=trace_processor
     )
     assert raw_inst_df.index.size > 0, (
         "Provided trace does not contain any armv8_pmuv3-inst_retired information"
@@ -2980,7 +2918,7 @@ def intervaltree_query(
 def calculate_energy_and_power_activity_per_cluster(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Calculate the energy and power used in between each sampling of power rails. Note that the power rail reports accumulated energy passed through it and NOT just energy within that period.
 
@@ -2995,10 +2933,8 @@ def calculate_energy_and_power_activity_per_cluster(
     """
 
     # 01. obtain raw power rails info by querying Perfetto traces
-    raw_energy_df = run_query_string(
-        trace_filename,
-        "select track_id, ts, value, counter_track.name as name from counter INNER JOIN counter_track where (track_id == counter_track.id and counter_track.name like '%power.rails.cpu%')",
-        trace_processor=trace_processor,
+    raw_energy_df = run_query(
+        trace_filename, "power_rails_cpu_energy", trace_processor=trace_processor
     )
 
     # 02. clean up query results
@@ -3052,7 +2988,7 @@ def calculate_power_activity_per_cpu(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
     *,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     raw_idle_and_freq_residency: Optional[pd.DataFrame] = None,
     energy_and_power_activity_per_cluster: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
@@ -3167,7 +3103,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
     *,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start: Optional[int] = None,
     ts_end: Optional[int] = None,
     perc_threshold: float = 1.0,
@@ -3418,7 +3354,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
 def get_thread_energy_cluster_residency_summary(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     *,
     ts_start: Optional[int] = None,
     ts_end: Optional[int] = None,

@@ -8,7 +8,7 @@ import logging
 import pandas as pd
 from perfetto.trace_processor import TraceProcessor
 
-from pyfetto.perfetto_parser.query_runner import run_query_string
+from pyfetto.perfetto_parser.query_runner import run_query
 
 
 def _valid(series: pd.Series) -> bool:
@@ -31,7 +31,7 @@ def _same(series: pd.Series) -> bool:
     return bool(series.apply(lambda v: v == series.iloc[0]).all())
 
 
-def get_device_build(trace: str, trace_processor: TraceProcessor = None) -> str:
+def get_device_build(trace: str, trace_processor: TraceProcessor | None = None) -> str:
     """Obtain device fingerprint from perfetto trace using `machine` table.
     Can be used to provide meaningful cluster names in the future.
 
@@ -39,8 +39,7 @@ def get_device_build(trace: str, trace_processor: TraceProcessor = None) -> str:
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
-    query = "SELECT android_build_fingerprint FROM machine"
-    df = run_query_string(trace, query, trace_processor=trace_processor)
+    df = run_query(trace, "machine_build_fingerprint", trace_processor=trace_processor)
     if df.empty or (not _valid(df.android_build_fingerprint)):
         raise ValueError(
             "get_device_fingerprint: provided trace does not have "
@@ -50,7 +49,7 @@ def get_device_build(trace: str, trace_processor: TraceProcessor = None) -> str:
 
 
 def get_cluster_map(
-    trace: str, trace_processor: TraceProcessor = None
+    trace: str, trace_processor: TraceProcessor | None = None
 ) -> Dict[str, List[int]]:
     """Obtain `cluster_map` from perfetto trace using `cpu` table. Requires
     \"linux.system_info\" in perfetto config file.
@@ -59,8 +58,7 @@ def get_cluster_map(
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
-    query = "SELECT cluster_id, cpu, processor FROM cpu"
-    df = run_query_string(trace, query, trace_processor=trace_processor)
+    df = run_query(trace, "cpu_cluster_info", trace_processor=trace_processor)
     if df.empty or not _valid(df.processor):
         raise ValueError(
             "get_cluster_map: provided trace has [NULL]s in cpu table,"
@@ -89,7 +87,7 @@ def get_cluster_map(
 
 
 def get_freq_ranges(
-    trace: str, trace_processor: TraceProcessor = None
+    trace: str, trace_processor: TraceProcessor | None = None
 ) -> List[Tuple[int, int]]:
     """Obtain `freq_ranges` from perfetto trace using
     `cpu_available_frequencies` table. Requires \"linux.system_info\"
@@ -99,12 +97,7 @@ def get_freq_ranges(
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
-    query = (
-        "SELECT cluster_id, freq FROM cpu as C "
-        "LEFT JOIN cpu_available_frequencies as F "
-        "ON C.cpu = F.cpu"
-    )
-    df = run_query_string(trace, query, trace_processor=trace_processor)
+    df = run_query(trace, "cpu_available_freq_by_cluster", trace_processor=trace_processor)
     if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.freq)):
         raise ValueError(
             "get_freq_ranges: provided trace has [NULL]s in "

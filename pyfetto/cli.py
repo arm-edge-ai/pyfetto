@@ -75,7 +75,7 @@ def build_base_parser():
     return parser, subparsers
 
 
-def _handle_query(args, trace_processor: TraceProcessor = None):
+def _handle_query(args, trace_processor: TraceProcessor | None = None):
     """Handle the query subcommand.
 
     :args: Parsed CLI arguments for the query subcommand.

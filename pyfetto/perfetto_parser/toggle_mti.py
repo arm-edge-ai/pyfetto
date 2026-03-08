@@ -5,14 +5,14 @@
 import pandas as pd
 from perfetto.trace_processor import TraceProcessor
 
-from pyfetto.perfetto_parser.query_runner import run_query_with_args, run_query_string
+from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
 
 
 def get_cputime_within_toggle_mti_applaunch_window(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> pd.DataFrame:
-    logcat_entries = run_query_string(
-        trace_filename, "SELECT * FROM android_logs", trace_processor=trace_processor
+    logcat_entries = run_query(
+        trace_filename, "android_logs", trace_processor=trace_processor
     )
     toggle_mti_entries = logcat_entries[logcat_entries.tag == "ToggleMTI"]
     ts_start = toggle_mti_entries.iloc[0].ts
@@ -28,10 +28,10 @@ def get_cputime_within_toggle_mti_applaunch_window(
 
 
 def get_logcat_toggle_mti_duration_ns(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> int:
-    logcat_entries = run_query_string(
-        trace_filename, "SELECT * FROM android_logs", trace_processor=trace_processor
+    logcat_entries = run_query(
+        trace_filename, "android_logs", trace_processor=trace_processor
     )
     toggle_mti_entries = logcat_entries[logcat_entries.tag == "ToggleMTI"]
     ts_start = toggle_mti_entries.iloc[0].ts

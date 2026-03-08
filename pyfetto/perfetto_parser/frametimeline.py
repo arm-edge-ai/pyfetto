@@ -9,7 +9,6 @@ from perfetto.trace_processor import TraceProcessor
 from pyfetto.perfetto_parser.query_runner import (
     run_query,
     run_query_with_args,
-    run_query_string,
 )
 
 
@@ -26,7 +25,7 @@ def get_jank_frames_per_process_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the count of frames per jank_type and per process.
 
@@ -138,7 +137,7 @@ def get_per_frame_fps_bounded(
     vsync_allowance=33333333,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> (pd.DataFrame, float):
     """Use this function to calculate the average frames per second (fps) value from the FrameTimeline data.
 
@@ -245,7 +244,7 @@ def get_sf_frame_duration_bounded(
     end_slice_str="composite ",
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the actual duration from the SurfaceFlinger frames reported by the its thread
 
@@ -347,7 +346,7 @@ def get_app_frame_duration_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the frame duration from an application reported by FrameTimeline
 
@@ -420,7 +419,7 @@ def get_total_frame_duration_bounded(
     df_sf_duration=None,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the total frame duration
 
@@ -493,7 +492,7 @@ def get_per_frame_metrics_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get per frame metrics
 
@@ -525,24 +524,17 @@ def get_per_frame_metrics_bounded(
       jank_type: Type of jank
       process_name: Name of the process that produced the frame
     """
-    frame_metrics_query = """INCLUDE PERFETTO MODULE android.frames.per_frame_metrics;
-                          SELECT c.frame_id, f.overrun, c.app_vsync_delay, f.ui_time, c.do_frame_dur, c.draw_frame_dur,
-                          c.cpu_time, f.was_jank, f.was_slow_frame, f.was_big_jank, f.was_huge_jank 
-                          FROM android_cpu_time_per_frame as c INNER JOIN android_frame_stats f on c.frame_id=f.frame_id"""
-    frame_slices_query = """INCLUDE PERFETTO MODULE android.frames.timeline;
-                            SELECT * FROM android_frames"""
-    slices_query = "SELECT * from slice"
     # Dataframe with useful metrics for each frame
-    df_frame_metrics = run_query_string(
-        trace_filename, frame_metrics_query, trace_processor=trace_processor
+    df_frame_metrics = run_query(
+        trace_filename, "per_frame_metrics", trace_processor=trace_processor
     )
     # Dataframe with all related the slices id for each frame
-    df_frame_slices = run_query_string(
-        trace_filename, frame_slices_query, trace_processor=trace_processor
+    df_frame_slices = run_query(
+        trace_filename, "android_frames", trace_processor=trace_processor
     )
     # Dataframe with all slices info
-    df_slices = run_query_string(
-        trace_filename, slices_query, trace_processor=trace_processor
+    df_slices = run_query(
+        trace_filename, "all_slices", trace_processor=trace_processor
     )
     # Dataframe with actual frame timemline slices
     if df_actual_frametimeline is None:
