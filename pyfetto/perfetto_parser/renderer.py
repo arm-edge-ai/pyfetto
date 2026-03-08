@@ -10,7 +10,7 @@ from pyfetto.perfetto_parser.query_runner import (
 
 
 def get_renderer_lifetime_bounds(
-    trace_filename, trace_processor: TraceProcessor = None
+    trace_filename, trace_processor: TraceProcessor | None = None
 ):
     pid_tgid_map = run_query(
         trace_filename, "pid_tgid_map", trace_processor=trace_processor
@@ -71,7 +71,7 @@ def get_renderer_lifetime_bounds(
 
 
 def get_cputime_within_renderer_lifetime(
-    trace_filename, trace_processor: TraceProcessor = None
+    trace_filename, trace_processor: TraceProcessor | None = None
 ):
     ts_start, ts_end = get_renderer_lifetime_bounds(
         trace_filename, trace_processor=trace_processor

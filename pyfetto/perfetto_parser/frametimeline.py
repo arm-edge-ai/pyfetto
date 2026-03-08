@@ -25,7 +25,7 @@ def get_jank_frames_per_process_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the count of frames per jank_type and per process.
 
@@ -137,7 +137,7 @@ def get_per_frame_fps_bounded(
     vsync_allowance=33333333,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> (pd.DataFrame, float):
     """Use this function to calculate the average frames per second (fps) value from the FrameTimeline data.
 
@@ -244,7 +244,7 @@ def get_sf_frame_duration_bounded(
     end_slice_str="composite ",
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the actual duration from the SurfaceFlinger frames reported by the its thread
 
@@ -346,7 +346,7 @@ def get_app_frame_duration_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the frame duration from an application reported by FrameTimeline
 
@@ -419,7 +419,7 @@ def get_total_frame_duration_bounded(
     df_sf_duration=None,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the total frame duration
 
@@ -492,7 +492,7 @@ def get_per_frame_metrics_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get per frame metrics
 

@@ -14,7 +14,7 @@ import pyfetto.perfetto_parser.query_runner as qr
 
 
 def get_timestamp_estimates(
-    trace_file, fill_null: float = np.nan, trace_processor: TraceProcessor = None
+    trace_file, fill_null: float = np.nan, trace_processor: TraceProcessor | None = None
 ):
     """
     Get Wattson power estimates for the given trace per timestamp

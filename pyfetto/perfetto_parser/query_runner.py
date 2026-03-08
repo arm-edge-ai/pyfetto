@@ -305,7 +305,7 @@ def run_query(
 
 
 def run_query_with_args(
-    trace_filename, query_name, trace_processor: TraceProcessor = None, **kwargs
+    trace_filename, query_name, trace_processor: TraceProcessor | None = None, **kwargs
 ):
     query = databank_of_queries.queries.get(query_name, None)
 

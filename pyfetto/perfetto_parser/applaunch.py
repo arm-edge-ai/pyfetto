@@ -7,7 +7,7 @@ from pyfetto.perfetto_parser.query_runner import run_query
 
 
 def get_applaunch_time_ms(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> int:
     logcat_entries = run_query(
         trace_filename, "android_logs", trace_processor=trace_processor

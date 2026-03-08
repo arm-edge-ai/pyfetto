@@ -19,7 +19,7 @@ BACK_FROM_IDLE_VALUE = 4294967295
 
 def get_offline_cpus(
     trace_filename: str,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
 ) -> list:
@@ -85,7 +85,7 @@ def get_cluster_utilisation_timeline_bounded(
     ts_start=None,
     ts_end=None,
     use_sched=True,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Return a timeline of the number of active cores in each cluster.
 
@@ -314,7 +314,7 @@ def get_cluster_utilisation_timeline_bounded(
 def get_cluster_parallelism_bounded(
     trace_filename: str,
     cluster_map: dict,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
     use_sched=True,
@@ -404,7 +404,7 @@ def get_thread_activity_bounded(
 def get_thread_time_and_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
     perc_threshold=1.0,
@@ -930,7 +930,7 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
 def get_thread_time_and_freq_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
     initial_freqs={},
@@ -1883,7 +1883,7 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
 
 
 def get_energy_rails(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> dict:
     """Call this function to extract the energy rails info.
 
@@ -1913,7 +1913,7 @@ def get_energy_rails(
 
 
 def get_power_rails(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> pd.DataFrame:
     """Call this function to extract the average power info.
     Chart use: Create power rails graph using pyfetto-graph.graphs.create_power_rails_graph
@@ -1957,14 +1957,14 @@ def get_power_rails(
 
 
 # Returns all PMUs sampled in the trace
-def _get_pmu_samples(trace_filename: str, trace_processor: TraceProcessor = None):
+def _get_pmu_samples(trace_filename: str, trace_processor: TraceProcessor | None = None):
     return run_query(
         trace_filename, "pmu_samples", trace_processor=trace_processor
     )
 
 
 # Returns the sampled frequency of each cpu, at a certain timestsamp
-def _get_freq_samples(trace_filename: str, trace_processor: TraceProcessor = None):
+def _get_freq_samples(trace_filename: str, trace_processor: TraceProcessor | None = None):
     return run_query(
         trace_filename, "cpufreq_samples", trace_processor=trace_processor
     )
@@ -1972,7 +1972,7 @@ def _get_freq_samples(trace_filename: str, trace_processor: TraceProcessor = Non
 
 # Returns all thread utids and names, along with the total time they ran
 # and their corresponding process name
-def _get_thread_durations(trace_filename: str, trace_processor: TraceProcessor = None):
+def _get_thread_durations(trace_filename: str, trace_processor: TraceProcessor | None = None):
     return run_query(
         trace_filename, "thread_durations", trace_processor=trace_processor
     )
@@ -1981,7 +1981,7 @@ def _get_thread_durations(trace_filename: str, trace_processor: TraceProcessor =
 # Returns thread utids and names, along with the timestamps at which and the cpus
 # from which they were scheduled out
 def _get_thread_sched_out_samples(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ):
     return run_query(
         trace_filename, "thread_sched_out_samples", trace_processor=trace_processor
@@ -2023,7 +2023,7 @@ def _merge_pmus_and_thread_samples(
 def get_per_thread_ipc(
     trace_filename: str,
     cluster_map: dict,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     num_threads=5,
     epsilon=0.1,
 ):
@@ -2081,7 +2081,7 @@ def get_cpu_utility_activity(
     trace_filename: str,
     util_ftrace_event_list: list,
     util_arg_set_key_list: list,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
 ) -> pd.DataFrame:
@@ -2412,7 +2412,7 @@ def get_cpu_utility_summary(
 
 def get_cpu_throughput_activity(
     trace_filename: str,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start=None,
     ts_end=None,
 ) -> pd.DataFrame:
@@ -2918,7 +2918,7 @@ def intervaltree_query(
 def calculate_energy_and_power_activity_per_cluster(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Calculate the energy and power used in between each sampling of power rails. Note that the power rail reports accumulated energy passed through it and NOT just energy within that period.
 
@@ -2988,7 +2988,7 @@ def calculate_power_activity_per_cpu(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
     *,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     raw_idle_and_freq_residency: Optional[pd.DataFrame] = None,
     energy_and_power_activity_per_cluster: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
@@ -3103,7 +3103,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
     *,
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     ts_start: Optional[int] = None,
     ts_end: Optional[int] = None,
     perc_threshold: float = 1.0,
@@ -3354,7 +3354,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
 def get_thread_energy_cluster_residency_summary(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
-    trace_processor: TraceProcessor = None,
+    trace_processor: TraceProcessor | None = None,
     *,
     ts_start: Optional[int] = None,
     ts_end: Optional[int] = None,

@@ -9,7 +9,7 @@ from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
 
 
 def get_cputime_within_toggle_mti_applaunch_window(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> pd.DataFrame:
     logcat_entries = run_query(
         trace_filename, "android_logs", trace_processor=trace_processor
@@ -28,7 +28,7 @@ def get_cputime_within_toggle_mti_applaunch_window(
 
 
 def get_logcat_toggle_mti_duration_ns(
-    trace_filename: str, trace_processor: TraceProcessor = None
+    trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> int:
     logcat_entries = run_query(
         trace_filename, "android_logs", trace_processor=trace_processor
