@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+"""Tests for thread time and cluster residency comparison."""
+
 import numpy as np
 import pandas as pd
 import pytest

@@ -8,19 +8,20 @@ import pandas as pd
 import numpy as np
 import json
 
+from perfetto.trace_processor import TraceProcessor
+
 import pyfetto.perfetto_parser.query_runner as qr
 
-WATTSON_ESTIMATES_QUERY = (
-    "INCLUDE PERFETTO MODULE wattson.estimates; SELECT * FROM _system_state_mw"
-)
 
-
-def get_timestamp_estimates(trace_file, fill_null: float = np.nan):
+def get_timestamp_estimates(
+    trace_file, fill_null: float = np.nan, trace_processor: TraceProcessor | None = None
+):
     """
     Get Wattson power estimates for the given trace per timestamp
 
     :trace_file: The path to the trace file containing wattson power estimates
     :fill_null: (default: np.nan) The float replacement for `[NULL]` values in the Wattson Estimates table. Set to None to skip this step.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_file)).
 
     This function returns a pandas.DataFrame with the following columns:
         ts: int
@@ -32,12 +33,16 @@ def get_timestamp_estimates(trace_file, fill_null: float = np.nan):
         gpu_mw: object
     """
     NULL = "[NULL]"
-    estimates_df = qr.run_query_string(trace_file, WATTSON_ESTIMATES_QUERY)
+    estimates_df = qr.run_query(
+        trace_file, "wattson_estimates", trace_processor=trace_processor
+    )
 
     if fill_null is None:
         return estimates_df
 
-    estimates_df = estimates_df.replace(to_replace=NULL, value=fill_null).infer_objects()
+    estimates_df = estimates_df.replace(
+        to_replace=NULL, value=fill_null
+    ).infer_objects()
 
     return estimates_df
 

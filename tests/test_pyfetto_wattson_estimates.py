@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+"""Tests for Wattson power estimation parsing and null handling."""
+
 import pytest
 import pandas as pd
 import json
@@ -264,15 +266,15 @@ wattson_metric_over_trace_df = pd.DataFrame(
 def test_wattson_estimates_null_behaviour(monkeypatch, estimates_df):
     TRACE_FILE = "dummy_test.pftrace"
 
-    def new_get_wattson_estimate_data(trace_file, query_str, *args, **kwargs):
-        if trace_file == TRACE_FILE and query_str == wattson.WATTSON_ESTIMATES_QUERY:
+    def new_get_wattson_estimate_data(trace_file, query_name, *args, **kwargs):
+        if trace_file == TRACE_FILE and query_name == "wattson_estimates":
             return estimates_df
         else:
             raise NotImplementedError("Non wattson query mock")
 
-    monkeypatch.setattr(qr, "run_query_string", new_get_wattson_estimate_data)
+    monkeypatch.setattr(qr, "run_query", new_get_wattson_estimate_data)
 
-    data_df = qr.run_query_string(TRACE_FILE, wattson.WATTSON_ESTIMATES_QUERY)
+    data_df = qr.run_query(TRACE_FILE, "wattson_estimates")
     has_missing = "[NULL]" in data_df.values
 
     nofill = wattson.get_timestamp_estimates(TRACE_FILE, fill_null=None)

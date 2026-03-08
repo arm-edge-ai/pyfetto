@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+"""Tests for IPC helper functions (cluster mapping, thread selection, PMU merging)."""
+
 import pytest
 import pandas as pd
 

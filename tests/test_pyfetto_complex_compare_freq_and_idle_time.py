@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+"""Tests for frequency and idle time breakdown comparison."""
+
 import pytest
 import pandas as pd
 
@@ -305,13 +307,8 @@ def test_dataframes_are_equal(
         activity_dataframe_B,
     )
 
-    try:
-        pd.testing.assert_frame_equal(
-            expected_comparison_info_A_B,
-            actual_comparison_info_A_B,
-            check_dtype=False,
-        )
-    except AssertionError:
-        print("\nExpected:\n", expected_comparison_info_A_B)
-        print("\nActual:\n", actual_comparison_info_A_B)
-        raise
+    pd.testing.assert_frame_equal(
+        expected_comparison_info_A_B,
+        actual_comparison_info_A_B,
+        check_dtype=False,
+    )

@@ -86,7 +86,8 @@ See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
 | Unit | Synthetic DataFrames (fake data) | Always (fast, local + CI) |
 | Integration | Real Perfetto trace files | On-demand with `--run-integration` |
 
-**Prefer unit tests.** Mock `run_query_string()` to avoid needing trace files.
+**Prefer unit tests.** Mock `run_query()` or `run_query_with_args()` to avoid needing trace files.
+All SQL queries are centralised in `databank_of_queries.py` and accessed by name.
 
 ### Writing Parametrized Tests
 
@@ -130,21 +131,33 @@ Use `monkeypatch` to avoid needing trace files in unit tests:
 
 ```python
 def test_get_power_rails(monkeypatch):
-    # Create fake data
-    fake_df = pd.DataFrame([
-        {"ts": 0, "name": "power.rails.cpu", "value": 100},
-        {"ts": 1000, "name": "power.rails.cpu", "value": 150},
-    ])
+    # Mock run_query to return counter track names
+    def mock_run_query(trace_filename, query_name, trace_processor=None):
+        if query_name == "counter_track_names":
+            return pd.DataFrame({"name": ["power.rails.cpu"]})
+        raise ValueError(f"Unexpected query: {query_name}")
 
-    # Replace run_query_string with our fake
+    # Mock run_query_with_args to return per-rail energy data
+    def mock_run_query_with_args(trace_filename, query_name, trace_processor=None, **kwargs):
+        if query_name == "energy_rail_by_name":
+            return pd.DataFrame([
+                {"ts": 1_000_000_000, "name": kwargs["rail_name"], "value": 0},
+                {"ts": 2_000_000_000, "name": kwargs["rail_name"], "value": 1_000_000},
+            ])
+        raise ValueError(f"Unexpected query: {query_name}")
+
     monkeypatch.setattr(
-        "pyfetto.perfetto_parser.complex.run_query_string",
-        lambda trace_file, query: fake_df
+        "pyfetto.perfetto_parser.complex.run_query",
+        mock_run_query,
+    )
+    monkeypatch.setattr(
+        "pyfetto.perfetto_parser.complex.run_query_with_args",
+        mock_run_query_with_args,
     )
 
-    # Test with dummy path - uses our fake data
     result = get_power_rails("dummy.pftrace")
-    assert result["value"].mean() == 125
+    # 1_000_000 uWs over 1s = 1.0 W
+    assert result["power.rails.cpu"].iloc[0] == pytest.approx(1.0)
 ```
 
 ### Marking Integration Tests

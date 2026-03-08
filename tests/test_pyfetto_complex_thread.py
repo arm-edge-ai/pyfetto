@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+"""Integration tests for thread energy and cluster residency."""
+
 from pathlib import Path
 import pickle
 
@@ -34,7 +36,7 @@ def test_get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(raw_s
     with open(str(PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY), "rb") as file:
         data_out = pickle.load(file)
 
-    assert (type(raw_slice_df) == pd.DataFrame) and (raw_slice_df.equals(data_out))
+    assert isinstance(raw_slice_df, pd.DataFrame) and raw_slice_df.equals(data_out)
 
 
 def test_get_thread_energy_cluster_residency_summary(raw_slice_df):
@@ -46,4 +48,4 @@ def test_get_thread_energy_cluster_residency_summary(raw_slice_df):
         cluster_map=PIXEL9_CLUSTER_MAP,
         raw_thread_slice_freq_energy_power_and_cluster_residency_info=raw_slice_df,
     )
-    assert (type(out) == pd.DataFrame) and (out.equals(data_out))
+    assert isinstance(out, pd.DataFrame) and out.equals(data_out)

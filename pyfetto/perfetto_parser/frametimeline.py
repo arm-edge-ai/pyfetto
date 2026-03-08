@@ -4,11 +4,11 @@
 
 import logging
 import pandas as pd
+from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import (
     run_query,
     run_query_with_args,
-    run_query_string,
 )
 
 
@@ -21,7 +21,11 @@ def _update_process_name(df):
 
 
 def get_jank_frames_per_process_bounded(
-    trace_filename: str, df_actual_frametimeline=None, ts_start=None, ts_end=None
+    trace_filename: str,
+    df_actual_frametimeline=None,
+    ts_start=None,
+    ts_end=None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the count of frames per jank_type and per process.
 
@@ -30,12 +34,13 @@ def get_jank_frames_per_process_bounded(
                               Will be calculated automatically if not provided.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe that gives the number of frames for each jank type, for no janks,
     the total number of frames and the janks percentage for each process.
     """
 
-    def _get_janks(df_frames):
+    def _get_janks(df_frames) -> pd.DataFrame:
         # Remove duplicated slices
         df_frames = df_frames.drop_duplicates("slice_name", keep="last")
         # Get number of frames for each jank type
@@ -50,7 +55,9 @@ def get_jank_frames_per_process_bounded(
         return df_result
 
     if df_actual_frametimeline is None:
-        df_actual_frametimeline = run_query(trace_filename, "actual_frame_timeline")
+        df_actual_frametimeline = run_query(
+            trace_filename, "actual_frame_timeline", trace_processor=trace_processor
+        )
     else:
         df_actual_frametimeline = df_actual_frametimeline.copy()
     if df_actual_frametimeline.empty:
@@ -130,6 +137,7 @@ def get_per_frame_fps_bounded(
     vsync_allowance=33333333,
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor | None = None,
 ) -> (pd.DataFrame, float):
     """Use this function to calculate the average frames per second (fps) value from the FrameTimeline data.
 
@@ -140,6 +148,7 @@ def get_per_frame_fps_bounded(
     :vsync_allowance: FPS is calculated from chunks of frames that are scheduled within vsync_allowance ms the one from the other.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each SurfaceFlinger frame:
       ts: the timestamp the frame started on SurfaceFlinger
@@ -150,7 +159,9 @@ def get_per_frame_fps_bounded(
     The function also returns the average fps value (filtered with vsync_allowance).
     """
     if df_actual_frametimeline is None:
-        df_actual_frametimeline = run_query(trace_filename, "actual_frame_timeline")
+        df_actual_frametimeline = run_query(
+            trace_filename, "actual_frame_timeline", trace_processor=trace_processor
+        )
     else:
         df_actual_frametimeline = df_actual_frametimeline.copy()
     if df_actual_frametimeline.empty:
@@ -233,6 +244,7 @@ def get_sf_frame_duration_bounded(
     end_slice_str="composite ",
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the actual duration from the SurfaceFlinger frames reported by the its thread
 
@@ -244,6 +256,7 @@ def get_sf_frame_duration_bounded(
     :end_slice_str: The thread slice name that marks the end of the frames on SurfaceFlinger.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each SurfaceFlinger frame:
       sf_token: frame token
@@ -253,7 +266,10 @@ def get_sf_frame_duration_bounded(
     """
     # Get SurfaceFlinger start and end thread slices for all frames
     df_thread_slices = run_query_with_args(
-        trace_filename, "slices_by_thread_name_str", thread_name_str=sf_thread_name
+        trace_filename,
+        "slices_by_thread_name_str",
+        trace_processor=trace_processor,
+        thread_name_str=sf_thread_name,
     )
     if df_thread_slices.empty:
         logging.warning(f"There are no slices from thread {sf_thread_name}.")
@@ -330,6 +346,7 @@ def get_app_frame_duration_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the frame duration from an application reported by FrameTimeline
 
@@ -339,6 +356,7 @@ def get_app_frame_duration_bounded(
                               Will be calculated automatically if not provided.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each application frame:
       sf_token: frame token
@@ -347,7 +365,9 @@ def get_app_frame_duration_bounded(
       app_end_ts: the timestamp the frame was ready to be passed from the application to SurfaceFlinger
     """
     if df_actual_frametimeline is None:
-        df = run_query(trace_filename, "actual_frame_timeline")
+        df = run_query(
+            trace_filename, "actual_frame_timeline", trace_processor=trace_processor
+        )
     else:
         df = df_actual_frametimeline.copy()
     if df.empty:
@@ -399,6 +419,7 @@ def get_total_frame_duration_bounded(
     df_sf_duration=None,
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the total frame duration
 
@@ -414,6 +435,7 @@ def get_total_frame_duration_bounded(
     :df_sf_duration: The pandas DataFrame returned by get_sf_frame_duration. Will be calculated automatically if not provided.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each application frame:
       sf_token: frame token
@@ -427,7 +449,12 @@ def get_total_frame_duration_bounded(
     """
     if df_app_duration is None:
         df_app_duration = get_app_frame_duration_bounded(
-            trace_filename, app_process_name, df_actual_frametimeline, ts_start, ts_end
+            trace_filename,
+            app_process_name,
+            df_actual_frametimeline,
+            ts_start,
+            ts_end,
+            trace_processor=trace_processor,
         )
     if df_app_duration.empty:
         return pd.DataFrame()
@@ -441,6 +468,7 @@ def get_total_frame_duration_bounded(
             end_slice_str,
             ts_start,
             ts_end,
+            trace_processor=trace_processor,
         )
     if df_sf_duration.empty:
         return pd.DataFrame()
@@ -464,6 +492,7 @@ def get_per_frame_metrics_bounded(
     df_actual_frametimeline=None,
     ts_start=None,
     ts_end=None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get per frame metrics
 
@@ -473,6 +502,7 @@ def get_per_frame_metrics_bounded(
                               Will be calculated automatically if not provided.
     :ts_start: Optional start timestamp in nanoseconds
     :ts_end: Optional end timestamp in nanoseconds
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each frame:
       frame_id: Frame id
@@ -494,22 +524,23 @@ def get_per_frame_metrics_bounded(
       jank_type: Type of jank
       process_name: Name of the process that produced the frame
     """
-    frame_metrics_query = """INCLUDE PERFETTO MODULE android.frames.per_frame_metrics;
-                          SELECT c.frame_id, f.overrun, c.app_vsync_delay, f.ui_time, c.do_frame_dur, c.draw_frame_dur,
-                          c.cpu_time, f.was_jank, f.was_slow_frame, f.was_big_jank, f.was_huge_jank 
-                          FROM android_cpu_time_per_frame as c INNER JOIN android_frame_stats f on c.frame_id=f.frame_id"""
-    frame_slices_query = """INCLUDE PERFETTO MODULE android.frames.timeline;
-                            SELECT * FROM android_frames"""
-    slices_query = "SELECT * from slice"
     # Dataframe with useful metrics for each frame
-    df_frame_metrics = run_query_string(trace_filename, frame_metrics_query)
+    df_frame_metrics = run_query(
+        trace_filename, "per_frame_metrics", trace_processor=trace_processor
+    )
     # Dataframe with all related the slices id for each frame
-    df_frame_slices = run_query_string(trace_filename, frame_slices_query)
+    df_frame_slices = run_query(
+        trace_filename, "android_frames", trace_processor=trace_processor
+    )
     # Dataframe with all slices info
-    df_slices = run_query_string(trace_filename, slices_query)
+    df_slices = run_query(
+        trace_filename, "all_slices", trace_processor=trace_processor
+    )
     # Dataframe with actual frame timemline slices
     if df_actual_frametimeline is None:
-        df_actual_frametimeline = run_query(trace_filename, "actual_frame_timeline")
+        df_actual_frametimeline = run_query(
+            trace_filename, "actual_frame_timeline", trace_processor=trace_processor
+        )
     else:
         df_actual_frametimeline = df_actual_frametimeline.copy()
     if df_actual_frametimeline.empty:

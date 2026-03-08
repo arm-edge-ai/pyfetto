@@ -8,6 +8,7 @@ __all__ = [
     "run_query_with_args",
     "complex",
     "frametimeline",
+    "query_runner",
 ]
 
 from pyfetto.perfetto_parser.query_runner import (
@@ -15,7 +16,7 @@ from pyfetto.perfetto_parser.query_runner import (
     run_query,
     run_query_with_args,
 )
-from pyfetto.perfetto_parser import complex, frametimeline
+from pyfetto.perfetto_parser import complex, frametimeline, query_runner
 
 _plugin_parsers_loaded = False
 

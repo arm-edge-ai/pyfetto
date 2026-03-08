@@ -1,3 +1,7 @@
+# Copyright 2026 ARM Ltd. All rights reserved.
+# Use of this source code is governed by the BSD-3-Clause license that can be
+# found in the LICENSE file.
+
 """Tests for offline CPU detection functionality.
 
 Integration tests that verify get_offline_cpus() correctly identifies
