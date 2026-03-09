@@ -4,19 +4,35 @@
 
 """Unified pyfetto CLI with plugin auto-discovery."""
 
-import argparse
 import re
 import sys
+from enum import Enum
 from io import StringIO
+from typing import Annotated, Optional
 
+import typer
 from dotenv import load_dotenv
 
 from pyfetto.perfetto_parser.databank_of_queries import queries
-from pyfetto.perfetto_parser.query_runner import get_trace_processor, run_query, run_query_with_args
+from pyfetto.perfetto_parser.query_runner import (
+    get_trace_processor,
+    run_query,
+    run_query_with_args,
+)
 import pyfetto.perfetto_parser.complex
 from pyfetto.plugin_loader import discover_plugins
 
 FORMATTER_REGEX = re.compile("{[^}]+}")
+
+app = typer.Typer(
+    name="pyfetto",
+    help="Performance trace processing and visualization toolkit",
+)
+
+
+class Backend(str, Enum):
+    cli = "cli"
+    python_api = "python-api"
 
 
 def _get_available_queries():
@@ -38,80 +54,72 @@ def _get_available_complex_queries():
     )
 
 
-def build_base_parser():
-    """Build the base argument parser with core subcommands."""
-    parser = argparse.ArgumentParser(
-        prog="pyfetto",
-        description="Performance trace processing and visualization toolkit",
-    )
-    subparsers = parser.add_subparsers(dest="command")
-
-    # Core: query command
-    query_parser = subparsers.add_parser("query", help="Run a trace query")
-    query_parser.add_argument(
-        "--input", "-i", required=True, help="Input perfetto trace"
-    )
-    query_parser.add_argument(
-        "--query", "-q", required=True, help="Name of query to run"
-    )
-    query_parser.add_argument(
-        "--args", "-a", default="", help="Arguments for parameterized queries"
-    )
-    query_parser.add_argument("--output", "-o", default=None, help="Output file path")
-    query_parser.add_argument(
-        "--confluence-table",
-        "-c",
-        action="store_true",
-        help="Output as confluence table format",
-    )
-    query_parser.add_argument(
-        "--backend",
-        choices=["cli", "python-api"],
-        default=None,
-        help="Query backend: 'cli' uses trace_processor_shell binary, "
-        "'python-api' uses the Perfetto Python API. "
-        "If not specified, tries cli first then falls back to python-api.",
-    )
-
-    # Core: list command
-    subparsers.add_parser("list", help="List available queries and plugins")
-
-    # Core: graph command
-    subparsers.add_parser("graph", help="Generate graphs")
-
-    return parser, subparsers
-
-
-def _handle_query(args):
-    """Handle the query subcommand."""
+@app.command()
+def query(
+    input_file: Annotated[
+        str, typer.Option("--input", "-i", help="Input perfetto trace")
+    ],
+    query_name: Annotated[
+        str, typer.Option("--query", "-q", help="Name of query to run")
+    ],
+    query_args: Annotated[
+        str,
+        typer.Option("--args", "-a", help="Arguments for parameterized queries"),
+    ] = "",
+    output: Annotated[
+        Optional[str], typer.Option("--output", "-o", help="Output file path")
+    ] = None,
+    confluence_table: Annotated[
+        bool,
+        typer.Option(
+            "--confluence-table", "-c", help="Output as confluence table format"
+        ),
+    ] = False,
+    backend: Annotated[
+        Optional[Backend],
+        typer.Option(
+            help="Query backend: 'cli' uses trace_processor_shell binary, "
+            "'python-api' uses the Perfetto Python API. "
+            "If not specified, tries cli first then falls back to python-api."
+        ),
+    ] = None,
+):
+    """Run a trace query."""
     trace_processor = None
-    if args.backend == "python-api":
-        trace_processor = get_trace_processor(args.input)
-    elif args.backend == "cli":
-        from pyfetto.perfetto_parser.query_runner import get_trace_processor_shell_binary_command
+    backend_value = backend.value if backend else None
+
+    if backend_value == "python-api":
+        trace_processor = get_trace_processor(input_file)
+    elif backend_value == "cli":
+        from pyfetto.perfetto_parser.query_runner import (
+            get_trace_processor_shell_binary_command,
+        )
+
         get_trace_processor_shell_binary_command()
 
     available_queries, _ = _get_available_queries()
     complex_queries = _get_available_complex_queries()
 
-    if args.query in complex_queries:
-        func = pyfetto.perfetto_parser.complex.__dict__.get(args.query, None)
+    if query_name in complex_queries:
+        func = pyfetto.perfetto_parser.complex.__dict__.get(query_name, None)
         if func is None:
-            print(f"Complex query '{args.query}' not found")
+            print(f"Complex query '{query_name}' not found")
             sys.exit(1)
-        df = func(args.input, trace_processor=trace_processor)
-    elif args.args:
-        arg_elems = args.args.split(",")
+        df = func(input_file, trace_processor=trace_processor)
+    elif query_args:
+        arg_elems = query_args.split(",")
         kwargs = {x.split("=")[0]: x.split("=")[1] for x in arg_elems}
-        df = run_query_with_args(args.input, args.query, trace_processor=trace_processor, **kwargs)
-    elif args.query in available_queries:
-        df = run_query(args.input, args.query, trace_processor=trace_processor)
+        df = run_query_with_args(
+            input_file, query_name, trace_processor=trace_processor, **kwargs
+        )
+    elif query_name in available_queries:
+        df = run_query(input_file, query_name, trace_processor=trace_processor)
     else:
-        print(f"Query '{args.query}' not found")
+        print(f"Query '{query_name}' not found")
         sys.exit(1)
 
-    if args.confluence_table:
-        output_location = args.output
+    if confluence_table:
+        output_location = output
         to_file = output_location is not None
 
         if to_file:
@@ -128,18 +136,19 @@ def _handle_query(args):
         else:
             print(output_location.getvalue())
     else:
-        output_location = args.output
+        output_location = output
         if output_location is None:
             output_location = StringIO()
 
         df.to_csv(output_location, index=False)
 
-        if not args.output:
+        if not output:
             print(output_location.getvalue())
 
 
-def _handle_list(args, plugins=None):
-    """Handle the list subcommand."""
+@app.command("list")
+def list_queries():
+    """List available queries and plugins."""
     available_queries, available_args = _get_available_queries()
     complex_queries = _get_available_complex_queries()
     all_queries = available_queries + complex_queries
@@ -150,6 +159,7 @@ def _handle_list(args, plugins=None):
             for arg_name in available_args[query_name]:
                 print(f"      arg: {arg_name}")
 
+    plugins = discover_plugins()
     if plugins:
         print()
         for plugin in plugins:
@@ -164,28 +174,22 @@ def _handle_list(args, plugins=None):
                     print(f"      function: {func_name}")
 
 
+@app.command()
+def graph():
+    """Generate graphs."""
+    pass
+
+
 def main():
     """Main CLI entry point."""
     load_dotenv()
 
-    parser, subparsers = build_base_parser()
-
-    # Auto-discover and register plugins
     plugins = discover_plugins()
     for plugin in plugins:
-        if plugin.build_parser:
-            plugin.build_parser(subparsers)
+        if plugin.typer_app:
+            app.add_typer(plugin.typer_app)
 
-    args = parser.parse_args()
-
-    if args.command == "query":
-        _handle_query(args)
-    elif args.command == "list":
-        _handle_list(args, plugins)
-    elif hasattr(args, "handler"):
-        args.handler(args)
-    else:
-        parser.print_help()
+    app()
 
 
 if __name__ == "__main__":
