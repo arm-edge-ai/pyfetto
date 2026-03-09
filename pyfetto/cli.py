@@ -31,6 +31,19 @@ app = typer.Typer(
 )
 
 
+def _parse_query_args(value: str) -> dict[str, str]:
+    """Typer callback: parse 'key=value,key=value' into a dict."""
+    if not value:
+        return {}
+    pairs = {}
+    for item in value.split(","):
+        if "=" not in item:
+            raise typer.BadParameter(f"Expected key=value format, got '{item}'")
+        key, val = item.split("=", 1)
+        pairs[key] = val
+    return pairs
+
+
 class Backend(str, Enum):
     cli = "cli"
     python_api = "python-api"
@@ -65,7 +78,12 @@ def query(
     ],
     query_args: Annotated[
         str,
-        typer.Option("--args", "-a", help="Arguments for parameterized queries"),
+        typer.Option(
+            "--args",
+            "-a",
+            help="Arguments for parameterized queries (key=value,key=value)",
+            callback=_parse_query_args,
+        ),
     ] = "",
     output: Annotated[
         Optional[str], typer.Option("--output", "-o", help="Output file path")
@@ -108,10 +126,8 @@ def query(
             sys.exit(1)
         df = func(input_file, trace_processor=trace_processor)
     elif query_args:
-        arg_elems = query_args.split(",")
-        kwargs = {x.split("=")[0]: x.split("=")[1] for x in arg_elems}
         df = run_query_with_args(
-            input_file, query_name, trace_processor=trace_processor, **kwargs
+            input_file, query_name, trace_processor=trace_processor, **query_args
         )
     elif query_name in available_queries:
         df = run_query(input_file, query_name, trace_processor=trace_processor)

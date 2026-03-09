@@ -191,6 +191,23 @@ class TestQueryCommand:
         assert kwargs["start"] == "100"
         assert kwargs["end"] == "200"
 
+    def test_query_with_malformed_args_exits_with_error(self):
+        """--args with missing '=' gives a clear error."""
+        result = runner.invoke(
+            app,
+            [
+                "query",
+                "--input",
+                "dummy.pftrace",
+                "--query",
+                "thread_cpu_runtime_ms_bounded",
+                "--args",
+                "bad_value",
+            ],
+        )
+        assert result.exit_code != 0
+        assert "key=value" in result.output
+
 
 # ---------------------------------------------------------------------------
 # Query command -- integration tests (real traces)
