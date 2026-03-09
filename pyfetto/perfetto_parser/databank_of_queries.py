@@ -101,7 +101,7 @@ queries = {
     "energy_rail_by_name": (
         "SELECT ts, t.name, value FROM counter AS c "
         "LEFT JOIN counter_track t ON c.track_id = t.id "
-        'WHERE t.name="{rail_name}"'
+        "WHERE t.name='{rail_name}'"
     ),
     "pmu_samples": (
         "SELECT ts, cpu, t.name as counter_name, value as counter_value "
