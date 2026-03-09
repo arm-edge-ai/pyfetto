@@ -31,7 +31,9 @@ def pytest_configure(config):
     )
     if config.getoption("--no-plugins", default=False) or not PLUGINS_DIR.is_dir():
         return
-    plugin_test_dirs = [str(d) for d in sorted(PLUGINS_DIR.glob("*/tests")) if d.is_dir()]
+    plugin_test_dirs = [
+        str(d) for d in sorted(PLUGINS_DIR.glob("*/tests")) if d.is_dir()
+    ]
     if plugin_test_dirs:
         config.args.extend(plugin_test_dirs)
 

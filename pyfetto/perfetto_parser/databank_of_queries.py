@@ -94,17 +94,14 @@ queries = {
         "SELECT * FROM slice WHERE category='Suspend/Resume Latency' "
         "AND (name LIKE '%syscore_resume%' OR name LIKE '%timekeeping_freeze%')"
     ),
-    "ftrace_cpus": (
-        "SELECT cpu FROM ftrace_event"
-    ),
+    "ftrace_cpus": ("SELECT cpu FROM ftrace_event"),
     "counter_track_names": (
-        "SELECT t.name FROM counter AS c "
-        "LEFT JOIN counter_track t ON c.track_id = t.id"
+        "SELECT t.name FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id"
     ),
     "energy_rail_by_name": (
         "SELECT ts, t.name, value FROM counter AS c "
         "LEFT JOIN counter_track t ON c.track_id = t.id "
-        "WHERE t.name=\"{rail_name}\""
+        'WHERE t.name="{rail_name}"'
     ),
     "pmu_samples": (
         "SELECT ts, cpu, t.name as counter_name, value as counter_value "
@@ -151,28 +148,18 @@ queries = {
         "AND counter_track.name LIKE '%power.rails.cpu%')"
     ),
     # --- applaunch.py / toggle_mti.py queries ---
-    "android_logs": (
-        "SELECT * FROM android_logs"
-    ),
+    "android_logs": ("SELECT * FROM android_logs"),
     # --- device_config.py queries ---
-    "machine_build_fingerprint": (
-        "SELECT android_build_fingerprint FROM machine"
-    ),
-    "cpu_cluster_info": (
-        "SELECT cluster_id, cpu, processor FROM cpu"
-    ),
+    "machine_build_fingerprint": ("SELECT android_build_fingerprint FROM machine"),
+    "cpu_cluster_info": ("SELECT cluster_id, cpu, processor FROM cpu"),
     "cpu_available_freq_by_cluster": (
         "SELECT cluster_id, freq FROM cpu as C "
         "LEFT JOIN cpu_available_frequencies as F "
         "ON C.cpu = F.cpu"
     ),
     # --- renderer.py queries ---
-    "thread_utid_by_tid": (
-        "SELECT utid FROM thread WHERE tid = {tid};"
-    ),
-    "sched_by_utid": (
-        "SELECT * FROM sched WHERE utid = {utid} ORDER BY ts;"
-    ),
+    "thread_utid_by_tid": ("SELECT utid FROM thread WHERE tid = {tid};"),
+    "sched_by_utid": ("SELECT * FROM sched WHERE utid = {utid} ORDER BY ts;"),
     # --- frametimeline.py queries ---
     "per_frame_metrics": (
         "INCLUDE PERFETTO MODULE android.frames.per_frame_metrics;\n"
@@ -181,12 +168,9 @@ queries = {
         "FROM android_cpu_time_per_frame as c INNER JOIN android_frame_stats f on c.frame_id=f.frame_id"
     ),
     "android_frames": (
-        "INCLUDE PERFETTO MODULE android.frames.timeline;\n"
-        "SELECT * FROM android_frames"
+        "INCLUDE PERFETTO MODULE android.frames.timeline;\nSELECT * FROM android_frames"
     ),
-    "all_slices": (
-        "SELECT * from slice"
-    ),
+    "all_slices": ("SELECT * from slice"),
     # --- wattson.py queries ---
     "wattson_estimates": (
         "INCLUDE PERFETTO MODULE wattson.estimates; SELECT * FROM _system_state_mw"

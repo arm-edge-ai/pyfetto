@@ -533,9 +533,7 @@ def get_per_frame_metrics_bounded(
         trace_filename, "android_frames", trace_processor=trace_processor
     )
     # Dataframe with all slices info
-    df_slices = run_query(
-        trace_filename, "all_slices", trace_processor=trace_processor
-    )
+    df_slices = run_query(trace_filename, "all_slices", trace_processor=trace_processor)
     # Dataframe with actual frame timemline slices
     if df_actual_frametimeline is None:
         df_actual_frametimeline = run_query(

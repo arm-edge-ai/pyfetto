@@ -28,9 +28,7 @@ TRACE_PATH = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
 
 # Collect only queries without format placeholders (static queries).
 _STATIC_QUERIES = {
-    name: sql
-    for name, sql in databank_of_queries.queries.items()
-    if "{" not in sql
+    name: sql for name, sql in databank_of_queries.queries.items() if "{" not in sql
 }
 
 
@@ -95,10 +93,12 @@ def test_backend_parity(query_name, trace_processor):
 
     # Sort rows and reset index so ordering differences do not cause
     # false negatives.
-    df_cli = df_cli.sort_values(by=list(df_cli.columns), na_position="last").reset_index(drop=True)
-    df_python = df_python.sort_values(by=list(df_python.columns), na_position="last").reset_index(
-        drop=True
-    )
+    df_cli = df_cli.sort_values(
+        by=list(df_cli.columns), na_position="last"
+    ).reset_index(drop=True)
+    df_python = df_python.sort_values(
+        by=list(df_python.columns), na_position="last"
+    ).reset_index(drop=True)
 
     pd.testing.assert_frame_equal(
         df_cli,
