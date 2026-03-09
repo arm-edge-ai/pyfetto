@@ -177,7 +177,7 @@ def list_queries():
 @app.command()
 def graph():
     """Generate graphs."""
-    pass
+    print("Not implemented")
 
 
 def main():
