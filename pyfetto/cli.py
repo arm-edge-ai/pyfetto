@@ -103,7 +103,7 @@ def query(
         ),
     ] = None,
 ):
-    """Run a trace query."""
+    """Process a trace query."""
     trace_processor = None
     backend_value = backend.value if backend else None
 
