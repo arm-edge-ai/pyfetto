@@ -325,18 +325,6 @@ class TestListCommand:
 
 
 # ---------------------------------------------------------------------------
-# Graph command
-# ---------------------------------------------------------------------------
-
-
-class TestGraphCommand:
-    def test_graph_prints_not_implemented(self):
-        result = runner.invoke(app, ["graph"])
-        assert result.exit_code == 0
-        assert "Not implemented" in result.output
-
-
-# ---------------------------------------------------------------------------
 # Plugin discovery and dynamic registration
 # ---------------------------------------------------------------------------
 
