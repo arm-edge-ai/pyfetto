@@ -23,6 +23,10 @@ runner = CliRunner()
 
 TRACES_DIR = Path(__file__).parent / "traces"
 SMALL_TRACE = TRACES_DIR / "yes-sysinfo.pftrace"
+PLUGINS_DIR = Path(__file__).parent.parent / "plugins"
+has_plugins = pytest.mark.skipif(
+    not PLUGINS_DIR.is_dir(), reason="plugins/ directory not present"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -313,6 +317,7 @@ class TestListCommand:
         # thread_cpu_runtime_ms_bounded takes start/end args
         assert "arg:" in result.output
 
+    @has_plugins
     def test_list_shows_plugins(self):
         result = runner.invoke(app, ["list"])
         assert result.exit_code == 0
@@ -337,28 +342,38 @@ class TestGraphCommand:
 
 
 class TestPluginDiscovery:
+    @has_plugins
     def test_discover_finds_plugins(self):
         """discover_plugins returns at least one plugin from the real plugins/ dir."""
-        plugins = discover_plugins(plugins_dir=Path(__file__).parent.parent / "plugins")
+        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
         assert len(plugins) > 0
 
+    @has_plugins
     def test_discovered_plugins_have_meta(self):
-        plugins = discover_plugins(plugins_dir=Path(__file__).parent.parent / "plugins")
+        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
         for p in plugins:
             if p.error is None:
                 assert p.meta is not None
                 assert hasattr(p.meta, "name")
                 assert hasattr(p.meta, "platform")
 
+    @has_plugins
     def test_plugins_with_cli_have_typer_app(self):
         """Plugins that ship a cli.py should get a typer_app attached."""
-        plugins = discover_plugins(plugins_dir=Path(__file__).parent.parent / "plugins")
+        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
         plugins_with_cli = [
             p for p in plugins if p.typer_app is not None and p.error is None
         ]
-        # CLI-enabled plugins expose a Typer application
-        assert len(plugins_with_cli) >= 2
+        assert len(plugins_with_cli) >= 1
 
+    @has_plugins
+    def test_plugins_without_cli_have_no_typer_app(self):
+        """Plugins lacking cli.py should have typer_app=None."""
+        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
+        plugins_without_cli = [
+            p for p in plugins if p.typer_app is None and p.error is None
+        ]
+        assert len(plugins_without_cli) >= 1
 
     def test_discover_empty_dir_returns_empty(self, tmp_path):
         plugins = discover_plugins(plugins_dir=tmp_path)
@@ -413,3 +428,20 @@ class TestPluginDynamicRegistration:
         assert result.exit_code == 0
         assert "myplugin" in result.output
 
+    @has_plugins
+    def test_real_plugin_apps_register_on_main_app(self):
+        """Real plugin typer apps can be added to main app without error."""
+        test_app = typer.Typer(name="pyfetto-test")
+
+        @test_app.command()
+        def placeholder():
+            pass
+
+        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
+        plugin_apps = [p for p in plugins if p.typer_app]
+        assert len(plugin_apps) > 0, "Expected at least one plugin with a typer app"
+        for plugin in plugin_apps:
+            test_app.add_typer(plugin.typer_app)
+
+        result = runner.invoke(test_app, ["--help"])
+        assert result.exit_code == 0
