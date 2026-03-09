@@ -27,7 +27,7 @@ class LoadedPlugin:
     available_functions: dict[str, Callable] = field(default_factory=dict)
     graph_functions: dict[str, Callable] = field(default_factory=dict)
     parser_functions: dict[str, Callable] = field(default_factory=dict)
-    build_parser: Callable | None = None
+    typer_app: Any | None = None
     error: str | None = None
 
 
@@ -122,8 +122,8 @@ def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
                     cli_module = _load_module_from_path(
                         f"plugins.{plugin_name}.cli", cli_file
                     )
-                    if cli_module and hasattr(cli_module, "build_parser"):
-                        loaded.build_parser = cli_module.build_parser
+                    if cli_module and hasattr(cli_module, "plugin_app"):
+                        loaded.typer_app = cli_module.plugin_app
                 except Exception as e:
                     logger.warning("Plugin '%s' CLI failed to load: %s", plugin_name, e)
 
