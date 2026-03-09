@@ -27,6 +27,7 @@ FORMATTER_REGEX = re.compile("{[^}]+}")
 app = typer.Typer(
     name="pyfetto",
     help="Performance trace processing and visualization toolkit",
+    no_args_is_help=True,
 )
 
 
