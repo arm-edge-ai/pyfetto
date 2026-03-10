@@ -97,7 +97,9 @@ def get_freq_ranges(
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
-    df = run_query(trace, "cpu_available_freq_by_cluster", trace_processor=trace_processor)
+    df = run_query(
+        trace, "cpu_available_freq_by_cluster", trace_processor=trace_processor
+    )
     if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.freq)):
         raise ValueError(
             "get_freq_ranges: provided trace has [NULL]s in "

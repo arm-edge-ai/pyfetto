@@ -179,15 +179,36 @@ See `tests/fixtures.py` for reusable factories like `make_cpufreq_timeline()` an
 
 ---
 
+## Plugin Tests
+
+When the `plugins/` directory is present, pytest auto-discovers and runs tests from `plugins/*/tests/`. This is configured in the root `conftest.py`.
+
+```bash
+# Run all tests including plugin tests
+uv run pytest
+
+# Skip plugin tests
+uv run pytest --no-plugins
+
+# Run only plugin tests
+uv run pytest plugins/
+```
+
+If `plugins/` is not present, plugin tests are skipped automatically -- core tests pass without the plugins directory.
+
+Some tests in `tests/test_cli.py` exercise plugin discovery and registration using the real `plugins/` directory. These are marked with `@has_plugins` and skip when the directory is absent.
+
 ## Directory Structure
 
 ```
+conftest.py              # --run-integration, --no-plugins flags, shared fixtures
 tests/
-    conftest.py          # --run-integration flag, shared fixtures
     fixtures.py          # make_cpufreq_timeline(), DummyClusterMap, etc.
     download-traces.py   # Downloads traces from Artifactory
     traces/              # Trace files (gitignored except .gitkeep)
     test_*.py            # Test files
+plugins/
+    */tests/             # Plugin-specific tests (auto-discovered)
 ```
 
 ---

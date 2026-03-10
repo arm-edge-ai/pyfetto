@@ -28,9 +28,7 @@ DIR_TRACE = Path(__file__).parent / "traces"
 TRACE_PATH = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
 
 _STATIC_QUERIES = {
-    name: sql
-    for name, sql in databank_of_queries.queries.items()
-    if "{" not in sql
+    name: sql for name, sql in databank_of_queries.queries.items() if "{" not in sql
 }
 
 
@@ -62,9 +60,7 @@ def test_benchmark_all_queries(trace_processor, capsys):
         _, t_python = _time_call(
             run_query_string_using_tp_python_api, TRACE_PATH, sql, trace_processor
         )
-        _, t_cli = _time_call(
-            run_query_string_using_cli_subprocess, TRACE_PATH, sql
-        )
+        _, t_cli = _time_call(run_query_string_using_cli_subprocess, TRACE_PATH, sql)
 
         speedup = t_cli / t_python if t_python > 0 else float("inf")
         results.append((name, t_cli, t_python, speedup))

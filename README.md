@@ -152,32 +152,7 @@ Pyfetto supports extending functionality through plugins. Plugins are placed in 
 
 ## Testing
 
-Run unit tests:
-
-```bash
-uv run pytest --tb=short
-```
-
-Run integration tests (requires trace files and Artifactory credentials in `.env`):
-
-```bash
-cp .env.example .env  # Fill in your credentials
-uv run python tests/download-traces.py
-uv run pytest --run-integration --tb=short
-```
-
-### Docker
-
-```bash
-# Unit tests
-docker compose run test-unit
-
-# Integration tests (requires .env with Artifactory credentials)
-docker compose run test-integration
-
-# Linting
-docker compose run lint
-```
+See [tests/README.md](tests/README.md) for the full testing guide, including integration tests, Docker, plugin tests, and how to write new tests.
 
 ## Example perfetto config
 

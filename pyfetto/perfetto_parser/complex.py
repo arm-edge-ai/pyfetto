@@ -1957,22 +1957,24 @@ def get_power_rails(
 
 
 # Returns all PMUs sampled in the trace
-def _get_pmu_samples(trace_filename: str, trace_processor: TraceProcessor | None = None):
-    return run_query(
-        trace_filename, "pmu_samples", trace_processor=trace_processor
-    )
+def _get_pmu_samples(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+):
+    return run_query(trace_filename, "pmu_samples", trace_processor=trace_processor)
 
 
 # Returns the sampled frequency of each cpu, at a certain timestsamp
-def _get_freq_samples(trace_filename: str, trace_processor: TraceProcessor | None = None):
-    return run_query(
-        trace_filename, "cpufreq_samples", trace_processor=trace_processor
-    )
+def _get_freq_samples(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+):
+    return run_query(trace_filename, "cpufreq_samples", trace_processor=trace_processor)
 
 
 # Returns all thread utids and names, along with the total time they ran
 # and their corresponding process name
-def _get_thread_durations(trace_filename: str, trace_processor: TraceProcessor | None = None):
+def _get_thread_durations(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+):
     return run_query(
         trace_filename, "thread_durations", trace_processor=trace_processor
     )
@@ -2142,8 +2144,11 @@ def get_cpu_utility_activity(
     raw_util_dfs = []
     for name, key in zip(util_ftrace_event_list, util_arg_set_key_list):
         df = run_query_with_args(
-            trace_filename, "ftrace_event_util",
-            trace_processor=trace_processor, name=name, key=key,
+            trace_filename,
+            "ftrace_event_util",
+            trace_processor=trace_processor,
+            name=name,
+            key=key,
         )
         raw_util_dfs.append(df)
 

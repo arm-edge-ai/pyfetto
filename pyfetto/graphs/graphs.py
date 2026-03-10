@@ -813,7 +813,7 @@ def create_cluster_parallelism_graph(
         cluster = list(cluster_map.keys())[index]
 
         concurrency_palette = uxstyler.palette_mod(
-            int(bars_per_cluster[index]+1),
+            int(bars_per_cluster[index] + 1),
             uxstyler.COL_GREY.primary,
             uxstyler.COL_BLUE.primary,
         )
@@ -2505,6 +2505,7 @@ def _create_comparison_chart_helper(
 
 # CPU Utility and Throughput Calculations
 
+
 def _get_cluster(
     cpu: int,
     cluster_map: dict,
@@ -2522,6 +2523,7 @@ def _get_cluster(
             return cluster
     logging.error(f"Requested cpu {cpu} does not exist in cluster_map")
     return ""
+
 
 def create_utility_heatmap_graph(
     df_utility_summary: pd.DataFrame,
@@ -2587,7 +2589,12 @@ def create_utility_heatmap_graph(
     )
 
     cluster_seq = [cluster for cluster in cluster_map.keys()]
-    cluster_max_freq_map = dict([(cluster, max_freq) for cluster, (_, max_freq) in zip(cluster_map.keys(), freq_ranges)])
+    cluster_max_freq_map = dict(
+        [
+            (cluster, max_freq)
+            for cluster, (_, max_freq) in zip(cluster_map.keys(), freq_ranges)
+        ]
+    )
 
     # Prep colors and info for per-cpu-related plots
     # Color selection logic
@@ -2662,9 +2669,7 @@ def create_utility_heatmap_graph(
         uxs.set_darkmode(True)
         plt.style.use("dark_background")
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, constrained_layout=True)
-    FIG_WIDTH = (
-        uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
-    )
+    FIG_WIDTH = uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
     FIG_HEIGHT = (
         3.7 * 2
         + (3.8 - 2.3)
@@ -2878,7 +2883,12 @@ def create_throughput_heatmap_graph(
     )
 
     cluster_seq = [cluster for cluster in cluster_map.keys()]
-    cluster_max_freq_map = dict([(cluster, max_freq) for cluster, (_, max_freq) in zip(cluster_map.keys(), freq_ranges)])
+    cluster_max_freq_map = dict(
+        [
+            (cluster, max_freq)
+            for cluster, (_, max_freq) in zip(cluster_map.keys(), freq_ranges)
+        ]
+    )
 
     # Prep colors and info for per-cpu-related plots
     # Color selection logic
@@ -2956,11 +2966,9 @@ def create_throughput_heatmap_graph(
         plt.style.use("default")
         uxs = uxstyler.UxStyler()
         uxs.set_darkmode(False)
-    
+
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, constrained_layout=True)
-    FIG_WIDTH = (
-        uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
-    )
+    FIG_WIDTH = uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
     FIG_HEIGHT = (
         3.7 * 2
         + (3.8 - 2.3)
@@ -3013,12 +3021,15 @@ def create_throughput_heatmap_graph(
                 label=f"{cpu} / {cpu_cluster_name_map[cpu]}",
             )
         )
-    ax2.legend(handles=legend_elem, bbox_to_anchor=(1.11, 0.75), title="CPU # / Cluster")
+    ax2.legend(
+        handles=legend_elem, bbox_to_anchor=(1.11, 0.75), title="CPU # / Cluster"
+    )
     # ax2.legend(handles=legend_elem, title="CPU # / Cluster")
 
-
     # Utilization heatmap plot
-    ax3.pcolor(throughput_max_throughput_perc_data.transpose(), cmap="viridis", edgecolor="w")
+    ax3.pcolor(
+        throughput_max_throughput_perc_data.transpose(), cmap="viridis", edgecolor="w"
+    )
 
     range_count = len(throughput_range_boundary_labels) - 1
     if range_count % 2 == 0:
@@ -3027,7 +3038,9 @@ def create_throughput_heatmap_graph(
         utility_tick_positions = [i * 2 for i in range(int(range_count / 2) + 1)] + [
             range_count
         ]
-    actual_labels = [throughput_range_boundary_labels[i] for i in utility_tick_positions]
+    actual_labels = [
+        throughput_range_boundary_labels[i] for i in utility_tick_positions
+    ]
 
     ax3.set_xticks(utility_tick_positions, labels=actual_labels)
     ax3.set_yticks(
@@ -3116,17 +3129,18 @@ def create_throughput_heatmap_graph(
 
 # Misc Thread Calculations
 
+
 def create_thread_energy_residency_analysis(
     thread_energy_cluster_residency_summary: pd.DataFrame,
-    cluster_map: dict[str,list[int]],
+    cluster_map: dict[str, list[int]],
     *,
     title: Optional[str] = None,
-    xlim: Optional[tuple[int,int]] = None,
+    xlim: Optional[tuple[int, int]] = None,
     n_threads: Optional[int] = None,
     savefig_path: Optional[str] = None,
 ) -> None:
     """Draw a view of threads vs. energy usage, augmented with cluster information. 
-    
+
     :param thread_energy_cluster_residency_summary: Dataframe to plot. Obtain from |pyfetto.perfetto_parser.complex.get_thread_energy_cluster_residency_summary|.
     :param cluster_map: List of cluster map keys in the order of little to big cores. E.g. ['A55', 'A78', 'X1'].
     :param title: Optional title of the figure. Will automatically generate if None.
@@ -3138,22 +3152,36 @@ def create_thread_energy_residency_analysis(
     cluster_seq = list(cluster_map.keys())
 
     # select number of threads to plot
-    threads = list(set(nrg_summary_df['thread']))
-    threads.sort(key=(lambda name: sum(nrg_summary_df[nrg_summary_df['thread'] == name]['energy'])), reverse=True)
+    threads = list(set(nrg_summary_df["thread"]))
+    threads.sort(
+        key=(
+            lambda name: sum(nrg_summary_df[nrg_summary_df["thread"] == name]["energy"])
+        ),
+        reverse=True,
+    )
     if n_threads is not None:
-        assert n_threads >= 1, "Optional number of threads should be greater or equal to 1"
+        assert n_threads >= 1, (
+            "Optional number of threads should be greater or equal to 1"
+        )
         threads = threads[0:n_threads]
 
     # arbitrary set unit to Ws
-    nrg_summary_df['energy'] = nrg_summary_df['energy']/1e6
+    nrg_summary_df["energy"] = nrg_summary_df["energy"] / 1e6
 
-    plot_nrg_summary_df = pd.DataFrame(columns=['thread', 'cum_energy', 'cluster'])
+    plot_nrg_summary_df = pd.DataFrame(columns=["thread", "cum_energy", "cluster"])
     for thread in threads:
-        energy = 0.
+        energy = 0.0
         for cluster in cluster_seq:
-            row = nrg_summary_df[(nrg_summary_df['thread'] == thread) & (nrg_summary_df['cluster'] == cluster)]
-            energy += row['energy'].values[0]
-            plot_nrg_summary_df.loc[len(plot_nrg_summary_df)] = [thread, energy, cluster]
+            row = nrg_summary_df[
+                (nrg_summary_df["thread"] == thread)
+                & (nrg_summary_df["cluster"] == cluster)
+            ]
+            energy += row["energy"].values[0]
+            plot_nrg_summary_df.loc[len(plot_nrg_summary_df)] = [
+                thread,
+                energy,
+                cluster,
+            ]
 
     r_cluster_seq = cluster_seq.copy()
     r_cluster_seq.reverse()
@@ -3167,39 +3195,51 @@ def create_thread_energy_residency_analysis(
 
     time_axis_width = uxstyler.FIG_WIDTH_FULL
     thread_scaling_factor = 1
-    thread_axis_width = len(set(plot_nrg_summary_df['thread'])) * thread_scaling_factor * 0.3
+    thread_axis_width = (
+        len(set(plot_nrg_summary_df["thread"])) * thread_scaling_factor * 0.3
+    )
     fig, ax = plt.subplots(figsize=(time_axis_width, thread_axis_width))
 
     for cluster, color in zip(r_cluster_seq, r_cluster_col):
-        sns.barplot(plot_nrg_summary_df[plot_nrg_summary_df['cluster'] == cluster], x='cum_energy', y='thread', color=color, linewidth=0, saturation=1)
+        sns.barplot(
+            plot_nrg_summary_df[plot_nrg_summary_df["cluster"] == cluster],
+            x="cum_energy",
+            y="thread",
+            color=color,
+            linewidth=0,
+            saturation=1,
+        )
 
     # plot custom labels
-    plt.xlabel('Estimated Energy Used [Ws]')
-    plt.ylabel('Threads')
-    if title is not None: plt.title(title)
-    else: plt.title('Thread Analysis with Energy')
-    if xlim is not None: plt.xlim(xlim)
-    plt.grid(axis='y')
+    plt.xlabel("Estimated Energy Used [Ws]")
+    plt.ylabel("Threads")
+    if title is not None:
+        plt.title(title)
+    else:
+        plt.title("Thread Analysis with Energy")
+    if xlim is not None:
+        plt.xlim(xlim)
+    plt.grid(axis="y")
 
     # plot custom legend
     legend_list = []
     for i, (_cluster, _col) in enumerate(zip(cluster_seq, cluster_col)):
         if i == 0:
-            _patch = mpl.patches.Patch(facecolor=_col, label=_cluster+"+DSU")
+            _patch = mpl.patches.Patch(facecolor=_col, label=_cluster + "+DSU")
         else:
             _patch = mpl.patches.Patch(facecolor=_col, label=_cluster)
         legend_list.append(_patch)
-    ax.legend(handles=legend_list, loc='lower right', fontsize='small')
+    ax.legend(handles=legend_list, loc="lower right", fontsize="small")
 
     if savefig_path is not None:
-        plt.savefig(savefig_path, bbox_inches='tight')
+        plt.savefig(savefig_path, bbox_inches="tight")
 
     return
 
 
 def create_thread_slice_power_distribution(
     raw_thread_slice_freq_energy_power_and_cluster_residency_info: pd.DataFrame,
-    cluster_map: dict[str,list[int]],
+    cluster_map: dict[str, list[int]],
     *,
     title: Optional[str] = None,
     xlim: Optional[tuple[float, float]] = None,
@@ -3207,7 +3247,7 @@ def create_thread_slice_power_distribution(
     savefig_path: Optional[str] = None,
 ) -> None:
     """Draw a view of threads vs. power distribution, augmented with cluster information. 
-    
+
     :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.perfetto_parser.complex.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
     :param cluster_map: Dict describing which cpus correspond to which cluster.
     :param title: Optional title of the figure. Will automatically generate if None.
@@ -3217,39 +3257,49 @@ def create_thread_slice_power_distribution(
     """
     cluster_seq = list(cluster_map.keys())
     df = raw_thread_slice_freq_energy_power_and_cluster_residency_info.copy()
-    df = df[df['power'] != 0]
+    df = df[df["power"] != 0]
 
-    threads = list(set(df['name']))
-    threads.sort(key=(lambda name: sum(df[df['name'] == name]['energy'])), reverse=True)
-    if n_threads is not None: # select number of threads to plot
+    threads = list(set(df["name"]))
+    threads.sort(key=(lambda name: sum(df[df["name"] == name]["energy"])), reverse=True)
+    if n_threads is not None:  # select number of threads to plot
         assert n_threads >= 1
         threads = threads[0:n_threads]
-        df = df[df['name'].isin(threads)]
+        df = df[df["name"].isin(threads)]
     thread_index = dict(zip(threads, range(len(threads))))
 
-    df['energy_rank'] = df['name'].map(thread_index)
-    df.sort_values(by=['energy_rank', 'cluster'], inplace=True)
+    df["energy_rank"] = df["name"].map(thread_index)
+    df.sort_values(by=["energy_rank", "cluster"], inplace=True)
 
     # set overarching appearance
     uxs = UxStyler()
 
     time_axis_width = uxstyler.FIG_WIDTH_FULL
     thread_scaling_factor = 1
-    thread_axis_width = len(set(df['name'])) * thread_scaling_factor * 0.3
+    thread_axis_width = len(set(df["name"])) * thread_scaling_factor * 0.3
     fig, ax = plt.subplots(figsize=(time_axis_width, thread_axis_width))
 
     cluster_col = [uxs.col_little, uxs.col_mid, uxs.col_big]
 
-    sns.stripplot(df, ax=ax, y='name', x='power', hue='cluster', hue_order=cluster_seq, palette=cluster_col, alpha=.3, legend=None)
-    plt.grid(axis='y')
+    sns.stripplot(
+        df,
+        ax=ax,
+        y="name",
+        x="power",
+        hue="cluster",
+        hue_order=cluster_seq,
+        palette=cluster_col,
+        alpha=0.3,
+        legend=None,
+    )
+    plt.grid(axis="y")
 
     # plot custom labels
-    plt.xlabel('Power [W]')
-    plt.ylabel('Threads')
+    plt.xlabel("Power [W]")
+    plt.ylabel("Threads")
     if title is not None:
         plt.title(title)
     else:
-        plt.title('Thread Slice Power Distribution')
+        plt.title("Thread Slice Power Distribution")
 
     if xlim is not None:
         plt.xlim(xlim)
@@ -3257,29 +3307,38 @@ def create_thread_slice_power_distribution(
     legend_list = []
     for i, (_cluster, _col) in enumerate(zip(cluster_seq, cluster_col)):
         if i == 0:
-            _patch = mpl.lines.Line2D([0], [0], markerfacecolor=_col, color='w', label=_cluster+"+DSU", marker='o')
+            _patch = mpl.lines.Line2D(
+                [0],
+                [0],
+                markerfacecolor=_col,
+                color="w",
+                label=_cluster + "+DSU",
+                marker="o",
+            )
         else:
-            _patch = mpl.lines.Line2D([0], [0], markerfacecolor=_col, color='w', label=_cluster, marker='o')
+            _patch = mpl.lines.Line2D(
+                [0], [0], markerfacecolor=_col, color="w", label=_cluster, marker="o"
+            )
         legend_list.append(_patch)
-    ax.legend(handles=legend_list, loc='lower right', fontsize='small')
+    ax.legend(handles=legend_list, loc="lower right", fontsize="small")
 
     if savefig_path is not None:
         plt.savefig(savefig_path, bbox_inches="tight")
-    
+
     return
 
 
 def create_power_frequency_verification(
     raw_thread_slice_freq_energy_power_and_cluster_residency_info: pd.DataFrame,
-    cluster_map: dict[str,list[int]],
+    cluster_map: dict[str, list[int]],
     *,
     title: Optional[str] = None,
-    xlim: Optional[tuple[float,float]] = None,
-    ylim: Optional[tuple[float,float]] = None,
+    xlim: Optional[tuple[float, float]] = None,
+    ylim: Optional[tuple[float, float]] = None,
     savefig_path: Optional[str] = None,
 ) -> None:
     """Draw a view of power drawn in each slice vs OPP each slice was run at. 
-    
+
     :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.perfetto_parser.complex.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
     :param cluster_map: Dict describing which cpus correspond to which cluster.
     :param title: Optional title of the figure. Will automatically generate if None.
@@ -3289,8 +3348,10 @@ def create_power_frequency_verification(
     """
     cluster_seq = list(cluster_map.keys())
     df = raw_thread_slice_freq_energy_power_and_cluster_residency_info.copy()
-    df = df[df['power'] != 0]
-    df['freq'] = df['freq']/1e6 # arbitrary setting frequency unit to GHz (originally was kHz)
+    df = df[df["power"] != 0]
+    df["freq"] = (
+        df["freq"] / 1e6
+    )  # arbitrary setting frequency unit to GHz (originally was kHz)
 
     # set overarching appearance
     uxs = UxStyler()
@@ -3298,24 +3359,52 @@ def create_power_frequency_verification(
     fig, ax = plt.subplots(figsize=(uxstyler.FIG_WIDTH_2THIRD, uxstyler.FIG_WIDTH_HALF))
 
     cluster_col = [uxs.col_little, uxs.col_mid, uxs.col_big]
-    sns.scatterplot(df, x='freq', y='power', hue='cluster', hue_order=cluster_seq, palette=cluster_col, alpha=.1, legend=None)
-    sns.lineplot(df, x='freq', y='power', hue='cluster', ci=68, hue_order=cluster_seq, palette=cluster_col, legend=None, alpha=.3)
+    sns.scatterplot(
+        df,
+        x="freq",
+        y="power",
+        hue="cluster",
+        hue_order=cluster_seq,
+        palette=cluster_col,
+        alpha=0.1,
+        legend=None,
+    )
+    sns.lineplot(
+        df,
+        x="freq",
+        y="power",
+        hue="cluster",
+        ci=68,
+        hue_order=cluster_seq,
+        palette=cluster_col,
+        legend=None,
+        alpha=0.3,
+    )
 
     legend_list = []
     for i, (_cluster, _col) in enumerate(zip(cluster_seq, cluster_col)):
         if i == 0:
-            _patch = mpl.lines.Line2D([0], [0], markerfacecolor=_col, color='w', label=_cluster+"+DSU", marker='o')
+            _patch = mpl.lines.Line2D(
+                [0],
+                [0],
+                markerfacecolor=_col,
+                color="w",
+                label=_cluster + "+DSU",
+                marker="o",
+            )
         else:
-            _patch = mpl.lines.Line2D([0], [0], markerfacecolor=_col, color='w', label=_cluster, marker='o')
+            _patch = mpl.lines.Line2D(
+                [0], [0], markerfacecolor=_col, color="w", label=_cluster, marker="o"
+            )
         legend_list.append(_patch)
-    ax.legend(handles=legend_list, loc='upper left', fontsize='small')
+    ax.legend(handles=legend_list, loc="upper left", fontsize="small")
 
-    plt.xlabel('Frequency [GHz]')
-    plt.ylabel('Power [W]')
+    plt.xlabel("Frequency [GHz]")
+    plt.ylabel("Power [W]")
     if title is not None:
         plt.title(title)
     else:
-        plt.title('Frequency Power Verification')
+        plt.title("Frequency Power Verification")
 
     if xlim is not None:
         plt.xlim(xlim)
@@ -3333,20 +3422,19 @@ def create_scheduling_duration_and_interval_analysis(
     thread_time_and_cluster_residency_bounded: pd.DataFrame,
     *,
     title: Optional[str] = None,
-    xlim_duration: Optional[tuple[float,float]] = None,
-    xlim_interval: Optional[tuple[float,float]] = None,
+    xlim_duration: Optional[tuple[float, float]] = None,
+    xlim_interval: Optional[tuple[float, float]] = None,
     keyword_list: Optional[list[str]] = None,
     sort_y_axis: Optional[bool] = None,
     savefig_path: Optional[str] = None,
-    
 ) -> None:
     """Draw a view of thread vs. the distribution of its slices and scheduling intervals. 
-    
+
     :param thread_activity_bounded: Dataframe to analyze. Obtain from |pyfetto.complex.get_thread_activity_bounded|.
     :param thread_time_and_cluster_residency_bounded: Dataframe to analyze. Obtain from |pyfetto.complex.get_thread_time_and_cluster_residency_bounded|.
     :param title: Optional title of the figure. Will automatically generate if None.
-    :param xlim_duration: Optional limits for x-axis of duration plot. 
-    :param xlim_interval: Optional limits for x-axis of interval plot. 
+    :param xlim_duration: Optional limits for x-axis of duration plot.
+    :param xlim_interval: Optional limits for x-axis of interval plot.
     :param keyword_list: Optional keyword list to filter for threads to include. Threads will be sorted in alphabetical order. Will plot all threads as given if None.
     :param sort_y_axis: Optional flag to sort y-axis by alphabetical order. Will rank by total active time if None.
     :param savefig_path: Optional path where to save the chart to disk. Will not be saved if None.
@@ -3354,12 +3442,12 @@ def create_scheduling_duration_and_interval_analysis(
 
     thread_df = thread_activity_bounded.copy()
     thread_cluster_df = thread_time_and_cluster_residency_bounded.copy()
-    
+
     # filter thread events with threads running over 1% of the time
     threads_of_interest = []
     for _, row in thread_cluster_df.iterrows():
         threads_of_interest.append((row["process_name"], row["thread_name"]))
-    
+
     # select threads to plot
     if keyword_list is not None:
         new_threads_of_interest = []
@@ -3415,62 +3503,86 @@ def create_scheduling_duration_and_interval_analysis(
 
     df = freq_df
 
-    threads = list(set(df['name']))
+    threads = list(set(df["name"]))
     if keyword_list is not None or sort_y_axis is True:
         threads.sort(key=lambda name: name)
     else:
-        threads.sort(key=lambda name: sum(df[(df['name'] == name) & (df['field'] == 'dur')]['value']), reverse=True)
+        threads.sort(
+            key=lambda name: sum(
+                df[(df["name"] == name) & (df["field"] == "dur")]["value"]
+            ),
+            reverse=True,
+        )
     thread_index = dict(zip(threads, range(len(threads))))
 
-    df['dur_rank'] = df['name'].map(thread_index)
-    df.sort_values(by=['dur_rank'], inplace=True)
+    df["dur_rank"] = df["name"].map(thread_index)
+    df.sort_values(by=["dur_rank"], inplace=True)
 
     uxs = UxStyler()
     thread_scaling_factor = 1
     thread_axis_width = len(threads) * thread_scaling_factor * 0.3
-    fig, ax = plt.subplots(nrows=1, ncols=2, sharey=True, figsize=(uxstyler.FIG_WIDTH_2THIRD, thread_axis_width))
+    fig, ax = plt.subplots(
+        nrows=1,
+        ncols=2,
+        sharey=True,
+        figsize=(uxstyler.FIG_WIDTH_2THIRD, thread_axis_width),
+    )
 
     duration_ax = ax[0]
     interval_ax = ax[1]
 
-    sns.boxplot(ax=duration_ax, data=df[df['field'] == 'dur'], x='value', y='name', color='#FFC700', fliersize=0)
+    sns.boxplot(
+        ax=duration_ax,
+        data=df[df["field"] == "dur"],
+        x="value",
+        y="name",
+        color="#FFC700",
+        fliersize=0,
+    )
     if xlim_duration is not None:
         duration_ax.set_xlim(xlim_duration)
-    duration_ax.set_xlabel('Slice Duration [ms]')
-    duration_ax.set_ylabel('Thread')
-    duration_ax.grid(axis='y')
+    duration_ax.set_xlabel("Slice Duration [ms]")
+    duration_ax.set_ylabel("Thread")
+    duration_ax.grid(axis="y")
 
-    sns.boxplot(ax=interval_ax, data=df[df['field'] == 'diff'], x='value', y='name', color='#95d600', fliersize=0)
+    sns.boxplot(
+        ax=interval_ax,
+        data=df[df["field"] == "diff"],
+        x="value",
+        y="name",
+        color="#95d600",
+        fliersize=0,
+    )
     if xlim_interval is not None:
         interval_ax.set_xlim(xlim_interval)
-    interval_ax.set_xlabel('Slice Interval [ms]')
-    interval_ax.set_ylabel('Thread')
-    interval_ax.grid(axis='y')
+    interval_ax.set_xlabel("Slice Interval [ms]")
+    interval_ax.set_ylabel("Thread")
+    interval_ax.grid(axis="y")
 
     if title is not None:
         fig.axes[0].set_title(title)
-    else:    
+    else:
         fig.axes[0].set_title("Scheduling Duration and Interval Analysis")
 
-    plt.subplots_adjust(wspace=.1)
+    plt.subplots_adjust(wspace=0.1)
 
     if savefig_path is not None:
-        plt.savefig(savefig_path, bbox_inches='tight')
+        plt.savefig(savefig_path, bbox_inches="tight")
 
     return
 
 
 def create_scheduling_duration_vs_frequency_analysis(
     raw_thread_slice_freq_energy_power_and_cluster_residency_info: pd.DataFrame,
-    cluster_map: dict[str,list[int]],
+    cluster_map: dict[str, list[int]],
     *,
     title: Optional[str] = None,
-    xlim: Optional[tuple[float,float]] = None,
-    ylim: Optional[tuple[float,float]] = None,
+    xlim: Optional[tuple[float, float]] = None,
+    ylim: Optional[tuple[float, float]] = None,
     savefig_path: Optional[str] = None,
 ) -> None:
     """Draw a view of threads vs. power distribution, augmented with cluster information. 
-    
+
     :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Dataframe to plot. Obtain from |pyfetto.perfetto_parser.complex.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|.
     :param cluster_map: Dict describing which cpus correspond to which cluster.
     :param title: Optional title of the figure. Will automatically generate if None.
@@ -3480,8 +3592,8 @@ def create_scheduling_duration_vs_frequency_analysis(
     """
     cluster_seq = list(cluster_map.keys())
     df = raw_thread_slice_freq_energy_power_and_cluster_residency_info.copy()
-    df['dur'] = df['dur']/1e6 # set unit of duration to ms
-    df['freq'] = df['freq']/1e6 # set unit of frequency to GHz
+    df["dur"] = df["dur"] / 1e6  # set unit of duration to ms
+    df["freq"] = df["freq"] / 1e6  # set unit of frequency to GHz
 
     uxs = UxStyler()
 
@@ -3489,26 +3601,52 @@ def create_scheduling_duration_vs_frequency_analysis(
 
     CLUSTER_COL = [uxs.col_little, uxs.col_mid, uxs.col_big]
 
-    sns.scatterplot(df, x='freq', y='dur', hue='cluster', alpha=.3, hue_order=cluster_seq, palette=CLUSTER_COL, legend=None)
-    sns.lineplot(df, x='freq', y='dur', hue='cluster', alpha=.3, hue_order=cluster_seq, palette=CLUSTER_COL, ci=68, legend=None)
+    sns.scatterplot(
+        df,
+        x="freq",
+        y="dur",
+        hue="cluster",
+        alpha=0.3,
+        hue_order=cluster_seq,
+        palette=CLUSTER_COL,
+        legend=None,
+    )
+    sns.lineplot(
+        df,
+        x="freq",
+        y="dur",
+        hue="cluster",
+        alpha=0.3,
+        hue_order=cluster_seq,
+        palette=CLUSTER_COL,
+        ci=68,
+        legend=None,
+    )
 
     legend_list = []
     for _cluster, _col in zip(cluster_seq, CLUSTER_COL):
-        _patch = mpl.lines.Line2D([0], [0], markerfacecolor=_col, color='w', label=_cluster, marker='o')
+        _patch = mpl.lines.Line2D(
+            [0], [0], markerfacecolor=_col, color="w", label=_cluster, marker="o"
+        )
         legend_list.append(_patch)
-    ax.legend(handles=legend_list, loc='upper left', fontsize='small')
+    ax.legend(handles=legend_list, loc="upper left", fontsize="small")
 
-    plt.xlabel('Frequency [GHz]')
-    plt.ylabel('Slice Duration [ms]')
+    plt.xlabel("Frequency [GHz]")
+    plt.ylabel("Slice Duration [ms]")
 
-    if xlim is not None: plt.xlim(xlim)
-    if ylim is not None: plt.ylim(ylim)
+    if xlim is not None:
+        plt.xlim(xlim)
+    if ylim is not None:
+        plt.ylim(ylim)
 
-    if title is not None: plt.title(title)
-    else: plt.title('Scheduling Duraction vs Frequency')
+    if title is not None:
+        plt.title(title)
+    else:
+        plt.title("Scheduling Duraction vs Frequency")
 
     if savefig_path is not None:
         plt.savefig(savefig_path, bbox_inches="tight")
 
     return
+
 

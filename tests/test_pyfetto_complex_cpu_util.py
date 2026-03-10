@@ -17,16 +17,16 @@ from pyfetto.perfetto_parser.complex import (
 
 
 pytestmark = pytest.mark.integration
-DIR_TRACE = Path(__file__).parent/"traces"
-PATH_TRACE_CPU_UTIL = DIR_TRACE/"pixel7-youtube-cpu-util.pftrace"
-PATH_DATA_CPU_UTIL_ACTIVITY = DIR_TRACE/"cpu-util-activity.pickle"
-PATH_DATA_CPU_UTIL_SUMMARY = DIR_TRACE/"cpu-util-summary.pickle"
+DIR_TRACE = Path(__file__).parent / "traces"
+PATH_TRACE_CPU_UTIL = DIR_TRACE / "pixel7-youtube-cpu-util.pftrace"
+PATH_DATA_CPU_UTIL_ACTIVITY = DIR_TRACE / "cpu-util-activity.pickle"
+PATH_DATA_CPU_UTIL_SUMMARY = DIR_TRACE / "cpu-util-summary.pickle"
 
 
 def test_get_cpu_utility_activity():
     with open(str(PATH_DATA_CPU_UTIL_ACTIVITY), "rb") as file:
         data_out = pickle.load(file)
-    
+
     out = get_cpu_utility_activity(
         trace_filename=str(PATH_TRACE_CPU_UTIL),
         util_ftrace_event_list=["sched_cpu_util_cfs", "sched_cpu_util_rt"],
@@ -40,7 +40,7 @@ def test_get_cpu_utility_summary():
         data_in = pickle.load(file)
     with open(str(PATH_DATA_CPU_UTIL_SUMMARY), "rb") as file:
         data_out = pickle.load(file)
-    
+
     out = get_cpu_utility_summary(
         utility_activity=data_in,
     )
