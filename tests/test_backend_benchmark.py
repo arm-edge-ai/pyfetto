@@ -4,12 +4,15 @@
 
 """Benchmark comparing CLI subprocess vs Python API query execution times.
 
-Requires ``--run-integration`` and a valid ``TRACE_PROCESSOR_SHELL`` env var.
+Requires ``--run-integration`` and a ``trace_processor_shell`` binary (either
+via ``TRACE_PROCESSOR_SHELL`` env var or on ``PATH``).
 
 Usage:
     pytest tests/test_backend_benchmark.py --run-integration -s
 """
 
+import os
+import shutil
 import time
 from pathlib import Path
 
@@ -22,7 +25,17 @@ from pyfetto.perfetto_parser.query_runner import (
     run_query_string_using_tp_python_api,
 )
 
-pytestmark = pytest.mark.integration
+_has_cli_binary = bool(
+    os.environ.get("TRACE_PROCESSOR_SHELL") or shutil.which("trace_processor_shell")
+)
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not _has_cli_binary,
+        reason="trace_processor_shell binary not available; benchmark needs both backends",
+    ),
+]
 
 DIR_TRACE = Path(__file__).parent / "traces"
 TRACE_PATH = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")

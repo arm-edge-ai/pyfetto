@@ -25,7 +25,6 @@ import perfetto.trace_processor as tp
 TRACE_PROCESSOR_SHELL = os.environ.get("TRACE_PROCESSOR_SHELL", None)
 VERBOSE = os.environ.get("PYFETTO_VERBOSE", None) == "1"
 NON_STRICT = os.environ.get("PYFETTO_NON_STRICT", None) == "1"
-NO_FALLBACK = os.environ.get("PYFETTO_NO_FALLBACK", None) == "1"
 
 _FileSignature = namedtuple("_FileSignature", ["path", "mtime_ns", "size"])
 _FileSignature.__doc__ = """_FileSignature represents identifying metadata for a file.
@@ -121,18 +120,7 @@ def run_query_string(
             trace_processor=trace_processor,
         )
 
-    try:
-        return run_query_string_using_cli_subprocess(trace_filename, query_string)
-    except RuntimeError:
-        if NO_FALLBACK:
-            raise
-        warn("trace_processor_shell binary not found; falling back to Python API")
-        tp_instance = get_trace_processor(trace_filename)
-        return run_query_string_using_tp_python_api(
-            trace_filename,
-            query_string,
-            trace_processor=tp_instance,
-        )
+    return run_query_string_using_cli_subprocess(trace_filename, query_string)
 
 
 def _filter_out_non_ascii_bytes(b):
