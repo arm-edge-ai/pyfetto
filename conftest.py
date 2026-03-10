@@ -1,8 +1,11 @@
 """Root conftest: plugin test discovery, shared CLI options, and fixtures."""
 
+import os
 from pathlib import Path
 
 import pytest
+
+os.environ["PYFETTO_NO_FALLBACK"] = "1"
 
 from tests.fixtures import DummyClusterMap, make_cpufreq_timeline
 
