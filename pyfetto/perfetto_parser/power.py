@@ -269,6 +269,180 @@ def _compute_power_per_cpu(
     return cpu_power_df
 
 
+def _compute_power_from_energy_rails(
+    energy_dict: dict,
+) -> pd.DataFrame:
+    """Convert per-rail accumulated energy DataFrames into a merged power DataFrame.
+
+    :param energy_dict: Dict of {rail_name: DataFrame} from get_energy_rails().
+    :returns: DataFrame indexed by ts with one column per rail containing power in W.
+    """
+    power_dict = {}
+    for rail in energy_dict:
+        df = energy_dict[rail]
+        df["energy_uws_diff"] = df["value"].diff()
+        df["timediff_ns"] = df["ts"].diff()
+        column_name = f"{rail}"
+        df["energy_uws_diff"] = pd.to_numeric(df["energy_uws_diff"], errors="coerce")
+        df["timediff_ns"] = pd.to_numeric(df["timediff_ns"], errors="coerce")
+        df["ts"] = pd.to_numeric(df["ts"], errors="coerce")
+        # avoid divide-by-zero -> make 0 become NaN
+        df.loc[df["timediff_ns"] == 0, "timediff_ns"] = pd.NA
+        # Convert ms to seconds
+        df[column_name] = (df["energy_uws_diff"] / 1_000_000) / (
+            df["timediff_ns"] / 1_000_000_000
+        )
+        df.drop(["value", "energy_uws_diff", "timediff_ns"], axis=1, inplace=True)
+        df.set_index(["ts"], inplace=True)
+        power_dict[rail] = df.dropna()
+    df_all = pd.DataFrame()
+    for rail in power_dict:
+        df_rail_power = power_dict[rail]
+        if df_all.empty:
+            df_all = df_rail_power.copy()
+        else:
+            df_all = pd.concat([df_all, df_rail_power], axis=1)
+    sorted_cols = list(df_all.columns)
+    sorted_cols.sort()
+    df_all = df_all[sorted_cols]
+    df_all.sort_index(inplace=True)
+    return df_all
+
+
+def _compute_thread_slice_energy_power_freq(
+    cpu_power_df: pd.DataFrame,
+    freq_df: pd.DataFrame,
+    thread_df: pd.DataFrame,
+    thread_cluster_df: pd.DataFrame,
+    cluster_map: dict[str, list[int]],
+) -> pd.DataFrame:
+    """Compute per-thread-slice energy, power, and frequency from pre-fetched data.
+
+    :param cpu_power_df: Per-CPU power DataFrame (from calculate_power_activity_per_cpu).
+    :param freq_df: Per-CPU frequency activity DataFrame (concatenated, with ts_end column).
+    :param thread_df: Thread activity DataFrame (from get_thread_activity_bounded).
+    :param thread_cluster_df: Thread cluster residency (from get_thread_time_and_cluster_residency_bounded).
+    :param cluster_map: Dictionary describing which cpus correspond to which cluster.
+    :returns: DataFrame with columns name, dur, energy, power, freq, cluster.
+    """
+    cpu_power_df_tree = intervaltree_build(cpu_power_df)
+
+    def _find_slice_energy_and_power(cpu, s_start, s_end):
+        """Given a period of a thread slice, find the average power drawn and energy used."""
+        info_df = intervaltree_query(cpu_power_df_tree, s_start, s_end)
+        energy = 0.0
+
+        for _, row in info_df.iterrows():
+            r_start = row["ts"]
+            r_end = row["ts_end"]
+            o_start = max(s_start, r_start)
+            o_end = min(s_end, r_end)
+
+            if o_end < s_start or o_start > s_end:
+                continue
+
+            o_dur = o_end - o_start
+            o_pow = row[f"cpu_{cpu}"]
+
+            energy += o_dur * o_pow
+
+        s_dur = s_end - s_start
+        power = energy / s_dur  # power is in W
+
+        return energy, power
+
+    cpucount = sum([len(cluster_map[cluster]) for cluster in cluster_map.keys()])
+    freq_df_trees = {cpu: None for cpu in range(cpucount)}
+    for cpu in range(cpucount):
+        freq_df_trees[cpu] = intervaltree_build(freq_df[freq_df["cpu"] == cpu])
+
+    def _find_slice_freq(cpu, s_start, s_end):
+        """Given a period of a thread slice, find the duration spent at each OPP."""
+        info_df = intervaltree_query(freq_df_trees[cpu], s_start, s_end)
+        if len(info_df.index) == 0:
+            return {}
+        info_df = info_df[info_df["value"] != "Unknown"]
+        frequency = {}
+
+        for _, row in info_df.iterrows():
+            r_start = row["ts"]
+            r_end = row["ts"] + row["dur"]
+            o_start = max(s_start, r_start)
+            o_end = min(s_end, r_end)
+
+            if o_end < s_start or o_start > s_end:  # out of range
+                continue
+
+            o_event = row["name"]
+            if o_event == "cpuidle":  # ignore idle events
+                continue
+
+            o_dur = o_end - o_start
+            o_freq = row["value"]
+
+            if o_freq not in frequency:
+                frequency[o_freq] = o_dur
+            else:
+                frequency[o_freq] += o_dur
+
+        return frequency
+
+    def _summarize_freq_dict(freq_dict):
+        """Given a dictionary of { OPP: duration }, find the max, min, and time-weighted average OPP."""
+        if len(freq_dict) == 0:
+            return {"exist": False}
+
+        min_freq = min(freq_dict.keys())
+        max_freq = max(freq_dict.keys())
+        mean_freq = sum([k * freq_dict[k] for k in freq_dict]) / sum(
+            [freq_dict[k] for k in freq_dict]
+        )
+
+        return {"exist": True, "max": max_freq, "min": min_freq, "mean": mean_freq}
+
+    # Find threads of interest via thread_cluster_df
+    threads_of_interest = []
+    for _, row in thread_cluster_df.iterrows():
+        threads_of_interest.append((row["process_name"], row["thread_name"]))
+    filt_thread_df = thread_df[
+        thread_df.set_index(["process_name", "thread_name"]).index.isin(
+            threads_of_interest
+        )
+    ]
+    filt_thread_df = filt_thread_df.reset_index()
+
+    def _get_cluster(cpu):
+        for key in cluster_map:
+            if cpu in cluster_map[key]:
+                return key
+
+    data = []
+    for _, row in filt_thread_df.iterrows():
+        frequency = _summarize_freq_dict(
+            _find_slice_freq(row["cpu"], row["ts"], row["ts_end"])
+        )
+        if not frequency["exist"]:
+            continue
+        energy, power = _find_slice_energy_and_power(
+            row["cpu"], row["ts"], row["ts_end"]
+        )
+        final_name = f"{row['process_name']}:{row['thread_name']}"
+        data.append(
+            [
+                final_name,
+                row["dur"],
+                energy,
+                power,
+                frequency["max"],
+                _get_cluster(row["cpu"]),
+            ]
+        )
+    slice_nrg_pwr_df = pd.DataFrame(
+        columns=["name", "dur", "energy", "power", "freq", "cluster"], data=data
+    )
+    return slice_nrg_pwr_df
+
+
 def _compute_thread_energy_summary(
     slice_nrg_pwr_df: pd.DataFrame,
     cluster_map: dict[str, list[int]],
@@ -357,36 +531,7 @@ def get_power_rails(
     Returns a pandas DataFrame with the average power for each rail.
     """
     energy_dict = get_energy_rails(trace_filename, trace_processor=trace_processor)
-    power_dict = {}
-    for rail in energy_dict:
-        df = energy_dict[rail]
-        df["energy_uws_diff"] = df["value"].diff()
-        df["timediff_ns"] = df["ts"].diff()
-        column_name = f"{rail}"
-        df["energy_uws_diff"] = pd.to_numeric(df["energy_uws_diff"], errors="coerce")
-        df["timediff_ns"] = pd.to_numeric(df["timediff_ns"], errors="coerce")
-        df["ts"] = pd.to_numeric(df["ts"], errors="coerce")
-        # avoid divide-by-zero -> make 0 become NaN
-        df.loc[df["timediff_ns"] == 0, "timediff_ns"] = pd.NA
-        # Convert ms to seconds
-        df[column_name] = (df["energy_uws_diff"] / 1_000_000) / (
-            df["timediff_ns"] / 1_000_000_000
-        )
-        df.drop(["value", "energy_uws_diff", "timediff_ns"], axis=1, inplace=True)
-        df.set_index(["ts"], inplace=True)
-        power_dict[rail] = df.dropna()
-    df_all = pd.DataFrame()
-    for rail in power_dict:
-        df_rail_power = power_dict[rail]
-        if df_all.empty:
-            df_all = df_rail_power.copy()
-        else:
-            df_all = pd.concat([df_all, df_rail_power], axis=1)
-    sorted_cols = list(df_all.columns)
-    sorted_cols.sort()
-    df_all = df_all[sorted_cols]
-    df_all.sort_index(inplace=True)
-    return df_all
+    return _compute_power_from_energy_rails(energy_dict)
 
 
 def calculate_energy_and_power_activity_per_cluster(
@@ -524,35 +669,6 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             raw_idle_and_freq_residency=raw_idle_and_freq_residency,
             energy_and_power_activity_per_cluster=energy_and_power_activity_per_cluster,
         )
-    cpu_power_df_tree = intervaltree_build(cpu_power_df)
-
-    def _find_slice_energy_and_power(cpu, s_start, s_end):
-        """Given a period of a thread slice, find the average power drawn and energy used within that period."""
-        info_df = intervaltree_query(cpu_power_df_tree, s_start, s_end)
-        energy = 0.0
-
-        for _, row in info_df.iterrows():
-            r_start = row["ts"]
-            r_end = row["ts_end"]
-            o_start = max(s_start, r_start)
-            o_end = min(s_end, r_end)
-
-            if o_end < s_start or o_start > s_end:
-                continue
-
-            o_dur = o_end - o_start
-            o_pow = row[f"cpu_{cpu}"]
-
-            # assert(o_dur >= 0)
-            # assert(o_pow >= 0)
-
-            energy += o_dur * o_pow
-
-        s_dur = s_end - s_start
-        power = energy / s_dur  # power is in W
-
-        return energy, power
-
     # 02. utility to find OPP within a slice
     if ts_start is None:
         ts_start = _fetch_start_ts(trace_filename, trace_processor=trace_processor)
@@ -585,57 +701,6 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     freq_df = pd.concat(freq_df_list)
     freq_df.reset_index(drop=True, inplace=True)
 
-    cpucount = sum([len(cluster_map[cluster]) for cluster in cluster_map.keys()])
-    freq_df_trees = {cpu: None for cpu in range(cpucount)}
-    for cpu in range(cpucount):
-        freq_df_trees[cpu] = intervaltree_build(freq_df[freq_df["cpu"] == cpu])
-
-    def _find_slice_freq(cpu, s_start, s_end):
-        """Given a period of a thread slice, find the duration spent at each OPP."""
-        info_df = intervaltree_query(freq_df_trees[cpu], s_start, s_end)
-        if len(info_df.index) == 0:
-            return {}
-        info_df = info_df[info_df["value"] != "Unknown"]
-        frequency = {}
-
-        for _, row in info_df.iterrows():
-            r_start = row["ts"]
-            r_end = row["ts"] + row["dur"]
-            o_start = max(s_start, r_start)
-            o_end = min(s_end, r_end)
-
-            if o_end < s_start or o_start > s_end:  # out of range
-                continue
-
-            o_event = row["name"]
-            if o_event == "cpuidle":  # ignore idle events
-                continue
-
-            o_dur = o_end - o_start
-            o_freq = row["value"]
-
-            # assert(o_freq > 1)
-
-            if o_freq not in frequency:
-                frequency[o_freq] = o_dur
-            else:
-                frequency[o_freq] += o_dur
-
-        return frequency
-
-    def _summarize_freq_dict(freq_dict):
-        """Given a dictionary of { OPP: duration }, find the max, min, and time-weighted average OPP."""
-        if len(freq_dict) == 0:
-            return {"exist": False}
-
-        min_freq = min(freq_dict.keys())
-        max_freq = max(freq_dict.keys())
-        mean_freq = sum([k * freq_dict[k] for k in freq_dict]) / sum(
-            [freq_dict[k] for k in freq_dict]
-        )
-
-        return {"exist": True, "max": max_freq, "min": min_freq, "mean": mean_freq}
-
     # 03. putting it all together
     if thread_activity_bounded is not None:
         thread_df = thread_activity_bounded
@@ -657,47 +722,9 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             thread_activity=thread_df,
         )
 
-    # TODO: there is a better and right way to do this instead of using exisiting funcs
-    threads_of_interest = []  # find threads via thread_cluster_df
-    for _, row in thread_cluster_df.iterrows():
-        threads_of_interest.append((row["process_name"], row["thread_name"]))
-    filt_thread_df = thread_df[
-        thread_df.set_index(["process_name", "thread_name"]).index.isin(
-            threads_of_interest
-        )
-    ]
-    filt_thread_df = filt_thread_df.reset_index()
-
-    def _get_cluster(cpu):
-        for key in cluster_map:
-            if cpu in cluster_map[key]:
-                return key
-
-    data = []  # gathering data
-    for _, row in filt_thread_df.iterrows():
-        frequency = _summarize_freq_dict(
-            _find_slice_freq(row["cpu"], row["ts"], row["ts_end"])
-        )
-        if not frequency["exist"]:
-            continue
-        energy, power = _find_slice_energy_and_power(
-            row["cpu"], row["ts"], row["ts_end"]
-        )
-        final_name = f"{row['process_name']}:{row['thread_name']}"
-        data.append(
-            [
-                final_name,
-                row["dur"],
-                energy,
-                power,
-                frequency["max"],
-                _get_cluster(row["cpu"]),
-            ]
-        )
-    slice_nrg_pwr_df = pd.DataFrame(
-        columns=["name", "dur", "energy", "power", "freq", "cluster"], data=data
+    return _compute_thread_slice_energy_power_freq(
+        cpu_power_df, freq_df, thread_df, thread_cluster_df, cluster_map
     )
-    return slice_nrg_pwr_df
 
 
 def get_thread_energy_cluster_residency_summary(
