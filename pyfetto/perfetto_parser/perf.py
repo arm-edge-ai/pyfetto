@@ -137,6 +137,88 @@ def _merge_pmus_and_thread_samples(
     return merged_samples.dropna().reset_index(drop=True)
 
 
+def _prepare_utility_dfs(raw_util_dfs, util_ftrace_event_list):
+    """Clean raw utility DataFrames: ffill NaN, deduplicate, set ts as index.
+
+    :raw_util_dfs: List of raw utility DataFrames (one per ftrace event).
+    :util_ftrace_event_list: Event names (for warning messages).
+    :returns: Cleaned list of DataFrames (empty frames removed).
+    """
+    # Filter out empty frames and warn
+    for name, df in zip(util_ftrace_event_list, raw_util_dfs):
+        if df.index.size == 0:
+            logging.warning(
+                f'Ftrace event "{name}" yielded an empty data frame, utility reported by this event was not included'
+            )
+    raw_util_dfs = [df for df in filter(lambda df: df.index.size != 0, raw_util_dfs)]
+
+    # Filter out NaN values and warn
+    for name, df in zip(util_ftrace_event_list, raw_util_dfs):
+        if df.isna().values.any():
+            logging.warning(
+                f"nan values are present in {name} but replaced with previous value (ffill)"
+            )
+            df.ffill(inplace=True)
+
+    # Remove duplicates: multiple host cpus can report on the same target cpus at the same time
+    for df in raw_util_dfs:
+        df.drop_duplicates(keep="first", inplace=True)
+        df.index = df["ts"]
+        df.drop(columns=["ts"], inplace=True)
+
+    return raw_util_dfs
+
+
+def _add_frequency_information(
+    freq_samples: pd.DataFrame,
+    pmu_thread_samples: pd.DataFrame,
+    top_thread_utids: pd.Series,
+) -> pd.DataFrame:
+    """Merge frequency data with PMU thread samples and filter to top threads.
+
+    :freq_samples: CPU frequency samples DataFrame.
+    :pmu_thread_samples: Merged PMU + thread samples DataFrame.
+    :top_thread_utids: Series of utids for the top threads.
+    :returns: Filtered DataFrame with frequency information added.
+    """
+    freq_samples = freq_samples.sort_values(["ts", "cpu"]).reset_index(drop=True)
+    merged_freq_samples = pd.merge_asof(
+        pmu_thread_samples, freq_samples, on="ts", by="cpu"
+    )
+
+    return (
+        merged_freq_samples[merged_freq_samples["utid"].isin(top_thread_utids)]
+        .dropna()
+        .reset_index(drop=True)
+    )
+
+
+def _calculate_ipc(
+    df: pd.DataFrame,
+    cluster_map: dict,
+    epsilon: float = 0.1,
+) -> pd.DataFrame:
+    """Calculate per-sample IPC from merged PMU + frequency data.
+
+    :df: DataFrame with INST_RETIRED, CPU_CYCLES, freq, thread_name columns.
+    :cluster_map: Dict describing which cpus correspond to which cluster.
+    :epsilon: Rounding granularity for IPC values.
+    :returns: DataFrame with ts, cpu, IPC, freq, thread_name, cluster columns.
+    """
+    delta = df.copy()
+    delta["DELTA_INST"] = delta.groupby("cpu")["INST_RETIRED"].diff()
+    delta["DELTA_CPU_CYCLES"] = delta.groupby("cpu")["CPU_CYCLES"].diff()
+    delta["IPC"] = delta["DELTA_INST"] / delta["DELTA_CPU_CYCLES"]
+    ipc = (
+        delta[["ts", "cpu", "IPC", "freq", "thread_name"]]
+        .dropna()
+        .reset_index(drop=True)
+    )
+    ipc["IPC"] = (ipc["IPC"] / epsilon).round() * epsilon
+    ipc["cluster"] = ipc["cpu"].apply(lambda cpu: get_cluster(cluster_map, cpu))
+    return ipc
+
+
 def _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end):
     """Compute utility activity from raw DataFrames.
 
@@ -827,27 +909,7 @@ def get_cpu_utility_activity(
         )
         raw_util_dfs.append(df)
 
-    # Filter out empty frames and warn
-    for name, df in zip(util_ftrace_event_list, raw_util_dfs):
-        if df.index.size == 0:
-            logging.warning(
-                f'Ftrace event "{name}" yielded an empty data frame, utility reported by this event was not included'
-            )
-    raw_util_dfs = [df for df in filter(lambda df: df.index.size != 0, raw_util_dfs)]
-
-    # Filter out NaN values and warn
-    for name, df in zip(util_ftrace_event_list, raw_util_dfs):
-        if df.isna().values.any():
-            logging.warning(
-                f"nan values are present in {name} but replaced with previous value (ffill)"
-            )
-            df.ffill(inplace=True)
-
-    # Remove duplicates: multiple host cpus can report on the same target cpus at the same time
-    for df in raw_util_dfs:
-        df.drop_duplicates(keep="first", inplace=True)
-        df.index = df["ts"]
-        df.drop(columns=["ts"], inplace=True)
+    raw_util_dfs = _prepare_utility_dfs(raw_util_dfs, util_ftrace_event_list)
 
     # Get raw idle information
     raw_idle_df = _fetch_cpuidle_counter_with_name(
@@ -938,34 +1000,6 @@ def get_per_thread_ipc(
     num_threads=5,
     epsilon=0.1,
 ):
-    def add_frequency_information(
-        freq_samples: pd.DataFrame, pmu_thread_samples: pd.DataFrame
-    ):
-        freq_samples = freq_samples.sort_values(["ts", "cpu"]).reset_index(drop=True)
-        merged_freq_samples = pd.merge_asof(
-            pmu_thread_samples, freq_samples, on="ts", by="cpu"
-        )
-
-        return (
-            merged_freq_samples[merged_freq_samples["utid"].isin(top_thread_utids)]
-            .dropna()
-            .reset_index(drop=True)
-        )
-
-    def calculate_ipc(df: pd.DataFrame):
-        delta = df.copy()
-        delta["DELTA_INST"] = delta.groupby("cpu")["INST_RETIRED"].diff()
-        delta["DELTA_CPU_CYCLES"] = delta.groupby("cpu")["CPU_CYCLES"].diff()
-        delta["IPC"] = delta["DELTA_INST"] / delta["DELTA_CPU_CYCLES"]
-        ipc = (
-            delta[["ts", "cpu", "IPC", "freq", "thread_name"]]
-            .dropna()
-            .reset_index(drop=True)
-        )
-        ipc["IPC"] = (ipc["IPC"] / epsilon).round() * epsilon
-        ipc["cluster"] = ipc["cpu"].apply(lambda cpu: get_cluster(cluster_map, cpu))
-        return ipc
-
     pmu_samples = _get_pmu_samples(trace_filename, trace_processor=trace_processor)
     thread_durations = _get_thread_durations(
         trace_filename, trace_processor=trace_processor
@@ -979,7 +1013,7 @@ def get_per_thread_ipc(
     merged_pmu_thread_samples = _merge_pmus_and_thread_samples(
         pmu_samples, thread_samples
     )
-    merged_freq_samples = add_frequency_information(
-        freq_samples, merged_pmu_thread_samples
+    merged_freq_samples = _add_frequency_information(
+        freq_samples, merged_pmu_thread_samples, top_thread_utids
     )
-    return calculate_ipc(merged_freq_samples)
+    return _calculate_ipc(merged_freq_samples, cluster_map, epsilon)
