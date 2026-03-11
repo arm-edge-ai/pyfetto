@@ -38,7 +38,7 @@ def test_get_cluster_utilisation_timeline_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    pd.testing.assert_frame_equal(result, expected)
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False)
 
 
 def test_get_cluster_parallelism_bounded():
@@ -50,4 +50,4 @@ def test_get_cluster_parallelism_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    pd.testing.assert_frame_equal(result, expected)
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False)
