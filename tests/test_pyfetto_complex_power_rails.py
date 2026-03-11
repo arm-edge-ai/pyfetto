@@ -66,11 +66,11 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             _make_mock_run_query(rails_data),
         )
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            "pyfetto.perfetto_parser.power.run_query_with_args",
             _make_mock_run_query_with_args(rails_data),
         )
 
@@ -96,11 +96,11 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             _make_mock_run_query(rails_data),
         )
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            "pyfetto.perfetto_parser.power.run_query_with_args",
             _make_mock_run_query_with_args(rails_data),
         )
 
@@ -123,11 +123,11 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             _make_mock_run_query(rails_data),
         )
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            "pyfetto.perfetto_parser.power.run_query_with_args",
             _make_mock_run_query_with_args(rails_data),
         )
 
@@ -147,11 +147,11 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             _make_mock_run_query(rails_data),
         )
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            "pyfetto.perfetto_parser.power.run_query_with_args",
             _make_mock_run_query_with_args(rails_data),
         )
 
@@ -170,11 +170,11 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             _make_mock_run_query(rails_data),
         )
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            "pyfetto.perfetto_parser.power.run_query_with_args",
             _make_mock_run_query_with_args(rails_data),
         )
 
@@ -194,7 +194,7 @@ class TestGetPowerRails:
             raise ValueError(f"Unexpected query: {query_name}")
 
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             mock_run_query,
         )
 
@@ -215,11 +215,11 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             _make_mock_run_query(rails_data),
         )
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            "pyfetto.perfetto_parser.power.run_query_with_args",
             _make_mock_run_query_with_args(rails_data),
         )
 
@@ -240,11 +240,11 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             _make_mock_run_query(rails_data),
         )
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            "pyfetto.perfetto_parser.power.run_query_with_args",
             _make_mock_run_query_with_args(rails_data),
         )
 
@@ -269,11 +269,11 @@ class TestGetPowerRails:
             ],
         }
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query",
+            "pyfetto.perfetto_parser.power.run_query",
             _make_mock_run_query(rails_data),
         )
         monkeypatch.setattr(
-            "pyfetto.perfetto_parser.complex.run_query_with_args",
+            "pyfetto.perfetto_parser.power.run_query_with_args",
             _make_mock_run_query_with_args(rails_data),
         )
 
