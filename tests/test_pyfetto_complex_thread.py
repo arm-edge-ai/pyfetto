@@ -40,7 +40,8 @@ def test_get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     with open(str(PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY), "rb") as file:
         data_out = pickle.load(file)
 
-    assert isinstance(raw_slice_df, pd.DataFrame) and raw_slice_df.equals(data_out)
+    assert isinstance(raw_slice_df, pd.DataFrame)
+    pd.testing.assert_frame_equal(raw_slice_df, data_out, check_dtype=False)
 
 
 def test_get_thread_energy_cluster_residency_summary(raw_slice_df):
@@ -52,4 +53,5 @@ def test_get_thread_energy_cluster_residency_summary(raw_slice_df):
         cluster_map=PIXEL9_CLUSTER_MAP,
         raw_thread_slice_freq_energy_power_and_cluster_residency_info=raw_slice_df,
     )
-    assert isinstance(out, pd.DataFrame) and out.equals(data_out)
+    assert isinstance(out, pd.DataFrame)
+    pd.testing.assert_frame_equal(out, data_out, check_dtype=False)

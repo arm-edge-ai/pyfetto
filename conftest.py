@@ -1,11 +1,8 @@
 """Root conftest: plugin test discovery, shared CLI options, and fixtures."""
 
-import os
 from pathlib import Path
 
 import pytest
-
-os.environ["PYFETTO_NO_FALLBACK"] = "1"
 
 from tests.fixtures import DummyClusterMap, make_cpufreq_timeline
 
@@ -24,6 +21,12 @@ def pytest_addoption(parser):
         action="store_true",
         default=False,
         help="Skip plugin tests",
+    )
+    parser.addoption(
+        "--backend",
+        choices=["cli", "api"],
+        default="cli",
+        help="Query backend for integration tests: cli (subprocess) or api (Python TraceProcessor)",
     )
 
 
@@ -49,6 +52,28 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "integration" in item.keywords:
             item.add_marker(skip_integration)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _backend_override(request):
+    """When --backend api, patch run_query_string to inject a TraceProcessor."""
+    backend = request.config.getoption("--backend")
+    if backend != "api":
+        yield
+        return
+
+    import pyfetto.perfetto_parser.query_runner as qr
+
+    original = qr.run_query_string
+
+    def _api_run_query_string(trace_filename, query_string, trace_processor=None):
+        if trace_processor is None:
+            trace_processor = qr.get_trace_processor(trace_filename)
+        return original(trace_filename, query_string, trace_processor=trace_processor)
+
+    qr.run_query_string = _api_run_query_string
+    yield
+    qr.run_query_string = original
 
 
 @pytest.fixture

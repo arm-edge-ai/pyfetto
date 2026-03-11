@@ -6,6 +6,7 @@
 
 import pytest
 import pandas as pd
+import numpy as np
 import json
 
 from pyfetto.perfetto_parser import wattson
@@ -18,30 +19,30 @@ wattson_estimates_df = pd.DataFrame(
             "ts": 1459062048661,
             "dur": 3158437,
             "cpu0_mw": 39.69,
-            "cpu1_mw": "[NULL]",
-            "cpu2_mw": "[NULL]",
-            "cpu3_mw": "[NULL]",
+            "cpu1_mw": np.nan,
+            "cpu2_mw": np.nan,
+            "cpu3_mw": np.nan,
             "cpu4_mw": 0.0,
             "cpu5_mw": 0.0,
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 1,
             "ts": 1459065207098,
             "dur": 52,
             "cpu0_mw": 39.69,
-            "cpu1_mw": "[NULL]",
-            "cpu2_mw": "[NULL]",
+            "cpu1_mw": np.nan,
+            "cpu2_mw": np.nan,
             "cpu3_mw": 1.340000,
             "cpu4_mw": 0.0,
             "cpu5_mw": 0.0,
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 2,
@@ -49,14 +50,14 @@ wattson_estimates_df = pd.DataFrame(
             "dur": 3229,
             "cpu0_mw": 39.69,
             "cpu1_mw": 1.340000,
-            "cpu2_mw": "[NULL]",
+            "cpu2_mw": np.nan,
             "cpu3_mw": 1.340000,
             "cpu4_mw": 0.0,
             "cpu5_mw": 0.0,
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 3,
@@ -64,14 +65,14 @@ wattson_estimates_df = pd.DataFrame(
             "dur": 27500,
             "cpu0_mw": 39.69,
             "cpu1_mw": 1.340000,
-            "cpu2_mw": "[NULL]",
+            "cpu2_mw": np.nan,
             "cpu3_mw": 39.690000,
             "cpu4_mw": 0.0,
             "cpu5_mw": 0.0,
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 4,
@@ -79,14 +80,14 @@ wattson_estimates_df = pd.DataFrame(
             "dur": 231771,
             "cpu0_mw": 39.69,
             "cpu1_mw": 1.340000,
-            "cpu2_mw": "[NULL]",
+            "cpu2_mw": np.nan,
             "cpu3_mw": 1.340000,
             "cpu4_mw": 0.0,
             "cpu5_mw": 0.0,
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 5,
@@ -101,7 +102,7 @@ wattson_estimates_df = pd.DataFrame(
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 6,
@@ -116,7 +117,7 @@ wattson_estimates_df = pd.DataFrame(
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 7,
@@ -131,7 +132,7 @@ wattson_estimates_df = pd.DataFrame(
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 8,
@@ -146,7 +147,7 @@ wattson_estimates_df = pd.DataFrame(
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
         {
             "index": 9,
@@ -161,7 +162,7 @@ wattson_estimates_df = pd.DataFrame(
             "cpu6_mw": 0.0,
             "cpu7_mw": 0.0,
             "dsu_scu_mw": 18.390000,
-            "gpu_mw": "[NULL]",
+            "gpu_mw": np.nan,
         },
     ]
 )
@@ -275,26 +276,26 @@ def test_wattson_estimates_null_behaviour(monkeypatch, estimates_df):
     monkeypatch.setattr(qr, "run_query", new_get_wattson_estimate_data)
 
     data_df = qr.run_query(TRACE_FILE, "wattson_estimates")
-    has_missing = "[NULL]" in data_df.values
+    has_missing = data_df.isna().any().any()
 
     nofill = wattson.get_timestamp_estimates(TRACE_FILE, fill_null=None)
-    assert not has_missing or "[NULL]" in nofill["cpu1_mw"].values, (
-        "No [NULL] found in dummy data"
+    assert not has_missing or nofill["cpu1_mw"].isna().any(), (
+        "No missing values found in dummy data"
     )
 
     fillnan = wattson.get_timestamp_estimates(TRACE_FILE)
     assert (
         not has_missing
         or fillnan["cpu1_mw"].isna().any()
-        and "[NULL]" not in fillnan["cpu1_mw"].values
-    ), "[NULL] not replaced with NaN"
+        and not fillnan["cpu1_mw"].isna().all()
+    ), "Missing values not replaced with NaN"
 
     fill_zeros = wattson.get_timestamp_estimates(TRACE_FILE, fill_null=0)
     assert (
         not has_missing
         or 0 in fill_zeros["cpu1_mw"].values
-        and "[NULL]" not in fill_zeros["cpu1_mw"].values
-    ), "[NULL] not replaced with zeros"
+        and not fill_zeros["cpu1_mw"].isna().any()
+    ), "Missing values not replaced with zeros"
 
 
 @pytest.mark.parametrize(

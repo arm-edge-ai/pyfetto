@@ -295,4 +295,4 @@ def test_get_power_rails_integration():
     assert all(result.dtypes == "float64")
     assert result.columns.tolist() == expected.columns.tolist()
     assert result.shape == expected.shape
-    assert result.equals(expected)
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False)

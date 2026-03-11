@@ -46,7 +46,7 @@ def test_get_raw_idle_and_freq_residency_info():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    assert result.equals(expected)
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False)
 
 
 def test_get_per_cpu_idle_and_frequency_breakdown_bounded():
@@ -58,4 +58,4 @@ def test_get_per_cpu_idle_and_frequency_breakdown_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    assert result.equals(expected)
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False)

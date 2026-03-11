@@ -393,10 +393,12 @@ def get_thread_activity_bounded(
 
     # Replace missing process names with pid number
     # TODO: Should we be adding the upid too? UPID is the only guaranteed unique id!
-    if not sched[sched["process_name"] == "[NULL]"].empty:
-        sched.loc[sched["process_name"] == "[NULL]", "process_name"] = "PID_" + sched[
-            sched.process_name == "[NULL]"
-        ].tgid.apply(str)
+    null_mask = sched["process_name"].isna()
+    if null_mask.any():
+        tgid_str = sched.loc[null_mask, "tgid"].apply(
+            lambda x: str(int(x)) if pd.notna(x) else "unknown"
+        )
+        sched.loc[null_mask, "process_name"] = "PID_" + tgid_str
 
     return sched.reset_index(drop=True)
 

@@ -12,14 +12,8 @@ from pyfetto.perfetto_parser.query_runner import run_query
 
 
 def _valid(series: pd.Series) -> bool:
-    """[INTERNAL] Check if a `pandas.Series` contains NaNs or \"[NULL]\" values.
-
-    :series: Pandas Series to check.
-    """
-
-    hasnans = series.hasnans
-    hasnulls = series.apply(lambda v: v == "[NULL]").any()
-    return (not hasnans) and (not hasnulls)
+    """Check if a pandas.Series contains any missing values."""
+    return not series.isna().any()
 
 
 def _same(series: pd.Series) -> bool:
@@ -61,7 +55,7 @@ def get_cluster_map(
     df = run_query(trace, "cpu_cluster_info", trace_processor=trace_processor)
     if df.empty or not _valid(df.processor):
         raise ValueError(
-            "get_cluster_map: provided trace has [NULL]s in cpu table,"
+            "get_cluster_map: provided trace has missing values in cpu table,"
             ' make sure config contains "linux.system_info"'
         )
     elif df.cluster_id.apply(lambda v: v == df.cluster_id.iloc[0]).all():
@@ -102,7 +96,7 @@ def get_freq_ranges(
     )
     if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.freq)):
         raise ValueError(
-            "get_freq_ranges: provided trace has [NULL]s in "
+            "get_freq_ranges: provided trace has missing values in "
             'cpu_available_frequencies table, make sure config contains "linux'
             '.system_info"'
         )

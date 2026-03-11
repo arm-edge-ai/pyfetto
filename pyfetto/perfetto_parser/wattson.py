@@ -20,7 +20,7 @@ def get_timestamp_estimates(
     Get Wattson power estimates for the given trace per timestamp
 
     :trace_file: The path to the trace file containing wattson power estimates
-    :fill_null: (default: np.nan) The float replacement for `[NULL]` values in the Wattson Estimates table. Set to None to skip this step.
+    :fill_null: (default: np.nan) The float replacement for missing (NA/NaN) values in the Wattson Estimates table. Set to None to skip this step.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_file)).
 
     This function returns a pandas.DataFrame with the following columns:
@@ -32,7 +32,6 @@ def get_timestamp_estimates(
         dsu_scu_mw: object
         gpu_mw: object
     """
-    NULL = "[NULL]"
     estimates_df = qr.run_query(
         trace_file, "wattson_estimates", trace_processor=trace_processor
     )
@@ -40,9 +39,7 @@ def get_timestamp_estimates(
     if fill_null is None:
         return estimates_df
 
-    estimates_df = estimates_df.replace(
-        to_replace=NULL, value=fill_null
-    ).infer_objects()
+    estimates_df = estimates_df.fillna(fill_null).infer_objects()
 
     return estimates_df
 

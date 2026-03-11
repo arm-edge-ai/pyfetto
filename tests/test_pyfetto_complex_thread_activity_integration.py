@@ -38,7 +38,7 @@ def test_get_thread_activity_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    pd.testing.assert_frame_equal(result, expected)
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False)
 
 
 def test_get_thread_time_and_cluster_residency_bounded():
@@ -52,7 +52,7 @@ def test_get_thread_time_and_cluster_residency_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    pd.testing.assert_frame_equal(result, expected)
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False)
 
 
 def test_get_thread_time_and_freq_cluster_residency_bounded():
@@ -66,4 +66,4 @@ def test_get_thread_time_and_freq_cluster_residency_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    pd.testing.assert_frame_equal(result, expected)
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False)

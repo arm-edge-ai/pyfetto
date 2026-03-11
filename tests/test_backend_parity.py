@@ -5,9 +5,12 @@
 """Integration tests verifying CLI and Python API backends produce identical
 DataFrames for every static query in the databank.
 
-Requires ``--run-integration`` and a valid ``TRACE_PROCESSOR_SHELL`` env var.
+Requires ``--run-integration`` and a ``trace_processor_shell`` binary (either
+via ``TRACE_PROCESSOR_SHELL`` env var or on ``PATH``).
 """
 
+import os
+import shutil
 from pathlib import Path
 
 import pandas as pd
@@ -20,7 +23,17 @@ from pyfetto.perfetto_parser.query_runner import (
     run_query_string_using_tp_python_api,
 )
 
-pytestmark = pytest.mark.integration
+_has_cli_binary = bool(
+    os.environ.get("TRACE_PROCESSOR_SHELL") or shutil.which("trace_processor_shell")
+)
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not _has_cli_binary,
+        reason="trace_processor_shell binary not available; parity tests need both backends",
+    ),
+]
 
 DIR_TRACE = Path(__file__).parent / "traces"
 # Use a small but representative trace that has sched, cpufreq, cpuidle data.

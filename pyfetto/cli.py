@@ -46,7 +46,7 @@ def _parse_query_args(value: str) -> dict[str, str]:
 
 class Backend(str, Enum):
     cli = "cli"
-    python_api = "python-api"
+    api = "api"
 
 
 def _get_available_queries():
@@ -98,8 +98,8 @@ def query(
         Optional[Backend],
         typer.Option(
             help="Query backend: 'cli' uses trace_processor_shell binary, "
-            "'python-api' uses the Perfetto Python API. "
-            "If not specified, tries cli first then falls back to python-api."
+            "'api' uses the Perfetto Python API. "
+            "Defaults to cli if not specified."
         ),
     ] = None,
 ):
@@ -107,7 +107,7 @@ def query(
     trace_processor = None
     backend_value = backend.value if backend else None
 
-    if backend_value == "python-api":
+    if backend_value == "api":
         trace_processor = get_trace_processor(input_file)
     elif backend_value == "cli":
         from pyfetto.perfetto_parser.query_runner import (

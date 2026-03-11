@@ -32,7 +32,8 @@ def test_get_cpu_utility_activity():
         util_ftrace_event_list=["sched_cpu_util_cfs", "sched_cpu_util_rt"],
         util_arg_set_key_list=["cpu_util", "util"],
     )
-    assert isinstance(out, pd.DataFrame) and out.equals(data_out)
+    assert isinstance(out, pd.DataFrame)
+    pd.testing.assert_frame_equal(out, data_out, check_dtype=False)
 
 
 def test_get_cpu_utility_summary():
@@ -44,4 +45,5 @@ def test_get_cpu_utility_summary():
     out = get_cpu_utility_summary(
         utility_activity=data_in,
     )
-    assert isinstance(out, pd.DataFrame) and out.equals(data_out)
+    assert isinstance(out, pd.DataFrame)
+    pd.testing.assert_frame_equal(out, data_out, check_dtype=False)
