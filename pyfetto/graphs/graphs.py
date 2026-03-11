@@ -21,7 +21,7 @@ import warnings
 
 from pyfetto.graphs.uxstyler import UxStyler
 from pyfetto.graphs.censor import validate_rules, clean_rules, censor_thread_df
-from pyfetto.perfetto_parser.complex import update_cluster_map
+from pyfetto.perfetto_parser.utils import update_cluster_map
 
 
 # Gets a list of CPU IDs ("cpu_id") from a DataFrame
@@ -2621,7 +2621,7 @@ def create_utility_heatmap_graph(
                     )
         else:
             raise Exception(
-                f"Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
+                "Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
                             selected automatically. Please provide your own color mapping via cpu_color_map."
             )
 
@@ -2682,7 +2682,7 @@ def create_utility_heatmap_graph(
     if title:
         ax1.set_title(title)
     else:
-        ax1.set_title(f"CPU Utility Heatmap")
+        ax1.set_title("CPU Utility Heatmap")
 
     # Duration ratio plot
     ETC_COLOR = "#333e48"
@@ -2915,7 +2915,7 @@ def create_throughput_heatmap_graph(
                     )
         else:
             raise Exception(
-                f"Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
+                "Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
                             selected automatically. Please provide your own color mapping via cpu_color_map."
             )
 
@@ -2981,7 +2981,7 @@ def create_throughput_heatmap_graph(
     if title:
         ax1.set_title(title)
     else:
-        ax1.set_title(f"CPU Throughput Heatmap")
+        ax1.set_title("CPU Throughput Heatmap")
 
     # Duration ratio plot
     ETC_COLOR = "#333e48"
@@ -3518,7 +3518,7 @@ def create_scheduling_duration_and_interval_analysis(
     df["dur_rank"] = df["name"].map(thread_index)
     df.sort_values(by=["dur_rank"], inplace=True)
 
-    uxs = UxStyler()
+    UxStyler()
     thread_scaling_factor = 1
     thread_axis_width = len(threads) * thread_scaling_factor * 0.3
     fig, ax = plt.subplots(

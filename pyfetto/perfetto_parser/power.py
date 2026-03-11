@@ -10,10 +10,12 @@ import intervaltree as ivt
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
-from pyfetto.perfetto_parser.cpu import (
+from pyfetto.perfetto_parser.utils import get_present_cpus
+from pyfetto.perfetto_parser.idle_freq import (
     get_raw_idle_and_freq_residency_info,
-    get_present_cpus,
     calculate_idle_and_freq_residency_activity_for_cpu_bounded,
+)
+from pyfetto.perfetto_parser.thread import (
     get_thread_activity_bounded,
     get_thread_time_and_cluster_residency_bounded,
 )

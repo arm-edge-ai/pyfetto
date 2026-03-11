@@ -1,0 +1,731 @@
+# Copyright 2022-2024 ARM Ltd. All rights reserved.
+# Use of this source code is governed by the BSD-3-Clause license that can be
+# found in the LICENSE file.
+
+import logging
+import pandas as pd
+
+from perfetto.trace_processor import TraceProcessor
+
+from pyfetto.perfetto_parser.query_runner import run_query
+from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
+from pyfetto.perfetto_parser.utils import (
+    get_cluster,
+    get_present_cpus,
+    update_cluster_map,
+)
+
+
+# ---------------------------------------------------------------------------
+# --- Ingest (calls query_runner) ---
+# ---------------------------------------------------------------------------
+
+
+def _fetch_sched_switch_error(trace_filename, trace_processor=None):
+    """Check for mismatched sched_switch TIDs."""
+    return run_query(
+        trace_filename, "sched_switch_error", trace_processor=trace_processor
+    )
+
+
+def _fetch_sched_thread_activity(trace_filename, trace_processor=None):
+    """Fetch raw scheduling thread activity."""
+    return run_query(
+        trace_filename, "sched_thread_activity", trace_processor=trace_processor
+    )
+
+
+def _fetch_cpufreq_counter(trace_filename, trace_processor=None):
+    """Fetch CPU frequency counter events."""
+    return run_query(trace_filename, "cpufreq_counter", trace_processor=trace_processor)
+
+
+# ---------------------------------------------------------------------------
+# --- Transform (pure DataFrame logic) ---
+# ---------------------------------------------------------------------------
+
+
+def _transform_thread_activity(sched, ts_start, ts_end):
+    """Filter and adjust thread activity DataFrame by time bounds.
+
+    :sched: Raw sched_thread_activity DataFrame.
+    :ts_start: Optional start timestamp in nanoseconds.
+    :ts_end: Optional end timestamp in nanoseconds.
+    """
+    # We do not care about the swapper thread to calculate any of this info -
+    # remove it.
+    sched = sched.loc[sched.pid != 0]
+
+    # Now do the filtering based on |ts_start| and |ts_end|
+    if ts_start is not None:
+        # Keep anything that _ends_ after |ts_start|
+        sched = sched.loc[sched.ts_end > ts_start]
+        # Adjust the ts of any slice that overlaps |ts_start|
+        sched.loc[sched.ts < ts_start, "ts"] = ts_start
+    if ts_end is not None:
+        # Keep anything that _starts_ before |ts_end|
+        sched = sched.loc[sched.ts < ts_end]
+        # Adjust the ts_end of any slice that overlaps |ts_end|
+        sched.loc[sched.ts_end > ts_end, "ts_end"] = ts_end
+
+    # Recalculate the duration now that we have adjusted ts / ts_end
+    sched["dur"] = sched.ts_end - sched.ts
+
+    # Remove entries with no valid duration
+    sched = sched.loc[sched.dur >= 0]
+
+    # Replace missing process names with pid number
+    # TODO: Should we be adding the upid too? UPID is the only guaranteed unique id!
+    null_mask = sched["process_name"].isna()
+    if null_mask.any():
+        tgid_str = sched.loc[null_mask, "tgid"].apply(
+            lambda x: str(int(x)) if pd.notna(x) else "unknown"
+        )
+        sched.loc[null_mask, "process_name"] = "PID_" + tgid_str
+
+    return sched.reset_index(drop=True)
+
+
+def _compute_thread_cluster_residency(
+    sched, cluster_map, ts_start, ts_end, perc_threshold
+):
+    """Compute thread time and cluster residency from thread activity.
+
+    :sched: Thread activity DataFrame (from get_thread_activity_bounded).
+    :cluster_map: Dict describing which cpus correspond to which cluster.
+    :ts_start: Start timestamp (or None, will be inferred from sched).
+    :ts_end: End timestamp (or None, will be inferred from sched).
+    :perc_threshold: Only include threads above this percentage of bounds.
+    """
+    if ts_start is None:
+        # ts_start not set; take the first ts seen in sched
+        ts_start = sched.ts.min()
+    if ts_end is None:
+        # ts_end not set; take the last ts_end seen in sched
+        ts_end = sched.ts_end.max()
+
+    # Aggregate all slices to show the descending sorted runtime (in ms) for every thread.
+    thread_time = sched[["process_name", "thread_name", "pid", "tgid", "dur"]]
+    thread_time = (
+        thread_time.groupby(["process_name", "thread_name", "pid", "tgid"])
+        .sum()
+        .reset_index()
+    )
+    thread_time["runtime_ms"] = thread_time.dur / 1e6
+    del thread_time["dur"]
+
+    # Calculate some extra statistics for each thread.
+    duration_ms = (ts_end - ts_start) / 1e6
+    thread_time["perc_of_bounds"] = (thread_time["runtime_ms"] / duration_ms) * 100.0
+    thread_time["perc_of_cputime"] = (
+        thread_time["runtime_ms"] / sum(thread_time["runtime_ms"])
+    ) * 100.0
+
+    # TODO: There's probably a better way to do this with a pivot table...
+    #
+    cpu_breakdowns = sched[["pid", "cpu", "dur"]].groupby(["pid", "cpu"]).sum()
+
+    present_cpus = list(set(sched["cpu"]))
+    cluster_map = update_cluster_map(cluster_map, present_cpus=present_cpus)
+
+    for index, row in thread_time.iterrows():
+        cpu_breakdown_for_pid = (
+            cpu_breakdowns.loc[[row.pid]] / cpu_breakdowns.loc[[row.pid]].sum() * 100.0
+        )
+
+        for cluster_name, cpus in cluster_map.items():
+            cluster_totals = 0
+            for cpu in cpus:
+                if (row.pid, cpu) in cpu_breakdown_for_pid.index:
+                    cluster_totals += cpu_breakdown_for_pid.loc[(row.pid, cpu)].dur
+            thread_time.loc[index, cluster_name] = cluster_totals
+
+    # We only care about things that are more than X% of the time.
+    if perc_threshold > 0.0:
+        thread_time = thread_time.loc[thread_time.perc_of_bounds >= perc_threshold]
+
+    thread_time = thread_time.sort_values(by="runtime_ms", ascending=False)
+    thread_time = thread_time.reset_index()
+    del thread_time["index"]
+
+    return thread_time
+
+
+def calculate_thread_time_and_freq_cluster_residency_bounded(
+    raw_thread: pd.DataFrame,
+    raw_freq: pd.DataFrame,
+    cluster_map: dict,
+    present_cpus: list,
+    ts_start: int,
+    ts_end: int,
+    perc_threshold=1.0,
+):
+    """
+    Do not use directly! Internal function to get the CPU time spent in each
+    thread, at each operating point, on each cluster.
+
+    :raw_thread: Obtain from |get_thread_activity_bounded|.
+    :raw_freq: Obtain with query in |get_thread_time_and_freq_cluster_residency_bounded|.
+    :cluster_map: Dict describing which CPUs correspond to which cluster.
+    :present_cpus: List describing which CPUs are present.
+    :ts_start: Start timestamp in nanoseconds.
+    :ts_end: End timestamp in nanoseconds.
+    :perc_threshold: (Default: 1.0) Only include threads whose percentage of the
+                     bounds period is greater than this, i.e. if your ts_start
+                     to ts_end cover exactly 1000ms, only threads that had CPU
+                     time greater than 10ms will be returned.
+
+    This function returns a pandas.DataFrame. For each thread, it reports:
+      process_name: string,
+      thread_name: string,
+      pid: int64, the unique identifier in system,
+      tgid: int64, the process this thread belongs to,
+      cluster: string, the cluster this thread ran on,
+      freq: float64, the frequency this thread ran on in MHz,
+      dur_ms: float64, the time spent in this state in milliseconds.
+    """
+
+    # Index thread and frequency info together and summarize
+    # TODO: multithreading can be used here on per-cpu operations
+    all_cpu_summary = pd.DataFrame(
+        columns=["process_name", "thread_name", "pid", "tgid", "cluster", "freq"]
+    )
+    for cpu in present_cpus:
+        # Filter for this CPU
+        thread = raw_thread[raw_thread["cpu"] == cpu].copy()
+        freq = raw_freq[raw_freq["cpu"] == cpu].copy()
+
+        # Check component sampling intex are unique so union-ed index does not have duplicate timestamps
+        assert thread["ts"].is_unique, (
+            "Overlapping thread slices ts found in thread_activity"
+        )
+        assert thread["ts_end"].is_unique, (
+            "Overlapping thread slice ts_end found in thread_activity"
+        )
+        assert freq["ts"].is_unique, (
+            "Overlapping frequency events for one single CPU found"
+        )
+
+        # Create common sampling index and include start and end
+        idx = pd.Index([])
+        idx = idx.union(thread["ts"], sort=True)
+        idx = idx.union(thread["ts_end"], sort=True)
+        idx = idx.union(freq["ts"], sort=True)
+        idx = idx.union([ts_start], sort=True)
+        idx = idx.union([ts_end], sort=True)
+        idx = idx.sort_values(ascending=True)
+
+        # Check common sampling index is correct
+        assert idx.is_unique, "Common sampling index is not unique"
+        assert idx.is_monotonic_increasing, "Common sampling index is not sorted"
+
+        # Create dataframe
+        df = pd.DataFrame(
+            index=idx,
+            columns=["process_name", "thread_name", "pid", "tgid", "cluster", "freq"],
+        )
+        df.index.name = "ts"
+
+        df.loc[:, "cluster"] = get_cluster(cluster_map, cpu)
+        df.loc[freq["ts"], "freq"] = freq["value"].values
+
+        # Write thread samples
+        # For example if we want the following pattern where "+" is start of a thread slice and "-" is its end:
+        # +.....+.......-
+        # First add the "-":
+        #       -       -
+        # Then add the "+":
+        # +     +       -
+        # Finally after pandas.DataFrame.ffill we will have:
+        # +.....+.......-
+        df.loc[thread["ts_end"], ["process_name", "thread_name", "pid", "tgid"]] = "-"
+        df.loc[thread["ts"], ["process_name", "thread_name", "pid", "tgid"]] = thread[
+            ["process_name", "thread_name", "pid", "tgid"]
+        ].values
+
+        # Fill using last valid sample
+        df = df.ffill(axis=0)
+
+        # Find duration in between timestamps
+        df["dur"] = df.index.values
+        df["dur"] = df["dur"].shift(-1) - df["dur"]
+
+        # Replace missing thread info with "-"
+        df.loc[:, "process_name"] = df["process_name"].fillna("-")
+        df.loc[:, "thread_name"] = df["thread_name"].fillna("-")
+        df.loc[:, "pid"] = df["pid"].fillna("-")
+        df.loc[:, "tgid"] = df["tgid"].fillna("-")
+
+        # Truncate with ts_start and ts_end
+        df = df[(ts_start <= df.index) & (df.index <= ts_end)]
+
+        # Replace missing frequency info with unknown value
+        UNKNOWN_VALUE = -1
+        df.loc[:, "freq"] = df["freq"].fillna(
+            UNKNOWN_VALUE * 1e3
+        )  # time 1e3 for the divide from kHz to MHz later
+
+        # Tally all slices
+        summary = df.groupby(
+            ["process_name", "thread_name", "pid", "tgid", "cluster", "freq"]
+        ).sum()
+        summary = summary.reset_index()
+        summary = summary[summary["process_name"] != "-"]
+
+        # Warn about unknown frequencies
+        total_dur = summary["dur"].sum()
+        unknown_freq_dur = summary[summary["freq"] == "Unknown"]["dur"].sum()
+        if unknown_freq_dur > 0:
+            logging.warning(
+                f"CPU{cpu}: Frequency is unknown for {unknown_freq_dur / total_dur * 100:.2f}% of CPU time"
+            )
+            logging.warning(
+                f"CPU{cpu}: Provide frequency at the start of trace to avoid this"
+            )
+
+        # Add to full dataframe to tally again later
+        all_cpu_summary = pd.concat([all_cpu_summary, summary], ignore_index=True)
+
+    # Tally for whole CPU
+    all_cpu_summary = all_cpu_summary.groupby(
+        ["process_name", "thread_name", "pid", "tgid", "cluster", "freq"]
+    ).sum()
+    all_cpu_summary = all_cpu_summary.reset_index()
+
+    # Filter threads based on perc_threshold
+    bound_time = ts_end - ts_start
+    df = all_cpu_summary.copy()
+    df = (
+        df[["process_name", "thread_name", "pid", "tgid", "dur"]]
+        .groupby(["process_name", "thread_name", "pid", "tgid"])
+        .sum()
+    )
+    df = df.reset_index()
+    df.loc[:, "perc_of_bounds"] = df["dur"] / bound_time * 100
+    df = df[df["perc_of_bounds"] >= perc_threshold]
+    df = df.sort_values(by="perc_of_bounds", ascending=False)
+    key_thread_idx = df.set_index(["process_name", "thread_name", "pid", "tgid"]).index
+    all_thread_idx = all_cpu_summary.set_index(
+        ["process_name", "thread_name", "pid", "tgid"]
+    ).index
+
+    all_cpu_summary = all_cpu_summary[all_thread_idx.isin(key_thread_idx)]
+    all_cpu_summary = all_cpu_summary.reset_index(drop=True)
+
+    # Format units
+    all_cpu_summary.loc[:, "freq"] = all_cpu_summary["freq"] / 1e3  # kHz to MHz
+    all_cpu_summary.loc[:, "dur"] = all_cpu_summary["dur"] / 1e6  # ns to ms
+
+    # Format types
+    all_cpu_summary = all_cpu_summary.astype(
+        dtype={
+            "process_name": "str",
+            "thread_name": "str",
+            "pid": "str",
+            "tgid": "str",
+            "cluster": "str",
+            "freq": "float",
+            "dur": "float",
+        },
+        copy=True,
+    )
+    all_cpu_summary = all_cpu_summary.rename(columns={"dur": "dur_ms"})
+
+    return all_cpu_summary
+
+
+def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
+    thread_info_A,
+    thread_info_B,
+    cluster_map,
+    trace_A_name: str = "Trace_A_",
+    trace_B_name: str = "Trace_B_",
+    sort_using_A: bool = None,
+    sort_by_runtime: bool = True,
+):
+    """
+    Calculates the difference in runtimes of threads with respect to clusters between two traces A and B.
+
+    It joins the two thread dataframes, obtained from |get_thread_time_and_cluster_residency_bounded|, on the `process_name` and `thread_name` columns.
+    The join is an outer join, so all threads from both traces will be included. When threads are only present in one trace, their runtimes
+    will be marked as zero for the trace they are absent from.
+
+    :thread_info_A: the dataframe obtained by running |get_thread_time_and_cluster_residency_bounded| on trace A
+    :thread_info_B: the dataframe obtained by running |get_thread_time_and_cluster_residency_bounded| on trace B
+    :cluster_map: A dict describing which cpus correspond to which cluster
+    :trace_A_name: (default: "Trace_A_") trace name used to append column names for trace A dataframe in returning df to resolve conflicts
+                   If it starts with an underscore (_), then it will not appear in the legend of a subsequent graph made using the returning df.
+    :trace_B_name: (default: "Trace_B_") trace name used to append column names for trace B dataframe in returning df to resolve conflicts
+                   If it starts with an underscore (_), then it will not appear in the legend of a subsequent graph made using the returning df.
+    :sort_using_A: (default: True) If trace A's values should be used to sort. If False, trace B's values will be used. If None, result is unsorted
+    :sort_by_runtime: (default: True) If True, the result will be sorted by runtime. If False, it will be sorted by the process_name and thread_name
+
+    This function returns a pandas dataframe. For each thread, it reports:
+      process_name,
+      thread_name,
+      tgid[`trace_A_name`] (i.e. the process this thread belongs to for trace A),
+      runtime_ms[`trace_A_name`] (the time spent executing this thread for trace A),
+      perc_of_bounds[`trace_A_name`] (runtime_ms[`trace_A_name`] / bounds for trace A),
+      perc_of_cputime[`trace_A_name`] (runtime_ms[`trace_A_name`] / sum(every_thread.runtime_ms) for trace A),
+      tgid[`trace_B_name`] (i.e. the process this thread belongs to for trace B),
+      runtime_ms[`trace_B_name`] (the time spent executing this thread for trace B),
+      perc_of_bounds[`trace_B_name`] (runtime_ms[`trace_B_name`] / bounds for trace B),
+      perc_of_cputime[`trace_B_name`] (runtime_ms[`trace_B_name`] / sum(every_thread.runtime_ms) for trace B),
+      'cluster1_diff' (difference in runtimes between traces A and B (A - B) on the first cluster in |cluster_map| - will have same name as that key (i.e. "big"),
+      'cluster1runtime_ms[`trace_A_name`]' (runtime of trace A on the first cluster in ms),
+      'cluster1runtime_ms[`trace_B_name`]' (runtime of trace B on the first cluster in ms),
+      'cluster2_diff' (difference in runtimes between traces A and B (A - B) on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid"),
+      'cluster2runtime_ms[`trace_A_name`]' (runtime of trace A on the first cluster in ms),
+      'cluster2runtime_ms[`trace_B_name`]' (runtime of trace B on the first cluster in ms),
+      etc
+    """
+    DIFF = "_diff"
+    RUNTIME_MS = "runtime_ms"
+    PROCESS_NAME = "process_name"
+    THREAD_NAME = "thread_name"
+    JOIN_ON = [PROCESS_NAME, THREAD_NAME]
+
+    # warning if there are duplicate threads
+    def _warn_for_duplicate_threads(thread_info, trace_name):
+        threads = thread_info[PROCESS_NAME] + ":" + thread_info[THREAD_NAME]
+        thread_set = set(threads)
+        if len(thread_set) != len(threads):
+            counter = set()
+            duplicates = []
+            for thread in threads:
+                if thread in counter:
+                    duplicates.append(thread)
+                else:
+                    counter.add(thread)
+            logging.warning(
+                f"Certain threads are duplicated for trace {trace_name}: {duplicates}. These might result in errors in comparison."
+            )
+
+    _warn_for_duplicate_threads(thread_info_A, trace_A_name)
+    _warn_for_duplicate_threads(thread_info_B, trace_B_name)
+
+    def _suffix_trace_columns(thread_info, trace_name):
+        """add trace name to the ends of column names to ensure no conflicts at join time"""
+        new_columns = []
+        # copying to prevent affecting original df
+        thread_info = thread_info.copy()
+        for col in thread_info.columns:
+            if col in JOIN_ON:
+                new_columns.append(col)
+            else:
+                new_columns.append(f"{col}{trace_name}")
+        thread_info.columns = new_columns
+        return thread_info
+
+    thread_info_A = _suffix_trace_columns(thread_info_A, trace_A_name)
+    thread_info_B = _suffix_trace_columns(thread_info_B, trace_B_name)
+
+    compare_df = pd.merge(
+        thread_info_A,
+        thread_info_B,
+        on=JOIN_ON,
+        how="outer",
+        suffixes=[trace_A_name, trace_B_name],
+    )
+
+    def _calculate_per_cluster_runtimes(cluster, trace_name):
+        """calculate the runtime for each cluster based on total runtime and utilisation"""
+        if f"{cluster}{trace_name}" not in compare_df.columns:
+            # fill with zeros if absent
+            compare_df[f"{cluster}{trace_name}"] = 0
+        compare_df[f"{cluster}{trace_name}"] = compare_df[
+            f"{cluster}{trace_name}"
+        ].fillna(0)
+        compare_df[f"{RUNTIME_MS}{trace_name}"] = compare_df[
+            f"{RUNTIME_MS}{trace_name}"
+        ].fillna(0)
+
+        runtimes = compare_df[f"{cluster}{RUNTIME_MS}{trace_name}"] = (
+            compare_df[f"{cluster}{trace_name}"]
+            * compare_df[f"{RUNTIME_MS}{trace_name}"]
+            / 100
+        )
+        return runtimes
+
+    for cluster, _ in cluster_map.items():
+        # filling in NaN with zeros for the purpose of calculating difference
+        runtimes_A = _calculate_per_cluster_runtimes(cluster, trace_A_name)
+        runtimes_B = _calculate_per_cluster_runtimes(cluster, trace_B_name)
+
+        compare_df[f"{cluster}{DIFF}"] = runtimes_A - runtimes_B
+
+    if sort_using_A is not None:
+        sort_trace_name = trace_A_name if sort_using_A else trace_B_name
+        sort_by = (
+            f"{RUNTIME_MS}{sort_trace_name}"
+            if sort_by_runtime
+            else [PROCESS_NAME, THREAD_NAME]
+        )
+
+        compare_df.sort_values(by=sort_by, inplace=True, ascending=False)
+        compare_df = compare_df.reset_index(drop=True)
+
+    return compare_df
+
+
+# ---------------------------------------------------------------------------
+# --- Public API ---
+# ---------------------------------------------------------------------------
+
+
+def get_thread_activity_bounded(
+    trace_filename: str, ts_start=None, ts_end=None, trace_processor=None
+) -> pd.DataFrame:
+    # TODO: Renaming tid to pid and pid to tgpid is confusing and inconsistent.
+    sched = _fetch_sched_thread_activity(trace_filename, trace_processor)
+    return _transform_thread_activity(sched, ts_start, ts_end)
+
+
+def get_thread_time_and_cluster_residency_bounded(
+    trace_filename: str,
+    cluster_map: dict,
+    trace_processor: TraceProcessor | None = None,
+    ts_start=None,
+    ts_end=None,
+    perc_threshold=1.0,
+    thread_activity=None,
+) -> pd.DataFrame:
+    """Get the CPU time spent in each thread, and percentage of that CPU time spent on different clusters.
+    Chart use: Thread summary - largely superseded by thread frequency and residency summary chart - see |get_thread_time_and_freq_cluster_residency_bounded|.
+
+    :trace_filename: The path to a perfetto trace that has 'sched_switch' ftrace events.
+    :cluster_map: A dict describing which cpus correspond to which cluster.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
+    :ts_start: Optional start timestamp in nanoseconds
+    :ts_end: Optional end timestamp in nanoseconds
+    :perc_threshold: (default: 1.0) Only include threads whose percentage of the bounds period is greater than this
+                     (i.e. if your ts_start to ts_end cover exactly 1000ms, only threads that had CPUtime greater
+                     than 10ms will be returned)
+    :thread_activity: Output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
+
+    This function returns a pandas dataframe. For each thread, it reports:
+      pid (i.e. the unique identifier in system),
+      process_name,
+      thread_name,
+      tgid (i.e. the process this thread belongs to),
+      runtime_ms (the time spent executing this thread),
+      perc_of_bounds (runtime_ms / bounds),
+      perc_of_cputime (runtime_ms / sum(every_thread.runtime_ms)),
+      'cluster1' (percentage of runtime_ms on the first cluster in |cluster_map| - will have same name as that key (i.e. "big")
+      'cluster2' (percentage of runtime_ms on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid")
+      etc
+    """
+    if not _fetch_sched_switch_error(trace_filename, trace_processor).empty:
+        logging.error("mismatched_sched_switch_tids error detected. Exiting...")
+        return pd.DataFrame()
+
+    if thread_activity is None:
+        sched = get_thread_activity_bounded(
+            trace_filename, ts_start, ts_end, trace_processor=trace_processor
+        )
+    else:
+        sched = thread_activity
+
+    return _compute_thread_cluster_residency(
+        sched, cluster_map, ts_start, ts_end, perc_threshold
+    )
+
+
+def get_comparison_thread_time_and_cluster_residency_bounded(
+    trace_filename_A: str,
+    trace_filename_B: str,
+    cluster_map,
+    trace_processor_a: TraceProcessor | None = None,
+    trace_processor_b: TraceProcessor | None = None,
+    ts_start_A=None,
+    ts_end_A=None,
+    ts_start_B=None,
+    ts_end_B=None,
+    perc_threshold_A=1.0,
+    perc_threshold_B=1.0,
+    thread_activity_A=None,
+    thread_activity_B=None,
+    trace_A_name: str = "Trace_A_",
+    trace_B_name: str = "Trace_B_",
+    sort_using_A: bool = None,
+    sort_by_runtime: bool = True,
+) -> pd.DataFrame:
+    """Compares the CPU time spent in each thread, and percentage of that CPU time spent on different clusters for two traces, A and B.
+    It joins the two thread dataframes, obtained from |get_thread_time_and_cluster_residency_bounded|, on the `process_name` and `thread_name` columns.
+    The output is a dataframe which contains a difference in runtime values (calculated as [trace A runtimes] - [trace B runtimes])
+
+    :trace_filename_A: The path to a perfetto trace that has 'sched_switch' ftrace events.
+    :trace_filename_B: The path to a perfetto trace that has 'sched_switch' ftrace events.
+    :cluster_map: A dict describing which cpus correspond to which cluster.
+    :trace_processor_a: Optional TraceProcessor instance for trace A (from query_runner.get_trace_processor(trace_filename_A)).
+    :trace_processor_b: Optional TraceProcessor instance for trace B (from query_runner.get_trace_processor(trace_filename_B)).
+    :ts_start_A: Optional start timestamp in nanoseconds for trace A
+    :ts_end_A: Optional end timestamp in nanoseconds for trace A
+    :ts_start_B: Optional start timestamp in nanoseconds for trace B
+    :ts_end_B: Optional end timestamp in nanoseconds for trace B
+    :perc_threshold_A: (default: 1.0) For trace A: Only include threads whose percentage of the bounds period is greater than this
+                     (i.e. if your ts_start to ts_end cover exactly 1000ms, only threads that had CPUtime greater
+                     than 10ms will be returned)
+    :perc_threshold_B: (default: 1.0) For trace B: Only include threads whose percentage of the bounds period is greater than this
+                     (i.e. if your ts_start to ts_end cover exactly 1000ms, only threads that had CPUtime greater
+                     than 10ms will be returned)
+    :thread_activity_A: (Optional) For trace A: Output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
+    :thread_activity_B: (Optional) For trace B: Output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
+    :trace_A_name: (default: "Trace_A_") trace name used to append column names for trace A dataframe in returning df to resolve conflicts.
+                   If it starts with an underscore (_), then it will not appear in the legend of a subsequent graph made using the returning df.
+    :trace_B_name: (default: "Trace_B_") trace name used to append column names for trace B dataframe in returning df to resolve conflicts
+                   If it starts with an underscore (_), then it will not appear in the legend of a subsequent graph made using the returning df.
+    :sort_using_A: (default: True) If trace A's values should be used to sort. If False, trace B's values will be used. If None, result is unsorted
+    :sort_by_runtime: (default: True) If True, the result will be sorted by runtime. If False, it will be sorted by the process_name and thread_name
+
+    This function returns a pandas dataframe. For each thread, it reports:
+      process_name,
+      thread_name,
+      tgid[`trace_A_name`] (i.e. the process this thread belongs to for trace A),
+      runtime_ms[`trace_A_name`] (the time spent executing this thread for trace A),
+      perc_of_bounds[`trace_A_name`] (runtime_ms[`trace_A_name`] / bounds for trace A),
+      perc_of_cputime[`trace_A_name`] (runtime_ms[`trace_A_name`] / sum(every_thread.runtime_ms) for trace A),
+      tgid[`trace_B_name`] (i.e. the process this thread belongs to for trace B),
+      runtime_ms[`trace_B_name`] (the time spent executing this thread for trace B),
+      perc_of_bounds[`trace_B_name`] (runtime_ms[`trace_B_name`] / bounds for trace B),
+      perc_of_cputime[`trace_B_name`] (runtime_ms[`trace_B_name`] / sum(every_thread.runtime_ms) for trace B),
+      'cluster1_diff' (difference in runtimes between traces A and B (A - B) on the first cluster in |cluster_map| - will have same name as that key (i.e. "big"),
+      'cluster1[`trace_A_name`]runtime_ms' (runtime of trace A on the first cluster in ms),
+      'cluster1[`trace_B_name`]runtime_ms' (runtime of trace B on the first cluster in ms),
+      'cluster2_diff' (difference in runtimes between traces A and B (A - B) on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid"),
+      'cluster2[`trace_A_name`]runtime_ms' (runtime of trace A on the first cluster in ms),
+      'cluster2[`trace_B_name`]runtime_ms' (runtime of trace B on the first cluster in ms),
+      etc
+    """
+    thread_df_A = get_thread_time_and_cluster_residency_bounded(
+        trace_filename_A,
+        cluster_map,
+        trace_processor=trace_processor_a,
+        ts_start=ts_start_A,
+        ts_end=ts_end_A,
+        perc_threshold=perc_threshold_A,
+        thread_activity=thread_activity_A,
+    )
+
+    thread_df_B = get_thread_time_and_cluster_residency_bounded(
+        trace_filename_B,
+        cluster_map,
+        trace_processor=trace_processor_b,
+        ts_start=ts_start_B,
+        ts_end=ts_end_B,
+        perc_threshold=perc_threshold_B,
+        thread_activity=thread_activity_B,
+    )
+
+    return calculate_comparison_for_thread_time_and_cluster_residency_bounded(
+        thread_df_A,
+        thread_df_B,
+        cluster_map,
+        trace_A_name=trace_A_name,
+        trace_B_name=trace_B_name,
+        sort_using_A=sort_using_A,
+        sort_by_runtime=sort_by_runtime,
+    )
+
+
+def get_thread_time_and_freq_cluster_residency_bounded(
+    trace_filename: str,
+    cluster_map: dict,
+    trace_processor: TraceProcessor | None = None,
+    ts_start=None,
+    ts_end=None,
+    initial_freqs={},
+    perc_threshold=1.0,
+    thread_activity=None,
+) -> pd.DataFrame:
+    """Get the CPU time spent in each thread, at each operating point, on each cluster.
+    Chart use: create thread plots using pyfetto-graph.create_thread_freq_summary_graph
+
+    :trace_filename: The path to a perfetto trace with 'cpufreq' and 'sched' ftrace events.
+    :cluster_map: Dict describing which CPUs correspond to which cluster.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
+    :ts_start: Optional start timestamp in nanoseconds.
+    :ts_end: Optional end timestamp in nanoseconds.
+    :initial_freqs: Optional dictionary with initial frequencies for each core at ts_start (in kHz).
+    :perc_threshold: (Default: 1.0) Only include threads whose percentage of the bounds period is greater than this,
+                     i.e. if your ts_start to ts_end cover exactly 1000ms, only threads that had CPU time greater
+                     than 10ms will be returned.
+    :thread_activity: Optional output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
+
+    This function returns a pandas.DataFrame. For each thread, it reports:
+      process_name: string,
+      thread_name: string,
+      pid: int64, the unique identifier in system,
+      tgid: int64, the process this thread belongs to,
+      cluster: string, the cluster this thread ran on,
+      freq: float64, the frequency this thread ran on in MHz,
+      dur_ms: float64, the time spent in this state in milliseconds.
+    """
+    # Query for thread info
+    if thread_activity is not None:
+        raw_thread = thread_activity.copy()
+    else:
+        raw_thread = get_thread_activity_bounded(
+            trace_filename, ts_start, ts_end, trace_processor=trace_processor
+        )
+
+    # Query for frequency info
+    raw_freq = _fetch_cpufreq_counter(trace_filename, trace_processor)
+    if raw_freq.empty and initial_freqs is None:
+        logging.error(
+            "No frequency information is present for this trace and initial_freqs was not provided either"
+        )
+        logging.error("Either use a trace with cpufreq events or provide initial_freqs")
+        return pd.DataFrame(
+            data=[],
+            columns=[
+                "process_name",
+                "thread_name",
+                "pid",
+                "tgid",
+                "cluster",
+                "freq",
+                "dur_ms",
+            ],
+        )
+
+    # Find present CPUs
+    present_cpus = get_present_cpus(trace_filename, trace_processor=trace_processor)
+
+    # Find starting and ending timestamp
+    if ts_start is None:
+        ts_start = min(raw_thread["ts"].min(), raw_freq["ts"].min())
+    if ts_end is None:
+        ts_end = max(raw_thread["ts_end"].max(), raw_freq["ts"].max())
+
+    # Add initial frequency information if provided
+    if len(initial_freqs) != 0:
+        freq_rows_data = [
+            {"ts": ts_start, "cpu": cpu, "value": freq}
+            for (cpu, freq) in initial_freqs.items()
+            if cpu in present_cpus
+        ]
+        freq_rows_msgs = [
+            f"CPU{cpu} frequency information already exists for ts_start, "
+            "overwriting period with initial_freqs"
+            for cpu in initial_freqs.keys()
+            if cpu in present_cpus
+        ]
+        raw_freq = append_df_with_overwrite_check(
+            df=raw_freq,
+            cols_overwrite_check=["cpu"],
+            rows_data=freq_rows_data,
+            rows_msgs=freq_rows_msgs,
+        )
+
+    df_summary = calculate_thread_time_and_freq_cluster_residency_bounded(
+        raw_thread,
+        raw_freq,
+        cluster_map,
+        present_cpus,
+        ts_start,
+        ts_end,
+        perc_threshold,
+    )
+
+    return df_summary

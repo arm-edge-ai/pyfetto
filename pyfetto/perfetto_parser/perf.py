@@ -9,7 +9,7 @@ import pandas as pd
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
-from pyfetto.perfetto_parser.cpu import get_cluster, get_present_cpus
+from pyfetto.perfetto_parser.utils import get_cluster, get_present_cpus
 
 
 # --- Ingest (calls query_runner) ---
