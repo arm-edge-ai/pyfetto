@@ -14,10 +14,12 @@ from pyfetto.perfetto_parser.query_runner import (
 
 def _update_process_name(df):
     # Replace missing process names with pid number
-    if not df[df["process_name"] == "[NULL]"].empty:
-        df.loc[df["process_name"] == "[NULL]", "process_name"] = "PID_" + df[
-            df.process_name == "[NULL]"
-        ].pid.apply(str)
+    null_mask = df["process_name"].isna()
+    if null_mask.any():
+        pid_str = df.loc[null_mask, "pid"].apply(
+            lambda x: str(int(x)) if pd.notna(x) else "unknown"
+        )
+        df.loc[null_mask, "process_name"] = "PID_" + pid_str
 
 
 def get_jank_frames_per_process_bounded(
