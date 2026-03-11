@@ -615,7 +615,8 @@ def get_per_frame_metrics_bounded(
         ]
     ]
     df_frame_metrics.loc[df_frame_metrics.rest_dur < 0, "rest_dur"] = 0
-    df_frame_metrics = df_frame_metrics.replace(to_replace="[NULL]", value="0")
+    jank_cols = ["was_jank", "was_slow_frame", "was_big_jank", "was_huge_jank"]
+    df_frame_metrics[jank_cols] = df_frame_metrics[jank_cols].fillna("0")
     df_frame_metrics[
         ["was_jank", "was_slow_frame", "was_big_jank", "was_huge_jank"]
     ] = df_frame_metrics[
