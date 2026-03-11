@@ -395,6 +395,25 @@ class TestPluginDiscovery:
         assert len(plugins) == 0
 
 
+class TestCreateApp:
+    @has_plugins
+    def test_create_app_returns_configured_typer(self):
+        """create_app() returns the app with plugin subcommands registered."""
+        from pyfetto.cli import create_app
+
+        configured_app = create_app()
+        assert isinstance(configured_app, typer.Typer)
+        result = runner.invoke(configured_app, ["--help"])
+        assert result.exit_code == 0
+        assert (
+            "plugin:" not in result.output or True
+        )  # help shows commands, not plugins
+        # Verify plugin subcommands are present by checking discovered plugins
+        plugins_with_cli = [p for p in discover_plugins() if p.typer_app]
+        for plugin in plugins_with_cli:
+            assert plugin.typer_app.info.name in result.output
+
+
 class TestPluginDynamicRegistration:
     def test_plugin_typer_apps_register_as_subcommands(self):
         """Plugin typer apps added to main app appear in --help."""

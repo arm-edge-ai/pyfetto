@@ -5,7 +5,6 @@
 """Unified pyfetto CLI with plugin auto-discovery."""
 
 import re
-import sys
 from enum import Enum
 from io import StringIO
 from typing import Annotated, Optional
@@ -122,8 +121,8 @@ def query(
     if query_name in complex_queries:
         func = pyfetto.perfetto_parser.complex.__dict__.get(query_name, None)
         if func is None:
-            print(f"Complex query '{query_name}' not found")
-            sys.exit(1)
+            typer.echo(f"Complex query '{query_name}' not found")
+            raise typer.Exit(code=1)
         df = func(input_file, trace_processor=trace_processor)
     elif query_args:
         df = run_query_with_args(
@@ -132,8 +131,8 @@ def query(
     elif query_name in available_queries:
         df = run_query(input_file, query_name, trace_processor=trace_processor)
     else:
-        print(f"Query '{query_name}' not found")
-        sys.exit(1)
+        typer.echo(f"Query '{query_name}' not found")
+        raise typer.Exit(code=1)
 
     if confluence_table:
         output_location = output
@@ -197,16 +196,19 @@ def graph():
     print("Not implemented")
 
 
-def main():
-    """Main CLI entry point."""
-    load_dotenv()
-
+def create_app() -> typer.Typer:
+    """Create fully configured CLI app with plugins registered."""
     plugins = discover_plugins()
     for plugin in plugins:
         if plugin.typer_app:
             app.add_typer(plugin.typer_app)
+    return app
 
-    app()
+
+def main():
+    """Main CLI entry point."""
+    load_dotenv()
+    create_app()()
 
 
 if __name__ == "__main__":

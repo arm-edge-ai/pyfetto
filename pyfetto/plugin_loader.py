@@ -79,6 +79,10 @@ def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
     if not resolved_dir.is_dir():
         return []
 
+    # Enable intra-plugin imports (e.g., "from example_plugin.config import Config")
+    if str(resolved_dir) not in sys.path:
+        sys.path.insert(0, str(resolved_dir))
+
     plugins: list[LoadedPlugin] = []
 
     for entry in sorted(resolved_dir.iterdir()):
@@ -123,7 +127,16 @@ def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
                         f"plugins.{plugin_name}.cli", cli_file
                     )
                     if cli_module and hasattr(cli_module, "plugin_app"):
-                        loaded.typer_app = cli_module.plugin_app
+                        import typer
+
+                        candidate = cli_module.plugin_app
+                        if isinstance(candidate, typer.Typer):
+                            loaded.typer_app = candidate
+                        else:
+                            logger.warning(
+                                "Plugin '%s' plugin_app is not a typer.Typer instance",
+                                plugin_name,
+                            )
                 except Exception as e:
                     logger.warning("Plugin '%s' CLI failed to load: %s", plugin_name, e)
 
