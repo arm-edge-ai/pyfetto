@@ -624,14 +624,16 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
               cluster = which cluster this slice ran on.
     """
 
+    # Fetch raw idle+freq data once, reused by power and OPP calculations
+    if raw_idle_and_freq_residency is None:
+        raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
+            trace_filename, trace_processor=trace_processor
+        )
+
     # 01. utility to find energy used within a slice
     if power_activity_per_cpu is not None:
         cpu_power_df = power_activity_per_cpu
     elif energy_and_power_activity_per_cluster is not None:
-        if raw_idle_and_freq_residency is None:
-            raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
-                trace_filename, trace_processor=trace_processor
-            )
         cpu_power_df = calculate_power_activity_per_cpu(
             trace_filename,
             cluster_map,
@@ -640,10 +642,6 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             energy_and_power_activity_per_cluster=energy_and_power_activity_per_cluster,
         )
     else:
-        if raw_idle_and_freq_residency is None:
-            raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
-                trace_filename, trace_processor=trace_processor
-            )
         energy_and_power_activity_per_cluster = (
             calculate_energy_and_power_activity_per_cluster(
                 trace_filename, cluster_map, trace_processor=trace_processor
@@ -661,12 +659,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
         trace_filename, ts_start, ts_end, trace_processor
     )
 
-    if raw_idle_and_freq_residency is None:
-        raw_freq_df = get_raw_idle_and_freq_residency_info(
-            trace_filename, trace_processor=trace_processor
-        )
-    else:
-        raw_freq_df = raw_idle_and_freq_residency
+    raw_freq_df = raw_idle_and_freq_residency
     cpu_ids = get_present_cpus(raw_trace=raw_freq_df)
 
     freq_df_list = []

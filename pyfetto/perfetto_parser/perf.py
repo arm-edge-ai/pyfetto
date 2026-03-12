@@ -13,6 +13,7 @@ from pyfetto.perfetto_parser.utils import (
     get_cluster,
     fetch_cpufreq_counter,
     fetch_cpuidle_counter,
+    fetch_cpufreq_and_cpuidle_counters,
     resolve_timestamps,
 )
 from pyfetto.perfetto_parser.cli_registry import cli_function
@@ -915,18 +916,13 @@ def get_cpu_throughput_activity(
       mips_sum (CPU througput of whole chipset within the time range),
     """
 
-    # Query for necessary data and check
-    raw_freq_df = fetch_cpufreq_counter(
+    # Query for necessary data and check — single combined query for both
+    raw_freq_df, raw_idle_df = fetch_cpufreq_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
     )
     assert raw_freq_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
-    )
-
-    raw_idle_df = fetch_cpuidle_counter(
-        trace_filename,
-        trace_processor=trace_processor,
     )
     assert raw_idle_df.index.size > 0, (
         "Provided trace does not contain any cpuidle information"
