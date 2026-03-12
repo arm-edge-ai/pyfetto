@@ -1,0 +1,194 @@
+# Copyright 2022-2024 ARM Ltd. All rights reserved.
+# Use of this source code is governed by the BSD-3-Clause license that can be
+# found in the LICENSE file.
+
+import logging
+import pandas as pd
+from collections import defaultdict
+
+from perfetto.trace_processor import TraceProcessor
+
+from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
+
+BACK_FROM_IDLE_VALUE = 4294967295
+
+
+# ---------------------------------------------------------------------------
+# --- Shared helpers ---
+# ---------------------------------------------------------------------------
+
+
+def update_cluster_map(cluster_map: dict, present_cpus=[], present_clusters=[]):
+    """Return a new cluster map dictionary based on present cpus/clusters.
+
+    :cluster_map: A dict describing which cpus correspond to which cluster.
+    :present_cpus: A list of the present cpus
+    :present_clusters: A list of the present clusters
+    """
+    new_cluster_map = defaultdict(list)
+    if present_clusters:
+        for cluster in cluster_map:
+            if cluster in present_clusters:
+                new_cluster_map[cluster] = cluster_map[cluster]
+    if present_cpus:
+        for cluster in cluster_map:
+            for core in cluster_map[cluster]:
+                if core in present_cpus:
+                    new_cluster_map[cluster].append(core)
+    return new_cluster_map
+
+
+# Write frequency samples
+def get_cluster(cluster_map, cpu):
+    """
+    Get cluster name of |cpu| from |cluster_map|.
+    """
+    for cluster in cluster_map:
+        if cpu in cluster_map[cluster]:
+            return cluster
+    raise ValueError("get_cluster: Given cpu not found in cluster_map")
+
+
+def get_offline_cpus(
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start=None,
+    ts_end=None,
+) -> list:
+    """Return list of CPU IDs that were offline during the trace (or time range).
+
+    :trace_filename: The path to a perfetto trace.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
+    :ts_start: Optional start timestamp (nanoseconds). If None, uses trace start.
+    :ts_end: Optional end timestamp (nanoseconds). If None, uses trace end.
+
+    Offline CPUs are detected by checking for CPUs that exist in the cpu table
+    but have no scheduling events in sched_slice within the specified time range.
+    """
+    if ts_start is None and ts_end is None:
+        df = run_query(trace_filename, "offline_cpus", trace_processor=trace_processor)
+    else:
+        # Fill in missing bounds from trace
+        if ts_start is None:
+            ts_start = run_query(
+                trace_filename, "start_ts", trace_processor=trace_processor
+            ).iloc[0, 0]
+        if ts_end is None:
+            ts_end = run_query(
+                trace_filename, "end_ts", trace_processor=trace_processor
+            ).iloc[0, 0]
+
+        df = run_query_with_args(
+            trace_filename,
+            "offline_cpus_bounded",
+            trace_processor=trace_processor,
+            ts_start=ts_start,
+            ts_end=ts_end,
+        )
+
+    return list(df.cpu) if not df.empty else []
+
+
+def get_present_cpus(
+    trace_filename=None, raw_trace=None, trace_processor: TraceProcessor | None = None
+) -> list:
+    """Find available cpus from perfetto trace or from raw trace.
+
+    :trace_filename: str - The filename of the trace to be parsed.
+    :raw_trace: pd.DataFrame - The pandas DataFrame returned by get_raw_idle_and_freq_residency_info.
+    :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
+    """
+    if trace_filename is not None:
+        tmp_df = run_query(
+            trace_filename, "ftrace_cpus", trace_processor=trace_processor
+        )
+        if tmp_df.empty:
+            logging.warning(
+                "No ftrace events found in trace. The trace may not contain ftrace data."
+            )
+            return []
+        if "cpu" not in tmp_df.columns:
+            logging.error(
+                "Unexpected query result: 'cpu' column missing. Trace file may be corrupted."
+            )
+            return []
+        return list(set(tmp_df.cpu))
+    if raw_trace is not None:
+        if raw_trace.empty:
+            logging.warning("raw_trace DataFrame is empty. No CPU data available.")
+            return []
+        if "cpu" not in raw_trace.columns:
+            logging.error(
+                "raw_trace DataFrame missing 'cpu' column. "
+                "Ensure it was created by get_raw_idle_and_freq_residency_info()."
+            )
+            return []
+        return list(set(raw_trace.cpu))
+    logging.error("Please provide one of the parameters, trace_filename or raw_trace.")
+    return []
+
+
+# ---------------------------------------------------------------------------
+# --- Extracted shared patterns ---
+# ---------------------------------------------------------------------------
+
+
+def resolve_timestamps(
+    trace_filename, ts_start=None, ts_end=None, trace_processor=None
+):
+    """Return (ts_start, ts_end), querying the trace for any that are None."""
+    if ts_start is None:
+        ts_start = (
+            run_query(trace_filename, "start_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .start_ts
+        )
+    if ts_end is None:
+        ts_end = (
+            run_query(trace_filename, "end_ts", trace_processor=trace_processor)
+            .iloc[0]
+            .end_ts
+        )
+    return ts_start, ts_end
+
+
+def bound_dataframe(df, ts_start=None, ts_end=None, ts_col="ts", ts_end_col="ts_end"):
+    """Filter DataFrame rows to [ts_start, ts_end] and recalculate dur."""
+    if df.empty:
+        return df
+    df = df.copy()
+    if ts_start is not None:
+        df = df.loc[df[ts_end_col] > ts_start]
+        df.loc[df[ts_col] < ts_start, ts_col] = ts_start
+    if ts_end is not None:
+        df = df.loc[df[ts_col] < ts_end]
+        df.loc[df[ts_end_col] > ts_end, ts_end_col] = ts_end
+    df["dur"] = df[ts_end_col] - df[ts_col]
+    return df.loc[df["dur"] >= 0].reset_index(drop=True)
+
+
+def compare_traces(
+    df_a,
+    df_b,
+    join_on,
+    diff_cols,
+    trace_a_name="Trace_A_",
+    trace_b_name="Trace_B_",
+    sort_col=None,
+    sort_using_a=True,
+):
+    """Outer-merge two DataFrames and compute diffs on specified columns."""
+    merged = pd.merge(
+        df_a, df_b, how="outer", on=join_on, suffixes=[trace_a_name, trace_b_name]
+    )
+    for col in diff_cols:
+        col_a = f"{col}{trace_a_name}"
+        col_b = f"{col}{trace_b_name}"
+        merged[[col_a, col_b]] = merged[[col_a, col_b]].fillna(0.0)
+        merged[f"{col}_diff"] = merged[col_a] - merged[col_b]
+    if sort_col:
+        sort_trace = trace_a_name if sort_using_a else trace_b_name
+        merged = merged.sort_values(
+            by=f"{sort_col}{sort_trace}", ascending=False
+        ).reset_index(drop=True)
+    return merged

@@ -21,7 +21,7 @@ import warnings
 
 from pyfetto.graphs.uxstyler import UxStyler
 from pyfetto.graphs.censor import validate_rules, clean_rules, censor_thread_df
-from pyfetto.perfetto_parser.complex import update_cluster_map
+from pyfetto.perfetto_parser.utils import update_cluster_map
 
 
 # Gets a list of CPU IDs ("cpu_id") from a DataFrame
