@@ -4,11 +4,15 @@
 
 """Unified pyfetto CLI with plugin auto-discovery."""
 
+import inspect
+import json
 import re
+import typing
 from enum import Enum
 from io import StringIO
 from typing import Annotated, Optional
 
+import pandas as pd
 import typer
 from dotenv import load_dotenv
 
@@ -18,7 +22,11 @@ from pyfetto.perfetto_parser.query_runner import (
     run_query,
     run_query_with_args,
 )
-import pyfetto.perfetto_parser.complex
+
+# Importing complex triggers the star-imports which register @cli_function
+# decorated functions into the global REGISTRY.
+import pyfetto.perfetto_parser.complex  # noqa: F401
+from pyfetto.perfetto_parser.cli_registry import REGISTRY, _INTERNAL_PARAMS
 from pyfetto.plugin_loader import discover_plugins
 
 FORMATTER_REGEX = re.compile("{[^}]+}")
@@ -62,9 +70,143 @@ def _get_available_queries():
 
 def _get_available_complex_queries():
     """Get sorted list of available complex query function names."""
-    return sorted(
-        [q.__name__ for q in pyfetto.perfetto_parser.complex.AVAILABLE_FUNCTIONS]
-    )
+    return sorted(REGISTRY.keys())
+
+
+def _get_all_analysis_functions() -> dict[str, callable]:
+    """Collect analysis functions from registry and plugins."""
+    funcs = {name: meta.func for name, meta in REGISTRY.items()}
+    for plugin in discover_plugins():
+        for name, func in plugin.available_functions.items():
+            if name not in funcs:
+                funcs[name] = func
+    return funcs
+
+
+# ---------------------------------------------------------------------------
+# Argument building for analysis functions
+# ---------------------------------------------------------------------------
+
+
+def _unwrap_optional(hint):
+    """Unwrap Optional[X] / X | None to X. Returns None if not optional."""
+    origin = typing.get_origin(hint)
+    if origin is typing.Union:
+        args = [a for a in typing.get_args(hint) if a is not type(None)]
+        return args[0] if len(args) == 1 else hint
+    return hint
+
+
+def _coerce_value(value_str: str, target_type):
+    """Coerce a string CLI arg to the target Python type."""
+    if target_type is None:
+        return value_str
+    if target_type is bool or target_type is type(True):
+        return value_str.lower() in ("true", "1", "yes")
+    if target_type is int:
+        return int(value_str)
+    if target_type is float:
+        return float(value_str)
+    if target_type is str:
+        return value_str
+    if typing.get_origin(target_type) is list or target_type is list:
+        return json.loads(value_str)
+    if target_type is dict or typing.get_origin(target_type) is dict:
+        return json.loads(value_str)
+    return value_str
+
+
+def _build_function_kwargs(
+    func: callable,
+    input_file: str,
+    trace_processor,
+    user_args: dict[str, str],
+    cluster_map_json: str | None,
+) -> dict:
+    """Build kwargs for an analysis function from CLI args + auto-resolution."""
+    meta = getattr(func, "_cli_meta", None)
+    sig = inspect.signature(func)
+
+    kwargs = {}
+
+    # Fill in internal params.
+    for name in _INTERNAL_PARAMS:
+        if name in sig.parameters:
+            if name == "trace_filename":
+                kwargs[name] = input_file
+            elif name == "trace_processor":
+                kwargs[name] = trace_processor
+
+    if meta is not None:
+        # Use the pre-computed CliParam list — it already excludes internal
+        # and DataFrame-caching params.
+        for cli_param in meta.params:
+            name = cli_param.name
+
+            if cli_param.auto_resolve:
+                if cluster_map_json:
+                    with open(cluster_map_json) as f:
+                        kwargs[name] = json.load(f)
+                elif name in user_args:
+                    kwargs[name] = json.loads(user_args.pop(name))
+                else:
+                    from pyfetto.perfetto_parser.device_config import get_cluster_map
+
+                    kwargs[name] = get_cluster_map(
+                        input_file, trace_processor=trace_processor
+                    )
+                continue
+
+            if name in user_args:
+                kwargs[name] = _coerce_value(user_args[name], cli_param.python_type)
+            elif cli_param.default is not inspect.Parameter.empty:
+                pass  # let the function use its own default
+            else:
+                typer.echo(f"Missing required argument: {name}")
+                raise typer.Exit(code=1)
+    else:
+        # Fallback for plugin functions without _cli_meta.
+        try:
+            hints = typing.get_type_hints(func)
+        except Exception:
+            hints = {}
+        for name, param in sig.parameters.items():
+            if name in _INTERNAL_PARAMS or name in kwargs:
+                continue
+            hint = hints.get(name)
+            unwrapped = _unwrap_optional(hint) if hint else None
+            if unwrapped is pd.DataFrame and param.default is None:
+                continue
+            if name in user_args:
+                kwargs[name] = _coerce_value(user_args[name], unwrapped)
+            elif param.default is not inspect.Parameter.empty:
+                pass
+            else:
+                typer.echo(f"Missing required argument: {name}")
+                raise typer.Exit(code=1)
+
+    return kwargs
+
+
+def _output_result(result, output_path: str | None):
+    """Write analysis result to stdout or file."""
+    if isinstance(result, pd.DataFrame):
+        buf = StringIO() if output_path is None else output_path
+        result.to_csv(buf, index=False)
+        if output_path is None:
+            print(buf.getvalue())
+    else:
+        text = json.dumps(result, indent=2, default=str)
+        if output_path:
+            with open(output_path, "w") as f:
+                f.write(text)
+        else:
+            print(text)
+
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
 
 
 @app.command()
@@ -119,11 +261,11 @@ def query(
     complex_queries = _get_available_complex_queries()
 
     if query_name in complex_queries:
-        func = pyfetto.perfetto_parser.complex.__dict__.get(query_name, None)
-        if func is None:
+        meta = REGISTRY.get(query_name)
+        if meta is None:
             typer.echo(f"Complex query '{query_name}' not found")
             raise typer.Exit(code=1)
-        df = func(input_file, trace_processor=trace_processor)
+        df = meta.func(input_file, trace_processor=trace_processor)
     elif query_args:
         df = run_query_with_args(
             input_file, query_name, trace_processor=trace_processor, **query_args
@@ -162,9 +304,73 @@ def query(
             print(output_location.getvalue())
 
 
+@app.command()
+def analyze(
+    input_file: Annotated[
+        str, typer.Option("--input", "-i", help="Input perfetto trace")
+    ],
+    function_name: Annotated[
+        str,
+        typer.Option("--function", "-f", help="Analysis function name"),
+    ],
+    function_args: Annotated[
+        str,
+        typer.Option(
+            "--args",
+            "-a",
+            help="Function arguments (key=value,key=value)",
+        ),
+    ] = "",
+    cluster_map_json: Annotated[
+        Optional[str],
+        typer.Option(
+            "--cluster-map-json",
+            help="JSON file with cluster map (overrides auto-detection)",
+        ),
+    ] = None,
+    output: Annotated[
+        Optional[str], typer.Option("--output", "-o", help="Output file path")
+    ] = None,
+    backend: Annotated[
+        Optional[Backend],
+        typer.Option(
+            help="Query backend: 'cli' uses trace_processor_shell binary, "
+            "'api' uses the Perfetto Python API. "
+            "Defaults to cli if not specified."
+        ),
+    ] = None,
+):
+    """Run a complex analysis function on a trace."""
+    all_funcs = _get_all_analysis_functions()
+
+    if function_name not in all_funcs:
+        typer.echo(f"Analysis function '{function_name}' not found")
+        raise typer.Exit(code=1)
+
+    trace_processor = None
+    backend_value = backend.value if backend else None
+    if backend_value == "api":
+        trace_processor = get_trace_processor(input_file)
+    elif backend_value == "cli":
+        from pyfetto.perfetto_parser.query_runner import (
+            get_trace_processor_shell_binary_command,
+        )
+
+        get_trace_processor_shell_binary_command()
+
+    func = all_funcs[function_name]
+    user_args = _parse_query_args(function_args)
+
+    kwargs = _build_function_kwargs(
+        func, input_file, trace_processor, user_args, cluster_map_json
+    )
+    result = func(**kwargs)
+    _output_result(result, output)
+
+
 @app.command("list")
 def list_queries():
-    """List available queries and plugins."""
+    """List available queries, analysis functions, and plugins."""
     available_queries, available_args = _get_available_queries()
     complex_queries = _get_available_complex_queries()
     all_queries = available_queries + complex_queries
@@ -174,6 +380,26 @@ def list_queries():
         if query_name in available_args:
             for arg_name in available_args[query_name]:
                 print(f"      arg: {arg_name}")
+
+    # Analysis functions grouped by source module
+    if REGISTRY:
+        print()
+        by_module: dict[str, list[str]] = {}
+        for name, meta in sorted(REGISTRY.items()):
+            by_module.setdefault(meta.module, []).append(name)
+        for module, names in sorted(by_module.items()):
+            print(f"analysis: {module}")
+            for name in names:
+                meta = REGISTRY[name]
+                print(f"  function: {name}")
+                for p in meta.params:
+                    type_name = (
+                        getattr(p.python_type, "__name__", "str")
+                        if p.python_type
+                        else "str"
+                    )
+                    auto = " [auto-resolved]" if p.auto_resolve else ""
+                    print(f"      arg: {p.name} ({type_name}){auto}")
 
     plugins = discover_plugins()
     if plugins:

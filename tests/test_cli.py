@@ -452,3 +452,247 @@ class TestPluginDynamicRegistration:
 
         result = runner.invoke(test_app, ["--help"])
         assert result.exit_code == 0
+
+
+# ---------------------------------------------------------------------------
+# Analyze command -- unit tests (mocked)
+# ---------------------------------------------------------------------------
+
+
+class TestAnalyzeCommand:
+    def test_analyze_help_shows_options(self):
+        result = runner.invoke(app, ["analyze", "--help"])
+        assert result.exit_code == 0
+        assert "--input" in result.output
+        assert "--function" in result.output
+        assert "--args" in result.output
+        assert "--cluster-map-json" in result.output
+
+    def test_analyze_unknown_function_exits_with_error(self):
+        result = runner.invoke(
+            app,
+            ["analyze", "--input", "dummy.pftrace", "--function", "no_such_func"],
+        )
+        assert result.exit_code != 0
+        assert "not found" in result.output.lower()
+
+    def test_analyze_calls_function_and_outputs_csv(self):
+        """Mocked: analyze invokes a registered function and outputs CSV."""
+        fake_df = pd.DataFrame({"cpu": [0, 1], "freq": [1800, 2400]})
+
+        with patch(
+            "pyfetto.cli._get_all_analysis_functions",
+            return_value={
+                "fake_analysis": lambda trace_filename, trace_processor=None: fake_df,
+            },
+        ):
+            result = runner.invoke(
+                app,
+                [
+                    "analyze",
+                    "--input",
+                    "dummy.pftrace",
+                    "--function",
+                    "fake_analysis",
+                ],
+            )
+
+        assert result.exit_code == 0, result.output
+        assert "cpu" in result.output
+        assert "1800" in result.output
+
+    def test_analyze_passes_args_to_function(self):
+        """Mocked: --args are coerced and forwarded to the function."""
+        captured = {}
+
+        def fake_func(
+            trace_filename,
+            ts_start: int = None,
+            ts_end: int = None,
+            trace_processor=None,
+        ):
+            captured["ts_start"] = ts_start
+            captured["ts_end"] = ts_end
+            return pd.DataFrame({"x": [1]})
+
+        with patch(
+            "pyfetto.cli._get_all_analysis_functions",
+            return_value={"fake_func": fake_func},
+        ):
+            result = runner.invoke(
+                app,
+                [
+                    "analyze",
+                    "--input",
+                    "dummy.pftrace",
+                    "--function",
+                    "fake_func",
+                    "--args",
+                    "ts_start=100,ts_end=200",
+                ],
+            )
+
+        assert result.exit_code == 0, result.output
+        assert captured["ts_start"] == 100
+        assert captured["ts_end"] == 200
+
+    def test_analyze_auto_resolves_cluster_map(self):
+        """Mocked: cluster_map is auto-resolved from the trace."""
+        from pyfetto.perfetto_parser.cli_registry import cli_function
+
+        fake_cluster_map = {"big": [4, 5, 6, 7], "little": [0, 1, 2, 3]}
+        captured = {}
+
+        @cli_function
+        def fake_func(trace_filename, cluster_map: dict = None, trace_processor=None):
+            captured["cluster_map"] = cluster_map
+            return pd.DataFrame({"cluster": ["big"]})
+
+        with (
+            patch(
+                "pyfetto.cli._get_all_analysis_functions",
+                return_value={"fake_func": fake_func},
+            ),
+            patch(
+                "pyfetto.perfetto_parser.device_config.get_cluster_map",
+                return_value=fake_cluster_map,
+            ),
+        ):
+            result = runner.invoke(
+                app,
+                [
+                    "analyze",
+                    "--input",
+                    "dummy.pftrace",
+                    "--function",
+                    "fake_func",
+                ],
+            )
+
+        assert result.exit_code == 0, result.output
+        assert captured["cluster_map"] == fake_cluster_map
+
+    def test_analyze_json_output_for_dict_return(self):
+        """Mocked: dict results are output as JSON."""
+        import json
+
+        def fake_func(trace_filename, trace_processor=None):
+            return {"rail_cpu_big": 1.5, "rail_cpu_mid": 0.8}
+
+        with patch(
+            "pyfetto.cli._get_all_analysis_functions",
+            return_value={"fake_func": fake_func},
+        ):
+            result = runner.invoke(
+                app,
+                [
+                    "analyze",
+                    "--input",
+                    "dummy.pftrace",
+                    "--function",
+                    "fake_func",
+                ],
+            )
+
+        assert result.exit_code == 0, result.output
+        parsed = json.loads(result.output)
+        assert parsed["rail_cpu_big"] == 1.5
+
+    def test_analyze_csv_output_to_file(self, tmp_path):
+        """Mocked: analyze writes CSV to --output path."""
+        fake_df = pd.DataFrame({"a": [1], "b": [2]})
+        out_file = tmp_path / "result.csv"
+
+        with patch(
+            "pyfetto.cli._get_all_analysis_functions",
+            return_value={
+                "fake_func": lambda trace_filename, trace_processor=None: fake_df,
+            },
+        ):
+            result = runner.invoke(
+                app,
+                [
+                    "analyze",
+                    "--input",
+                    "dummy.pftrace",
+                    "--function",
+                    "fake_func",
+                    "--output",
+                    str(out_file),
+                ],
+            )
+
+        assert result.exit_code == 0, result.output
+        assert out_file.exists()
+        content = out_file.read_text()
+        assert "a" in content
+        assert "b" in content
+
+
+# ---------------------------------------------------------------------------
+# Analyze command -- integration tests (real traces)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+class TestAnalyzeIntegration:
+    def test_analyze_get_present_cpus(self):
+        """E2E: get_present_cpus returns a JSON list of CPU ids."""
+        result = runner.invoke(
+            app,
+            [
+                "analyze",
+                "--input",
+                str(SMALL_TRACE),
+                "--function",
+                "get_present_cpus",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        import json
+
+        cpus = json.loads(result.output)
+        assert isinstance(cpus, list)
+        assert len(cpus) > 0
+
+    def test_analyze_get_offline_cpus(self):
+        """E2E: get_offline_cpus returns a JSON list."""
+        result = runner.invoke(
+            app,
+            [
+                "analyze",
+                "--input",
+                str(SMALL_TRACE),
+                "--function",
+                "get_offline_cpus",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        import json
+
+        cpus = json.loads(result.output)
+        assert isinstance(cpus, list)
+
+
+# ---------------------------------------------------------------------------
+# List command -- analysis functions
+# ---------------------------------------------------------------------------
+
+
+class TestListAnalysisFunctions:
+    def test_list_shows_analysis_functions(self):
+        result = runner.invoke(app, ["list"])
+        assert result.exit_code == 0
+        assert "analysis:" in result.output
+        assert "function:" in result.output
+
+    def test_list_shows_known_analysis_function_names(self):
+        result = runner.invoke(app, ["list"])
+        assert result.exit_code == 0
+        assert "get_energy_rails" in result.output
+        assert "get_thread_activity_bounded" in result.output
+
+    def test_list_shows_auto_resolved_cluster_map(self):
+        result = runner.invoke(app, ["list"])
+        assert result.exit_code == 0
+        assert "[auto-resolved]" in result.output

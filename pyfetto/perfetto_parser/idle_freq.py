@@ -16,6 +16,7 @@ from pyfetto.perfetto_parser.utils import (
     get_present_cpus,
     resolve_timestamps,
 )
+from pyfetto.perfetto_parser.cli_registry import cli_function
 
 
 # ---------------------------------------------------------------------------
@@ -535,6 +536,7 @@ def _compute_per_cpu_breakdown(raw_trace, cpus_present, ts_start, ts_end):
 # ---------------------------------------------------------------------------
 
 
+@cli_function
 def get_raw_idle_and_freq_residency_info(
     trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> pd.DataFrame:
@@ -574,6 +576,7 @@ def get_raw_idle_and_freq_residency_info(
     return raw_trace
 
 
+@cli_function
 def get_per_cpu_idle_and_frequency_breakdown_bounded(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,

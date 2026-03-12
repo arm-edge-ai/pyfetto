@@ -19,6 +19,7 @@ from pyfetto.perfetto_parser.thread import (
     get_thread_activity_bounded,
     get_thread_time_and_cluster_residency_bounded,
 )
+from pyfetto.perfetto_parser.cli_registry import cli_function
 
 logger = logging.getLogger(__name__)
 
@@ -490,6 +491,7 @@ def _compute_thread_energy_summary(
 # ---------------------------------------------------------------------------
 
 
+@cli_function
 def get_energy_rails(
     trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> dict:
@@ -519,6 +521,7 @@ def get_energy_rails(
     return energy_rails_dict
 
 
+@cli_function
 def get_power_rails(
     trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> pd.DataFrame:
@@ -534,6 +537,7 @@ def get_power_rails(
     return _compute_power_from_energy_rails(energy_dict)
 
 
+@cli_function
 def calculate_energy_and_power_activity_per_cluster(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
@@ -559,6 +563,7 @@ def calculate_energy_and_power_activity_per_cluster(
     return _compute_power_per_cluster(raw_energy_df, cluster_map)
 
 
+@cli_function
 def calculate_power_activity_per_cpu(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
