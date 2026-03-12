@@ -71,14 +71,9 @@ def get_offline_cpus(
         df = run_query(trace_filename, "offline_cpus", trace_processor=trace_processor)
     else:
         # Fill in missing bounds from trace
-        if ts_start is None:
-            ts_start = run_query(
-                trace_filename, "start_ts", trace_processor=trace_processor
-            ).iloc[0, 0]
-        if ts_end is None:
-            ts_end = run_query(
-                trace_filename, "end_ts", trace_processor=trace_processor
-            ).iloc[0, 0]
+        ts_start, ts_end = resolve_timestamps(
+            trace_filename, ts_start, ts_end, trace_processor
+        )
 
         df = run_query_with_args(
             trace_filename,
@@ -140,6 +135,11 @@ def resolve_timestamps(
     trace_filename, ts_start=None, ts_end=None, trace_processor=None
 ):
     """Return (ts_start, ts_end), querying the trace for any that are None."""
+    if ts_start is None and ts_end is None:
+        row = run_query(
+            trace_filename, "trace_bounds", trace_processor=trace_processor
+        ).iloc[0]
+        return row.start_ts, row.end_ts
     if ts_start is None:
         ts_start = (
             run_query(trace_filename, "start_ts", trace_processor=trace_processor)
@@ -153,6 +153,16 @@ def resolve_timestamps(
             .end_ts
         )
     return ts_start, ts_end
+
+
+def fetch_cpufreq_counter(trace_filename, trace_processor=None):
+    """Fetch CPU frequency counter events."""
+    return run_query(trace_filename, "cpufreq_counter", trace_processor=trace_processor)
+
+
+def fetch_cpuidle_counter(trace_filename, trace_processor=None):
+    """Fetch CPU idle counter events."""
+    return run_query(trace_filename, "cpuidle_counter", trace_processor=trace_processor)
 
 
 def bound_dataframe(df, ts_start=None, ts_end=None, ts_col="ts", ts_end_col="ts_end"):
