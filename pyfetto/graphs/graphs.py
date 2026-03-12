@@ -58,6 +58,29 @@ def _handle_plot_display(hide_plot):
     return effective_hide_plot
 
 
+def _select_top_threads(df, num_threads, show_sum_of_other_threads, label_col="Thread"):
+    """Select the top *num_threads* rows and optionally aggregate the rest.
+
+    Assumes *df* is pre-sorted by the desired metric (descending).
+    When *show_sum_of_other_threads* is True, a single "Sum Of Other Threads"
+    row is appended whose numeric columns are the sum of all discarded rows.
+    """
+    if num_threads is None:
+        return df
+
+    df_top = df.head(num_threads)
+    if show_sum_of_other_threads:
+        df_rest = df.tail(df.shape[0] - num_threads)
+        rest_sum = df_rest.sum()
+        rest_sum[label_col] = "Sum Of Other Threads"
+        return pd.concat(
+            [df_top, rest_sum.to_frame().T],
+            axis=0,
+            ignore_index=True,
+        )
+    return df_top
+
+
 def _drop_short_duration_rows(x):
     return x[~(x.select_dtypes(include="number") <= 0).all(axis=1)]
 
@@ -838,19 +861,7 @@ def create_thread_summary_graph(
     time_label = "Time (ms)"
 
     # Limit number of threads shown
-    if num_threads is not None:
-        df_top_threads = df_threads.head(num_threads)
-        if show_sum_of_other_threads:
-            df_discarded_threads = df_threads.tail(df_threads.shape[0] - num_threads)
-            s_discarded_sum = df_discarded_threads.sum()
-            s_discarded_sum["Thread"] = "Sum Of Other Threads"
-            df_threads = pd.concat(
-                [df_top_threads, s_discarded_sum.to_frame().T],
-                axis=0,
-                ignore_index=True,
-            )
-        else:
-            df_threads = df_top_threads
+    df_threads = _select_top_threads(df_threads, num_threads, show_sum_of_other_threads)
 
     # Update threads labels
     if len(thread_censor_details) != 0:
@@ -1865,21 +1876,9 @@ def create_thread_summary_comparison_graph(
                 )
 
     # Limit number of threads shown
-    if num_threads is not None:
-        df_top_threads = df_comparison.head(num_threads)
-        if show_sum_of_other_threads:
-            df_discarded_threads = df_comparison.tail(
-                df_comparison.shape[0] - num_threads
-            )
-            s_discarded_sum = df_discarded_threads.sum()
-            s_discarded_sum["Thread"] = "Sum Of Other Threads"
-            df_comparison = pd.concat(
-                [df_top_threads, s_discarded_sum.to_frame().T],
-                axis=0,
-                ignore_index=True,
-            )
-        else:
-            df_comparison = df_top_threads
+    df_comparison = _select_top_threads(
+        df_comparison, num_threads, show_sum_of_other_threads
+    )
 
     # Update threads labels
     if len(thread_censor_details) != 0:
