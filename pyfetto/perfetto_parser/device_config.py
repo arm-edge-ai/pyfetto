@@ -87,6 +87,8 @@ def get_freq_ranges(
     `cpu_available_frequencies` table. Requires \"linux.system_info\"
     in perfetto config file.
 
+    Returns a list of (min, max) tuples in MHz, one per cluster.
+
     :trace: Path to perfetto trace on filesystem.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
@@ -113,6 +115,8 @@ def get_freq_ranges(
         freq_scaling = pd.Series(df.loc[(df.cluster_id == cluster_id), "freq"])
         freq_max = int(freq_scaling.max())
         freq_min = int(freq_scaling.min())
-        freq_ranges.append((freq_min, freq_max))
+        # Perfetto stores frequencies in kHz; convert to MHz to match
+        # the units expected by all graph functions.
+        freq_ranges.append((freq_min // 1000, freq_max // 1000))
 
     return freq_ranges
