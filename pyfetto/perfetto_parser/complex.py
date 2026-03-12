@@ -35,6 +35,4 @@ from pyfetto.perfetto_parser.perf import (  # noqa: F401
     _merge_pmus_and_thread_samples,
 )
 
-# NB: Only add your function to this list if it can be used from the command line.
-# There's no mechanism to give args from the command line to complex queries yet.
-AVAILABLE_FUNCTIONS = []
+from pyfetto.perfetto_parser.cli_registry import REGISTRY  # noqa: F401

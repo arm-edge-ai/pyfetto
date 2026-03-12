@@ -9,6 +9,7 @@ from collections import defaultdict
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
+from pyfetto.perfetto_parser.cli_registry import cli_function
 
 BACK_FROM_IDLE_VALUE = 4294967295
 
@@ -49,6 +50,7 @@ def get_cluster(cluster_map, cpu):
     raise ValueError("get_cluster: Given cpu not found in cluster_map")
 
 
+@cli_function
 def get_offline_cpus(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
@@ -89,6 +91,7 @@ def get_offline_cpus(
     return list(df.cpu) if not df.empty else []
 
 
+@cli_function
 def get_present_cpus(
     trace_filename=None, raw_trace=None, trace_processor: TraceProcessor | None = None
 ) -> list:

@@ -14,6 +14,7 @@ from pyfetto.perfetto_parser.utils import (
     get_present_cpus,
     update_cluster_map,
 )
+from pyfetto.perfetto_parser.cli_registry import cli_function
 
 
 # ---------------------------------------------------------------------------
@@ -473,6 +474,7 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
 # ---------------------------------------------------------------------------
 
 
+@cli_function
 def get_thread_activity_bounded(
     trace_filename: str, ts_start=None, ts_end=None, trace_processor=None
 ) -> pd.DataFrame:
@@ -481,6 +483,7 @@ def get_thread_activity_bounded(
     return _transform_thread_activity(sched, ts_start, ts_end)
 
 
+@cli_function
 def get_thread_time_and_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict,
@@ -628,6 +631,7 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
     )
 
 
+@cli_function
 def get_thread_time_and_freq_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict,

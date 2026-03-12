@@ -15,6 +15,7 @@ from pyfetto.perfetto_parser.utils import (
     update_cluster_map,
 )
 from pyfetto.perfetto_parser.thread import _fetch_sched_switch_error
+from pyfetto.perfetto_parser.cli_registry import cli_function
 
 
 # ---------------------------------------------------------------------------
@@ -225,6 +226,7 @@ def _compute_cluster_utilisation(sched, cluster_map, ts_start, ts_end, use_sched
 # ---------------------------------------------------------------------------
 
 
+@cli_function
 def get_cluster_utilisation_timeline_bounded(
     trace_filename: str,
     cluster_map: dict,
@@ -270,6 +272,7 @@ def get_cluster_utilisation_timeline_bounded(
     return _compute_cluster_utilisation(sched, cluster_map, ts_start, ts_end, use_sched)
 
 
+@cli_function
 def get_cluster_parallelism_bounded(
     trace_filename: str,
     cluster_map: dict,

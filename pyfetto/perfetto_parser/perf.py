@@ -10,6 +10,7 @@ from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
 from pyfetto.perfetto_parser.utils import get_cluster, get_present_cpus
+from pyfetto.perfetto_parser.cli_registry import cli_function
 
 
 # --- Ingest (calls query_runner) ---
@@ -920,6 +921,7 @@ def get_cpu_utility_activity(
     return _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end)
 
 
+@cli_function
 def get_cpu_throughput_activity(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
@@ -993,6 +995,7 @@ def get_cpu_throughput_activity(
     )
 
 
+@cli_function
 def get_per_thread_ipc(
     trace_filename: str,
     cluster_map: dict,
