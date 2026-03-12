@@ -303,6 +303,128 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def prepare_activity_breakdown_for_cores(activity_breakdown, cluster_map):
+    """Pivot and normalise a per-CPU breakdown into a wide, percentage-based
+    DataFrame suitable for OPP-residency visualisation.
+
+    activity_breakdown: DataFrame with columns [cpu_id, name, value, dur_s]
+    cluster_map: e.g. {"Cortex-A55": [0,1,2,3], "Cortex-A78": [4,5], "Cortex-X1": [6,7]}
+
+    Returns:
+        DataFrame with:
+          - index = state (freq or idle state)
+          - columns = MultiIndex (cluster, CPUx or type)
+          - values = percentage of total time per state per CPU column
+            (each CPU column sums to ~100 across all rows)
+    """
+    # Early exit
+    if activity_breakdown is None or activity_breakdown.empty:
+        return pd.DataFrame()
+
+    activity_breakdown = activity_breakdown.copy()
+
+    # Standardise columns: value -> state, ensure int state
+    activity_breakdown = activity_breakdown.rename(columns={"value": "state"})
+    activity_breakdown["state"] = activity_breakdown["state"].astype(int)
+
+    # Build / default cluster_map
+    if not cluster_map:
+        cluster_map = {
+            "ALL": sorted(activity_breakdown["cpu_id"].unique().tolist(), key=str)
+        }
+
+    # Build a DataFrame mapping cpu_id -> cluster
+    cluster_cpu_pairs = []
+    for cluster, cores in cluster_map.items():
+        # For when cores is a list/tuple/set/array of cpu IDs (per-core mode)
+        if isinstance(cores, (list, tuple, set)):
+            for cpu in cores:
+                cluster_cpu_pairs.append((cluster, cpu))
+        else:
+            # For when cores is a single label like "0-3" (per-cluster mode)
+            cluster_cpu_pairs.append((cluster, cores))
+
+    cluster_map_df = pd.DataFrame(
+        [(cpu, cluster) for cluster, cpu in cluster_cpu_pairs],
+        columns=["cpu_id", "cluster"],
+    )
+
+    # Attach cluster info to each row
+    activity_breakdown = activity_breakdown.merge(
+        cluster_map_df, on="cpu_id", how="left"
+    )
+
+    # Aggregate time per (cluster, cpu_id, name, state)
+    match_cols = ["cluster", "cpu_id", "name", "state"]
+    if activity_breakdown.duplicated(subset=match_cols).any():
+        activity_breakdown = activity_breakdown.groupby(match_cols, as_index=False)[
+            "dur_s"
+        ].sum()
+
+    def build_pivot_table_by_type(activity_df, type_name) -> pd.DataFrame:
+        """
+        From the aggregated table, build a wide table for one type:
+        - rows: state
+        - columns: (cluster, CPUx)
+        - extra columns: (cluster, 'type') = type_name
+        """
+        activity_by_type = activity_df[activity_df["name"] == type_name]
+        if activity_by_type.empty:
+            return None
+
+        # Pivot to wide: row index is 'state', multi-index columns are 'cluster' and 'cpu_id', values=dur_s - type_activity_by_cpu
+        type_activity_by_cpu = activity_by_type.pivot_table(
+            index="state",
+            columns=["cluster", "cpu_id"],
+            values="dur_s",
+            fill_value=0.0,
+            aggfunc="sum",
+        )
+
+        # Ensure consistent column set across types, e.g. even if cpu_id has no idle state, that column is still made:
+        type_activity_by_cpu = type_activity_by_cpu.reindex(
+            columns=pd.MultiIndex.from_tuples(cluster_cpu_pairs),
+            fill_value=0.0,
+        )
+
+        # Rename cpu_id -> "CPUx" at level 1
+        type_activity_by_cpu.columns = pd.MultiIndex.from_tuples(
+            [(cluster, f"CPU{cpu}") for cluster, cpu in type_activity_by_cpu.columns]
+        )
+
+        # Sort states for consistency
+        type_activity_by_cpu = type_activity_by_cpu.sort_index()
+
+        # Add (cluster, "type") columns with constant type_name
+        for cluster in type_activity_by_cpu.columns.get_level_values(0).unique():
+            type_activity_by_cpu[(cluster, "type")] = type_name
+
+        return type_activity_by_cpu
+
+    # Build tables for each type
+    freq_result = build_pivot_table_by_type(activity_breakdown, "cpufreq")
+    idle_result = build_pivot_table_by_type(activity_breakdown, "cpuidle")
+    suspend_result = build_pivot_table_by_type(activity_breakdown, "suspend")
+
+    # Drop None tables (if some type is entirely absent)
+    dfs_by_type = [
+        df for df in [freq_result, idle_result, suspend_result] if df is not None
+    ]
+    if not dfs_by_type:
+        return pd.DataFrame()
+
+    # Stack freq / idle / suspend vertically
+    result = pd.concat(dfs_by_type, axis=0)
+
+    # Column-wise normalisation to percentages - number type excludes 'type', and 'state' is not a col
+    cpu_cols = result.select_dtypes(include="number").columns
+
+    # For each CPU column, divide by its column sum so each CPU sums to 100% over all states
+    result[cpu_cols] = result[cpu_cols].div(result[cpu_cols].sum()) * 100.0
+
+    return result
+
+
 def get_per_cluster_idle_and_frequency_breakdown_bounded(
     breakdown_df: pd.DataFrame, cluster_map: dict
 ) -> pd.DataFrame:
