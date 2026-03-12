@@ -146,6 +146,46 @@ pyfetto query -i my_perfetto_trace.perfetto-trace -q thread_cpu_runtime_ms_bound
 pyfetto query -i my_perfetto_trace.perfetto-trace -q pid_tgid_map -c
 ```
 
+#### Running analysis functions
+
+The `analyze` command exposes complex analysis functions that combine multiple queries and transformations:
+
+```bash
+# List available analysis functions and their arguments
+pyfetto list
+
+# Run a simple analysis function
+pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_present_cpus
+
+# Pass arguments (key=value pairs)
+pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_thread_activity_bounded -a ts_start=100000,ts_end=500000
+
+# Functions that need a cluster_map auto-resolve it from the trace
+pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_cluster_parallelism_bounded -a ts_start=0,ts_end=999999999
+
+# Override auto-resolved cluster_map with a JSON file
+pyfetto analyze -i my_perfetto_trace.perfetto-trace -f calculate_power_activity_per_cpu --cluster-map-json cluster_map.json
+
+# Write output to a file
+pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_energy_rails -o energy.json
+```
+
+Output format is automatic: functions returning DataFrames produce CSV, functions returning dicts produce JSON.
+
+#### Exposing new functions to the CLI
+
+To make a new analysis function available via `pyfetto analyze`, decorate it with `@cli_function`:
+
+```python
+from pyfetto.perfetto_parser.cli_registry import cli_function
+
+@cli_function
+def my_analysis(trace_filename: str, ts_start: int = 0, ts_end: int = 0) -> pd.DataFrame:
+    ...
+```
+
+Parameters named `trace_filename` and `trace_processor` are filled automatically by the CLI. Parameters typed as `pd.DataFrame` with a `None` default are treated as internal caching inputs and hidden. A parameter named `cluster_map` is auto-resolved from the trace unless the user provides `--cluster-map-json`. See `cli_registry.py` for full details.
+
 ## Plugins
 
 Pyfetto supports extending functionality through plugins. Plugins are placed in the `plugins/` directory and are discovered automatically at runtime. See `pyfetto/plugin_loader.py` for the plugin contract.
