@@ -191,15 +191,22 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         thread = raw_thread[raw_thread["cpu"] == cpu].copy()
         freq = raw_freq[raw_freq["cpu"] == cpu].copy()
 
-        # Check component sampling intex are unique so union-ed index does not have duplicate timestamps
+        # Deduplicate frequency events that share the same timestamp on
+        # this CPU (can happen around suspend/resume or counter snapshots).
+        # Keep the last value which reflects the final state at that instant.
+        if not freq["ts"].is_unique:
+            logging.warning(
+                "CPU %d: duplicate frequency timestamps found, deduplicating (keeping last)",
+                cpu,
+            )
+            freq = freq.drop_duplicates(subset=["ts"], keep="last")
+
+        # Check component sampling index are unique so union-ed index does not have duplicate timestamps
         assert thread["ts"].is_unique, (
             "Overlapping thread slices ts found in thread_activity"
         )
         assert thread["ts_end"].is_unique, (
             "Overlapping thread slice ts_end found in thread_activity"
-        )
-        assert freq["ts"].is_unique, (
-            "Overlapping frequency events for one single CPU found"
         )
 
         # Create common sampling index and include start and end
