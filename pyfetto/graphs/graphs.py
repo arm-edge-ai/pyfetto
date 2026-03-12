@@ -159,25 +159,25 @@ def create_freq_and_idle_graph(
         return
 
     if per_cluster and cluster_map:
-        # Extract cluster labels from the df (e.g. "0-3", "4-5", "6-7")
-        cluster_labels = list(activity_breakdown["cpu_id"].unique())
-        cluster_names = list(cluster_map.keys())
-
-        # Optional safety check: same number of entries
-        if len(cluster_labels) != len(cluster_names):
-            logging.warning(
-                "per_cluster=True but number of cluster labels in activity_breakdown "
-                "(%d) does not match number of clusters in cluster_map (%d)",
-                len(cluster_labels),
-                len(cluster_names),
+        # Build cluster name -> cluster label mapping deterministically
+        # from cluster_map (ground truth), using the same labeling convention
+        # as get_per_cluster_idle_and_frequency_breakdown_bounded.
+        present_labels = set(activity_breakdown["cpu_id"].unique())
+        new_cluster_map = {}
+        for name, cores in cluster_map.items():
+            cores = list(cores)
+            if not cores:
+                continue
+            first_core, last_core = cores[0], cores[-1]
+            label = (
+                f"{first_core}"
+                if first_core == last_core
+                else f"{first_core}-{last_core}"
             )
-        else:
-            # Build new mapping: cluster name -> cluster label
-            new_cluster_map = {}
-            for name, label in zip(cluster_names, cluster_labels):
+            if label in present_labels:
                 new_cluster_map[name] = label
 
-            cluster_map = new_cluster_map
+        cluster_map = new_cluster_map
 
     df = _prepare_activity_breakdown_for_cores(activity_breakdown, cluster_map)
 
@@ -2621,7 +2621,7 @@ def create_utility_heatmap_graph(
                     )
         else:
             raise Exception(
-                f"Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
+                "Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
                             selected automatically. Please provide your own color mapping via cpu_color_map."
             )
 
@@ -2682,7 +2682,7 @@ def create_utility_heatmap_graph(
     if title:
         ax1.set_title(title)
     else:
-        ax1.set_title(f"CPU Utility Heatmap")
+        ax1.set_title("CPU Utility Heatmap")
 
     # Duration ratio plot
     ETC_COLOR = "#333e48"
@@ -2915,7 +2915,7 @@ def create_throughput_heatmap_graph(
                     )
         else:
             raise Exception(
-                f"Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
+                "Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
                             selected automatically. Please provide your own color mapping via cpu_color_map."
             )
 
@@ -2981,7 +2981,7 @@ def create_throughput_heatmap_graph(
     if title:
         ax1.set_title(title)
     else:
-        ax1.set_title(f"CPU Throughput Heatmap")
+        ax1.set_title("CPU Throughput Heatmap")
 
     # Duration ratio plot
     ETC_COLOR = "#333e48"
@@ -3518,7 +3518,7 @@ def create_scheduling_duration_and_interval_analysis(
     df["dur_rank"] = df["name"].map(thread_index)
     df.sort_values(by=["dur_rank"], inplace=True)
 
-    uxs = UxStyler()
+    UxStyler()
     thread_scaling_factor = 1
     thread_axis_width = len(threads) * thread_scaling_factor * 0.3
     fig, ax = plt.subplots(
