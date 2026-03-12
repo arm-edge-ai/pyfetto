@@ -10,7 +10,6 @@ one single CPU found" by constructing synthetic DataFrames with duplicate
 """
 
 import pandas as pd
-import pytest
 
 from pyfetto.perfetto_parser.thread import (
     calculate_thread_time_and_freq_cluster_residency_bounded,
@@ -43,9 +42,6 @@ def _make_freq_df_with_duplicates():
     )
 
 
-@pytest.mark.xfail(
-    reason="UXPERF-3729: duplicate freq timestamps not yet handled", strict=True
-)
 def test_duplicate_freq_timestamps_does_not_crash():
     """calculate_thread_time_and_freq_cluster_residency_bounded should handle
     duplicate frequency timestamps gracefully instead of raising AssertionError."""
