@@ -10,7 +10,7 @@ import intervaltree as ivt
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
-from pyfetto.perfetto_parser.utils import get_present_cpus
+from pyfetto.perfetto_parser.utils import get_present_cpus, resolve_timestamps
 from pyfetto.perfetto_parser.idle_freq import (
     get_raw_idle_and_freq_residency_info,
     calculate_idle_and_freq_residency_activity_for_cpu_bounded,
@@ -50,24 +50,6 @@ def _fetch_power_rails_cpu_energy(trace_filename, trace_processor=None):
     """Fetch raw CPU energy data from power rails."""
     return run_query(
         trace_filename, "power_rails_cpu_energy", trace_processor=trace_processor
-    )
-
-
-def _fetch_start_ts(trace_filename, trace_processor=None):
-    """Fetch the trace start timestamp."""
-    return (
-        run_query(trace_filename, "start_ts", trace_processor=trace_processor)
-        .iloc[0]
-        .start_ts
-    )
-
-
-def _fetch_end_ts(trace_filename, trace_processor=None):
-    """Fetch the trace end timestamp."""
-    return (
-        run_query(trace_filename, "end_ts", trace_processor=trace_processor)
-        .iloc[0]
-        .end_ts
     )
 
 
@@ -642,14 +624,16 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
               cluster = which cluster this slice ran on.
     """
 
+    # Fetch raw idle+freq data once, reused by power and OPP calculations
+    if raw_idle_and_freq_residency is None:
+        raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
+            trace_filename, trace_processor=trace_processor
+        )
+
     # 01. utility to find energy used within a slice
     if power_activity_per_cpu is not None:
         cpu_power_df = power_activity_per_cpu
     elif energy_and_power_activity_per_cluster is not None:
-        if raw_idle_and_freq_residency is None:
-            raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
-                trace_filename, trace_processor=trace_processor
-            )
         cpu_power_df = calculate_power_activity_per_cpu(
             trace_filename,
             cluster_map,
@@ -658,10 +642,6 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             energy_and_power_activity_per_cluster=energy_and_power_activity_per_cluster,
         )
     else:
-        if raw_idle_and_freq_residency is None:
-            raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
-                trace_filename, trace_processor=trace_processor
-            )
         energy_and_power_activity_per_cluster = (
             calculate_energy_and_power_activity_per_cluster(
                 trace_filename, cluster_map, trace_processor=trace_processor
@@ -675,18 +655,12 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             energy_and_power_activity_per_cluster=energy_and_power_activity_per_cluster,
         )
     # 02. utility to find OPP within a slice
-    if ts_start is None:
-        ts_start = _fetch_start_ts(trace_filename, trace_processor=trace_processor)
-    if ts_end is None:
-        ts_end = _fetch_end_ts(trace_filename, trace_processor=trace_processor)
+    ts_start, ts_end = resolve_timestamps(
+        trace_filename, ts_start, ts_end, trace_processor
+    )
 
-    if raw_idle_and_freq_residency is None:
-        raw_freq_df = get_raw_idle_and_freq_residency_info(
-            trace_filename, trace_processor=trace_processor
-        )
-    else:
-        raw_freq_df = raw_idle_and_freq_residency
-    cpu_ids = get_present_cpus(trace_filename, trace_processor=trace_processor)
+    raw_freq_df = raw_idle_and_freq_residency
+    cpu_ids = get_present_cpus(raw_trace=raw_freq_df)
 
     freq_df_list = []
     for cpu_id in cpu_ids:

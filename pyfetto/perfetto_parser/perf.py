@@ -9,7 +9,13 @@ import pandas as pd
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
-from pyfetto.perfetto_parser.utils import get_cluster, get_present_cpus
+from pyfetto.perfetto_parser.utils import (
+    get_cluster,
+    fetch_cpufreq_counter,
+    fetch_cpuidle_counter,
+    fetch_cpufreq_and_cpuidle_counters,
+    resolve_timestamps,
+)
 from pyfetto.perfetto_parser.cli_registry import cli_function
 
 
@@ -23,11 +29,12 @@ def _get_pmu_samples(
     return run_query(trace_filename, "pmu_samples", trace_processor=trace_processor)
 
 
-# Returns the sampled frequency of each cpu, at a certain timestsamp
+# Returns the sampled frequency of each cpu, at a certain timestamp
 def _get_freq_samples(
     trace_filename: str, trace_processor: TraceProcessor | None = None
 ):
-    return run_query(trace_filename, "cpufreq_samples", trace_processor=trace_processor)
+    df = fetch_cpufreq_counter(trace_filename, trace_processor=trace_processor)
+    return df.rename(columns={"value": "freq"})
 
 
 # Returns all thread utids and names, along with the total time they ran
@@ -50,23 +57,6 @@ def _get_thread_sched_out_samples(
     )
 
 
-def _fetch_cpufreq_counter(trace_filename, trace_processor=None):
-    """Fetch CPU frequency counter events."""
-    return run_query(trace_filename, "cpufreq_counter", trace_processor=trace_processor)
-
-
-def _fetch_cpuidle_counter(trace_filename, trace_processor=None):
-    """Fetch CPU idle counter events."""
-    return run_query(trace_filename, "cpuidle_counter", trace_processor=trace_processor)
-
-
-def _fetch_cpuidle_counter_with_name(trace_filename, trace_processor=None):
-    """Fetch CPU idle counter events with names."""
-    return run_query(
-        trace_filename, "cpuidle_counter_with_name", trace_processor=trace_processor
-    )
-
-
 def _fetch_inst_retired_pmu(trace_filename, trace_processor=None):
     """Fetch instruction retired PMU counter."""
     return run_query(
@@ -82,24 +72,6 @@ def _fetch_ftrace_event_util(trace_filename, name, key, trace_processor=None):
         trace_processor=trace_processor,
         name=name,
         key=key,
-    )
-
-
-def _fetch_start_ts(trace_filename, trace_processor=None):
-    """Fetch the trace start timestamp."""
-    return (
-        run_query(trace_filename, "start_ts", trace_processor=trace_processor)
-        .iloc[0]
-        .start_ts
-    )
-
-
-def _fetch_end_ts(trace_filename, trace_processor=None):
-    """Fetch the trace end timestamp."""
-    return (
-        run_query(trace_filename, "end_ts", trace_processor=trace_processor)
-        .iloc[0]
-        .end_ts
     )
 
 
@@ -882,22 +854,22 @@ def get_cpu_utility_activity(
 
     # 1. Obtain utility information for any CPU at any time
     # Find starting and ending time
-    if ts_start is not None and ts_end is None:
-        logging.warning(
-            "No end timestamp information provided, inferring automatically from trace"
+    if ts_start is None or ts_end is None:
+        if ts_start is not None:
+            logging.warning(
+                "No end timestamp information provided, inferring automatically from trace"
+            )
+        elif ts_end is not None:
+            logging.warning(
+                "No start timestamp information provided, inferring automatically from trace"
+            )
+        else:
+            logging.warning(
+                "No start and stop timestamp information provided, inferring automatically from trace"
+            )
+        ts_start, ts_end = resolve_timestamps(
+            trace_filename, ts_start, ts_end, trace_processor
         )
-        ts_end = _fetch_end_ts(trace_filename, trace_processor=trace_processor)
-    elif ts_start is None and ts_end is not None:
-        logging.warning(
-            "No start timestamp information provided, inferring automatically from trace"
-        )
-        ts_start = _fetch_start_ts(trace_filename, trace_processor=trace_processor)
-    else:
-        logging.warning(
-            "No start and stop timestamp information provided, inferring automatically from trace"
-        )
-        ts_start = _fetch_start_ts(trace_filename, trace_processor=trace_processor)
-        ts_end = _fetch_end_ts(trace_filename, trace_processor=trace_processor)
 
     # Obtain raw utility information
     raw_util_dfs = []
@@ -913,7 +885,7 @@ def get_cpu_utility_activity(
     raw_util_dfs = _prepare_utility_dfs(raw_util_dfs, util_ftrace_event_list)
 
     # Get raw idle information
-    raw_idle_df = _fetch_cpuidle_counter_with_name(
+    raw_idle_df = fetch_cpuidle_counter(
         trace_filename,
         trace_processor=trace_processor,
     )
@@ -944,18 +916,13 @@ def get_cpu_throughput_activity(
       mips_sum (CPU througput of whole chipset within the time range),
     """
 
-    # Query for necessary data and check
-    raw_freq_df = _fetch_cpufreq_counter(
+    # Query for necessary data and check — single combined query for both
+    raw_freq_df, raw_idle_df = fetch_cpufreq_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
     )
     assert raw_freq_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
-    )
-
-    raw_idle_df = _fetch_cpuidle_counter(
-        trace_filename,
-        trace_processor=trace_processor,
     )
     assert raw_idle_df.index.size > 0, (
         "Provided trace does not contain any cpuidle information"
@@ -969,26 +936,26 @@ def get_cpu_throughput_activity(
         "Provided trace does not contain any armv8_pmuv3-inst_retired information"
     )
 
-    if ts_start is not None and ts_end is None:
-        logging.warning(
-            "No end timestamp information provided, inferring automatically from trace"
+    if ts_start is None or ts_end is None:
+        if ts_start is not None:
+            logging.warning(
+                "No end timestamp information provided, inferring automatically from trace"
+            )
+        elif ts_end is not None:
+            logging.warning(
+                "No start timestamp information provided, inferring automatically from trace"
+            )
+        else:
+            logging.warning(
+                "No start and stop timestamp information provided, inferring automatically from trace"
+            )
+        ts_start, ts_end = resolve_timestamps(
+            trace_filename, ts_start, ts_end, trace_processor
         )
-        ts_end = _fetch_end_ts(trace_filename, trace_processor=trace_processor)
-    elif ts_start is None and ts_end is not None:
-        logging.warning(
-            "No start timestamp information provided, inferring automatically from trace"
-        )
-        ts_start = _fetch_start_ts(trace_filename, trace_processor=trace_processor)
-    else:
-        logging.warning(
-            "No start and stop timestamp information provided, inferring automatically from trace"
-        )
-        ts_start = _fetch_start_ts(trace_filename, trace_processor=trace_processor)
-        ts_end = _fetch_end_ts(trace_filename, trace_processor=trace_processor)
 
-    # Split into cores
-    present_cpus = get_present_cpus(trace_filename, trace_processor=trace_processor)
-    present_cpus.sort()
+    # Split into cores — derive from already-fetched data to avoid
+    # expensive full ftrace_event scan
+    present_cpus = sorted(set(raw_freq_df["cpu"]) | set(raw_idle_df["cpu"]))
 
     return _compute_throughput_activity(
         raw_freq_df, raw_idle_df, raw_inst_df, present_cpus, ts_start, ts_end

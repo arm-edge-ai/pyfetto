@@ -11,7 +11,7 @@ from pyfetto.perfetto_parser.query_runner import run_query
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
-    get_present_cpus,
+    fetch_cpufreq_counter,
     update_cluster_map,
 )
 from pyfetto.perfetto_parser.cli_registry import cli_function
@@ -34,11 +34,6 @@ def _fetch_sched_thread_activity(trace_filename, trace_processor=None):
     return run_query(
         trace_filename, "sched_thread_activity", trace_processor=trace_processor
     )
-
-
-def _fetch_cpufreq_counter(trace_filename, trace_processor=None):
-    """Fetch CPU frequency counter events."""
-    return run_query(trace_filename, "cpufreq_counter", trace_processor=trace_processor)
 
 
 # ---------------------------------------------------------------------------
@@ -674,7 +669,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         )
 
     # Query for frequency info
-    raw_freq = _fetch_cpufreq_counter(trace_filename, trace_processor)
+    raw_freq = fetch_cpufreq_counter(trace_filename, trace_processor)
     if raw_freq.empty and initial_freqs is None:
         logging.error(
             "No frequency information is present for this trace and initial_freqs was not provided either"
@@ -693,8 +688,9 @@ def get_thread_time_and_freq_cluster_residency_bounded(
             ],
         )
 
-    # Find present CPUs
-    present_cpus = get_present_cpus(trace_filename, trace_processor=trace_processor)
+    # Find present CPUs — derive from already-fetched freq data to avoid
+    # expensive full ftrace_event scan
+    present_cpus = sorted(set(raw_freq["cpu"]))
 
     # Find starting and ending timestamp
     if ts_start is None:

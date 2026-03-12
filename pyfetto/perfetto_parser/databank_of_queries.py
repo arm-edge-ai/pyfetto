@@ -6,6 +6,7 @@ queries = {
     # queries people may wish to use directly
     "start_ts": ("SELECT start_ts FROM trace_bounds"),
     "end_ts": ("SELECT end_ts FROM trace_bounds"),
+    "trace_bounds": ("SELECT start_ts, end_ts FROM trace_bounds"),
     "pid_tgid_map": (
         "SELECT thread.tid AS pid, process.pid AS tgid, process.name AS process_name, thread.name AS thread_name "
         "FROM thread INNER JOIN process USING(upid) ORDER BY thread.tid;"
@@ -108,11 +109,6 @@ queries = {
         "FROM counter c "
         "JOIN perf_counter_track t ON c.track_id = t.id "
         "WHERE counter_name != 'sched/sched_switch'"
-    ),
-    "cpufreq_samples": (
-        "SELECT ts, cpu, value AS freq FROM counter AS c "
-        "JOIN cpu_counter_track AS t ON c.track_id = t.id "
-        "WHERE t.name = 'cpufreq'"
     ),
     "thread_durations": (
         "SELECT SUM(dur) AS duration, t.utid AS utid, "
