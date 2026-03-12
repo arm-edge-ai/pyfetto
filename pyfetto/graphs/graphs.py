@@ -22,11 +22,7 @@ import warnings
 from pyfetto.graphs.uxstyler import UxStyler
 from pyfetto.graphs.censor import validate_rules, clean_rules, censor_thread_df
 from pyfetto.perfetto_parser.utils import update_cluster_map
-
-
-# Gets a list of CPU IDs ("cpu_id") from a DataFrame
-def get_cpu_list_from_dataframe(df, column="cpu_id"):
-    return sorted(df[column].unique().tolist(), key=str)
+from pyfetto.perfetto_parser.idle_freq import prepare_activity_breakdown_for_cores
 
 
 def _handle_plot_display(hide_plot):
@@ -179,7 +175,7 @@ def create_freq_and_idle_graph(
 
         cluster_map = new_cluster_map
 
-    df = _prepare_activity_breakdown_for_cores(activity_breakdown, cluster_map)
+    df = prepare_activity_breakdown_for_cores(activity_breakdown, cluster_map)
 
     font_size = dict()
 
@@ -587,124 +583,6 @@ def create_freq_and_idle_graph(
         else:
             savename = os.path.join(savepath, f"freqcores-{save_filename}.png")
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
-
-
-def _prepare_activity_breakdown_for_cores(activity_breakdown, cluster_map):
-    """
-    activity_breakdown: DataFrame with columns [cpu_id, name, value, dur_s]
-    cluster_map: e.g. {"Cortex-A55": [0,1,2,3], "Cortex-A78": [4,5], "Cortex-X1": [6,7]}
-
-    Returns:
-        DataFrame with:
-          - index = state (freq or idle state)
-          - columns = MultiIndex (cluster, CPUx or type)
-          - values = percentage of total time per state per CPU column
-            (each CPU column sums to ~100 across all rows)
-    """
-    # Early exit
-    if activity_breakdown is None or activity_breakdown.empty:
-        return pd.DataFrame()
-
-    activity_breakdown = activity_breakdown.copy()
-
-    # Standardise columns: value -> state, ensure int state
-    activity_breakdown = activity_breakdown.rename(columns={"value": "state"})
-    activity_breakdown["state"] = activity_breakdown["state"].astype(int)
-
-    # Build / default cluster_map
-    if not cluster_map:
-        cluster_map = {"ALL": get_cpu_list_from_dataframe(activity_breakdown)}
-
-    # Build a DataFrame mapping cpu_id -> cluster
-    cluster_cpu_pairs = []
-    for cluster, cores in cluster_map.items():
-        # For when cores is a list/tuple/set/array of cpu IDs (per-core mode)
-        if isinstance(cores, (list, tuple, set)):
-            for cpu in cores:
-                cluster_cpu_pairs.append((cluster, cpu))
-        else:
-            # For when cores is a single label like "0-3" (per-cluster mode)
-            cluster_cpu_pairs.append((cluster, cores))
-
-    cluster_map_df = pd.DataFrame(
-        [(cpu, cluster) for cluster, cpu in cluster_cpu_pairs],
-        columns=["cpu_id", "cluster"],
-    )
-
-    # Attach cluster info to each row
-    activity_breakdown = activity_breakdown.merge(
-        cluster_map_df, on="cpu_id", how="left"
-    )
-
-    # Aggregate time per (cluster, cpu_id, name, state)
-    match_cols = ["cluster", "cpu_id", "name", "state"]
-    if activity_breakdown.duplicated(subset=match_cols).any():
-        activity_breakdown = activity_breakdown.groupby(match_cols, as_index=False)[
-            "dur_s"
-        ].sum()
-
-    def build_pivot_table_by_type(activity_df, type_name) -> pd.DataFrame:
-        """
-        From the aggregated table, build a wide table for one type:
-        - rows: state
-        - columns: (cluster, CPUx)
-        - extra columns: (cluster, 'type') = type_name
-        """
-        activity_by_type = activity_df[activity_df["name"] == type_name]
-        if activity_by_type.empty:
-            return None
-
-        # Pivot to wide: row index is 'state', multi-index columns are 'cluster' and 'cpu_id', values=dur_s - type_activity_by_cpu
-        type_activity_by_cpu = activity_by_type.pivot_table(
-            index="state",
-            columns=["cluster", "cpu_id"],
-            values="dur_s",
-            fill_value=0.0,
-            aggfunc="sum",
-        )
-
-        # Ensure consistent column set across types, e.g. even if cpu_id has no idle state, that column is still made:
-        type_activity_by_cpu = type_activity_by_cpu.reindex(
-            columns=pd.MultiIndex.from_tuples(cluster_cpu_pairs),
-            fill_value=0.0,
-        )
-
-        # Rename cpu_id -> "CPUx" at level 1
-        type_activity_by_cpu.columns = pd.MultiIndex.from_tuples(
-            [(cluster, f"CPU{cpu}") for cluster, cpu in type_activity_by_cpu.columns]
-        )
-
-        # Sort states for consistency
-        type_activity_by_cpu = type_activity_by_cpu.sort_index()
-
-        # Add (cluster, "type") columns with constant type_name
-        for cluster in type_activity_by_cpu.columns.get_level_values(0).unique():
-            type_activity_by_cpu[(cluster, "type")] = type_name
-
-        return type_activity_by_cpu
-
-    # Build tables for each type
-    freq_result = build_pivot_table_by_type(activity_breakdown, "cpufreq")
-    idle_result = build_pivot_table_by_type(activity_breakdown, "cpuidle")
-    suspend_result = build_pivot_table_by_type(activity_breakdown, "suspend")
-
-    # Drop None tables (if some type is entirely absent)
-    dfs_by_type = [
-        df for df in [freq_result, idle_result, suspend_result] if df is not None
-    ]
-    if not dfs_by_type:
-        return pd.DataFrame()
-
-    # Stack freq / idle / suspend vertically
-    result = pd.concat(dfs_by_type, axis=0)
-
-    # Column-wise normalisation to percentages - number type excludes 'type', and 'state' is not a col
-    cpu_cols = result.select_dtypes(include="number").columns
-
-    # For each CPU column, divide by its column sum so each CPU sums to 100% over all states
-    result[cpu_cols] = result[cpu_cols].div(result[cpu_cols].sum()) * 100.0
-
-    return result
 
 
 def create_cluster_parallelism_graph(
