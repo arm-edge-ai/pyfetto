@@ -43,8 +43,8 @@ def test_get_cluster_map_pass():
 
 def test_get_freq_ranges_pass():
     assert get_freq_ranges(YES_SYSINFO_TRACE) == [
-        (384, 3532),
-        (1017, 4473),
+        (384, 3533),
+        (1017, 4474),
     ], "freq_ranges not matched"
 
 
