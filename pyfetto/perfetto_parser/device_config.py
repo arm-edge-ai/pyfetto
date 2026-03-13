@@ -4,6 +4,7 @@
 
 from typing import Tuple, List, Dict
 import logging
+import math
 
 import pandas as pd
 from perfetto.trace_processor import TraceProcessor
@@ -117,6 +118,8 @@ def get_freq_ranges(
         freq_min = int(freq_scaling.min())
         # Perfetto stores frequencies in kHz; convert to MHz to match
         # the units expected by all graph functions.
-        freq_ranges.append((freq_min // 1000, freq_max // 1000))
+        # Use floor for min and ceil for max so the range fully covers
+        # non-round OPPs (e.g. 3897600 kHz -> max 3898 MHz, not 3897).
+        freq_ranges.append((math.floor(freq_min / 1000), math.ceil(freq_max / 1000)))
 
     return freq_ranges

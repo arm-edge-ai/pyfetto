@@ -1155,7 +1155,11 @@ def create_thread_ipc_graphs(
         )
 
     def select_color(val, max_, min_, cmap):
-        return cmap((val - min_) / (max_ - min_))
+        if max_ == min_:
+            return cmap(1.0)
+        norm = (val - min_) / (max_ - min_)
+        norm = min(max(norm, 0.0), 1.0)
+        return cmap(norm)
 
     LABEL_FONT_SIZE = 22
     bar_width = 0.4
@@ -1579,7 +1583,11 @@ def create_thread_freq_summary_graph(
     r_cluster_colormap.reverse()
 
     def select_color(val, max_, min_, cmap):
-        return cmap((val - min_) / (max_ - min_))
+        if max_ == min_:
+            return cmap(1.0)
+        norm = (val - min_) / (max_ - min_)
+        norm = min(max(norm, 0.0), 1.0)
+        return cmap(norm)
 
     # Calculate graph dimensions
     time_axis_width = (
@@ -1597,6 +1605,14 @@ def create_thread_freq_summary_graph(
     for _cluster, _freqs, _cmap, _freq_ranges in zip(
         r_cluster_seq, r_cluster_freqs, r_cluster_colormap, r_freq_ranges
     ):
+        if _freq_ranges is None:
+            range_min, range_max = (0, 0)
+        else:
+            try:
+                range_min, range_max = _freq_ranges
+            except (TypeError, ValueError):
+                range_min, range_max = (0, 0)
+
         for _freq in _freqs:
             pdf = df_plot[(df_plot["cluster"] == _cluster) & (df_plot["freq"] == _freq)]
             pdf.reset_index(inplace=True)
@@ -1605,7 +1621,7 @@ def create_thread_freq_summary_graph(
                     ax=ax,
                     x=pdf["dur_cum_ms"],
                     y=pdf.index,
-                    color=select_color(_freq, _freq_ranges[1], 0, _cmap),
+                    color=select_color(_freq, range_max, range_min, _cmap),
                     linewidth=0,
                     width=0.75,
                     saturation=1,
@@ -1616,7 +1632,7 @@ def create_thread_freq_summary_graph(
                     ax=ax,
                     y=pdf["dur_cum_ms"],
                     x=pdf.index,
-                    color=select_color(_freq, _freq_ranges[1], 0, _cmap),
+                    color=select_color(_freq, range_max, range_min, _cmap),
                     linewidth=0,
                     width=0.75,
                     saturation=1,
@@ -1658,8 +1674,8 @@ def create_thread_freq_summary_graph(
         _max_freq = max(cluster_freq_list[_cluster])
 
         _colors = [
-            (0, select_color(_min_freq, _max_freq, 0, _cmap)),
-            (1, select_color(_max_freq, _max_freq, 0, _cmap)),
+            (0, select_color(_min_freq, _max_freq, _min_freq, _cmap)),
+            (1, select_color(_max_freq, _max_freq, _min_freq, _cmap)),
         ]
 
         _cm = mpl.colors.LinearSegmentedColormap.from_list("0", _colors)
