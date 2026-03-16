@@ -322,8 +322,6 @@ def _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end):
         & (combined_idle_util_df["ts"] < ts_end)
     ]
 
-    # TODO: Set index as timestamp
-
     return combined_idle_util_df
 
 
