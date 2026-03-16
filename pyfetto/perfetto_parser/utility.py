@@ -22,8 +22,6 @@ def append_df_with_overwrite_check(
     the corresponding warning message in `rows_msgs` will be logged.
     """
 
-    # TODO: add defensive programming if need to be used elsewhere
-
     for data, msg in zip(rows_data, rows_msgs):
         # Check if this row is overwriting something
         query_string = f"ts <= {data['ts']}"
