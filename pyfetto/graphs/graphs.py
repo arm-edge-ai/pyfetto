@@ -3359,8 +3359,7 @@ def create_scheduling_duration_and_interval_analysis(
     filt_thread_df.reset_index(drop=True, inplace=True)
 
     # find interval and duration
-    # TODO: freq_df is just bad naming
-    freq_df_list = []
+    thread_timing_list = []
     for process_name, thread_name in threads_of_interest:
         curr_thread_df = filt_thread_df[
             (filt_thread_df["process_name"] == process_name)
@@ -3389,12 +3388,12 @@ def create_scheduling_duration_and_interval_analysis(
         curr_df = pd.concat([curr_interval_df, curr_duration_df])
         curr_df = curr_df[curr_df["value"] > 0.0]
 
-        freq_df_list.append(curr_df)
+        thread_timing_list.append(curr_df)
 
-    freq_df = pd.concat(freq_df_list)
-    freq_df.reset_index(inplace=True, drop=True)
+    thread_timing_df = pd.concat(thread_timing_list)
+    thread_timing_df.reset_index(inplace=True, drop=True)
 
-    df = freq_df
+    df = thread_timing_df
 
     threads = list(set(df["name"]))
     if keyword_list is not None or sort_y_axis is True:

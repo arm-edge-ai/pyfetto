@@ -117,24 +117,28 @@ def _compute_thread_cluster_residency(
         thread_time["runtime_ms"] / sum(thread_time["runtime_ms"])
     ) * 100.0
 
-    # TODO: There's probably a better way to do this with a pivot table...
-    #
     cpu_breakdowns = sched[["pid", "cpu", "dur"]].groupby(["pid", "cpu"]).sum()
 
     present_cpus = list(set(sched["cpu"]))
     cluster_map = update_cluster_map(cluster_map, present_cpus=present_cpus)
 
-    for index, row in thread_time.iterrows():
-        cpu_breakdown_for_pid = (
-            cpu_breakdowns.loc[[row.pid]] / cpu_breakdowns.loc[[row.pid]].sum() * 100.0
-        )
+    # Map each CPU to its cluster, compute per-pid percentage, then pivot
+    cpu_to_cluster = {}
+    for cluster_name, cpus in cluster_map.items():
+        for cpu in cpus:
+            cpu_to_cluster[cpu] = cluster_name
 
-        for cluster_name, cpus in cluster_map.items():
-            cluster_totals = 0
-            for cpu in cpus:
-                if (row.pid, cpu) in cpu_breakdown_for_pid.index:
-                    cluster_totals += cpu_breakdown_for_pid.loc[(row.pid, cpu)].dur
-            thread_time.loc[index, cluster_name] = cluster_totals
+    cpu_pct = cpu_breakdowns.groupby("pid").transform(lambda x: x / x.sum() * 100.0)
+    cpu_pct = cpu_pct.reset_index()
+    cpu_pct["cluster"] = cpu_pct["cpu"].map(cpu_to_cluster)
+    cluster_pct = cpu_pct.groupby(["pid", "cluster"])["dur"].sum().unstack(fill_value=0)
+
+    thread_time = thread_time.merge(
+        cluster_pct, left_on="pid", right_index=True, how="left"
+    )
+    for cluster_name in cluster_map:
+        if cluster_name in thread_time.columns:
+            thread_time[cluster_name] = thread_time[cluster_name].fillna(0)
 
     # We only care about things that are more than X% of the time.
     if perc_threshold > 0.0:
