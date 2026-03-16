@@ -21,6 +21,19 @@ def append_df_with_overwrite_check(
     the same categories as `cols_overwrite_check`. If earlier data is detected,
     the corresponding warning message in `rows_msgs` will be logged.
     """
+    if len(rows_data) != len(rows_msgs):
+        raise ValueError(
+            f"rows_data ({len(rows_data)}) and rows_msgs ({len(rows_msgs)}) must have the same length"
+        )
+
+    if "ts" not in df.columns:
+        raise ValueError("DataFrame must contain a 'ts' column")
+
+    missing_cols = [c for c in cols_overwrite_check if c not in df.columns]
+    if missing_cols:
+        raise ValueError(
+            f"cols_overwrite_check columns not in DataFrame: {missing_cols}"
+        )
 
     for data, msg in zip(rows_data, rows_msgs):
         # Check if this row is overwriting something
