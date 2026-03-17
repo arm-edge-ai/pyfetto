@@ -321,7 +321,7 @@ def _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end):
         & (combined_idle_util_df["ts"] < ts_end)
     ]
 
-    # TODO: Set index as timestamp
+    combined_idle_util_df.set_index(["ts"], inplace=True)
 
     return combined_idle_util_df
 
@@ -843,8 +843,7 @@ def get_cpu_utility_activity(
     :ts_end: Optional end timestamp in nanoseconds.
 
     This function returns a pandas.DataFrame. For every bit of time, it reports:
-      index (number of row, no meaning),
-      ts (starting timestamp of time range in nanoseconds),
+      ts (index, starting timestamp of time range in nanoseconds),
       {cpu}_util (CPU utility as reported by the scheduler within the time range).
       {cpu}_on (CPU is idle or not within time range),
       dur (duration of time range in nanoseconds),
