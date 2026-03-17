@@ -10,7 +10,7 @@ import numpy as np
 import json
 
 from pyfetto.perfetto_parser import wattson
-from pyfetto.perfetto_parser import query_runner as qr
+import pyfetto.perfetto_parser.query_bank as qb
 
 wattson_estimates_df = pd.DataFrame(
     [
@@ -267,15 +267,15 @@ wattson_metric_over_trace_df = pd.DataFrame(
 def test_wattson_estimates_null_behaviour(monkeypatch, estimates_df):
     TRACE_FILE = "dummy_test.pftrace"
 
-    def new_get_wattson_estimate_data(trace_file, query_name, *args, **kwargs):
-        if trace_file == TRACE_FILE and query_name == "wattson_estimates":
+    def mock_run_query(trace_file, query_sql, *args, **kwargs):
+        if trace_file == TRACE_FILE and query_sql == qb.wattson_estimates:
             return estimates_df
         else:
             raise NotImplementedError("Non wattson query mock")
 
-    monkeypatch.setattr(qr, "run_query", new_get_wattson_estimate_data)
+    monkeypatch.setattr("pyfetto.perfetto_parser.wattson.run_query", mock_run_query)
 
-    data_df = qr.run_query(TRACE_FILE, "wattson_estimates")
+    data_df = mock_run_query(TRACE_FILE, qb.wattson_estimates)
     has_missing = data_df.isna().any().any()
 
     nofill = wattson.get_timestamp_estimates(TRACE_FILE, fill_null=None)

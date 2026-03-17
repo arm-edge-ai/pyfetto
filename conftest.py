@@ -56,7 +56,7 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(scope="session", autouse=True)
 def _backend_override(request):
-    """When --backend api, patch run_query_string to inject a TraceProcessor."""
+    """When --backend api, patch run_query to inject a TraceProcessor."""
     backend = request.config.getoption("--backend")
     if backend != "api":
         yield
@@ -64,16 +64,16 @@ def _backend_override(request):
 
     import pyfetto.perfetto_parser.query_runner as qr
 
-    original = qr.run_query_string
+    original = qr.run_query
 
-    def _api_run_query_string(trace_filename, query_string, trace_processor=None):
+    def _api_run_query(trace_filename, query_string, trace_processor=None):
         if trace_processor is None:
             trace_processor = qr.get_trace_processor(trace_filename)
         return original(trace_filename, query_string, trace_processor=trace_processor)
 
-    qr.run_query_string = _api_run_query_string
+    qr.run_query = _api_run_query
     yield
-    qr.run_query_string = original
+    qr.run_query = original
 
 
 @pytest.fixture

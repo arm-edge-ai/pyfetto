@@ -55,7 +55,8 @@ See [`template.ipynb`](template.ipynb) for a complete walkthrough covering devic
 
 ```python
 from pyfetto.perfetto_parser import complex, frametimeline, device_config
-from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args, run_query_string
+from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto import graphs
 
 perfetto_trace = "path/to/trace.perfetto-trace"
@@ -65,7 +66,7 @@ cluster_map = device_config.get_cluster_map(perfetto_trace)
 frequency_ranges = device_config.get_freq_ranges(perfetto_trace)
 
 # Run a query
-df = run_query(perfetto_trace, "pid_tgid_map")
+df = run_query(perfetto_trace, qb.pid_tgid_map)
 
 # Generate a graph
 thread_summary = complex.get_thread_time_and_cluster_residency_bounded(

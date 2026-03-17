@@ -16,11 +16,11 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from pyfetto.perfetto_parser import databank_of_queries
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.query_runner import (
     get_trace_processor,
-    run_query_string_using_cli_subprocess,
-    run_query_string_using_tp_python_api,
+    run_query_using_cli_subprocess,
+    run_query_using_tp_python_api,
 )
 
 _has_cli_binary = bool(
@@ -41,7 +41,9 @@ TRACE_PATH = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
 
 # Collect only queries without format placeholders (static queries).
 _STATIC_QUERIES = {
-    name: sql for name, sql in databank_of_queries.queries.items() if "{" not in sql
+    name: getattr(qb, name)
+    for name in dir(qb)
+    if not name.startswith("_") and isinstance(getattr(qb, name), str)
 }
 
 
@@ -75,13 +77,11 @@ def test_backend_parity(query_name, trace_processor):
     query_sql = _STATIC_QUERIES[query_name]
 
     # Python API backend
-    df_python = run_query_string_using_tp_python_api(
-        TRACE_PATH, query_sql, trace_processor
-    )
+    df_python = run_query_using_tp_python_api(TRACE_PATH, query_sql, trace_processor)
 
     # CLI subprocess backend -- raises RuntimeError when stdout is empty
     try:
-        df_cli = run_query_string_using_cli_subprocess(TRACE_PATH, query_sql)
+        df_cli = run_query_using_cli_subprocess(TRACE_PATH, query_sql)
     except RuntimeError:
         # CLI backend returns no output for queries with zero rows.
         # The Python API returns an empty DataFrame in that case.

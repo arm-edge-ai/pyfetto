@@ -8,6 +8,7 @@ import pandas as pd
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
@@ -25,14 +26,14 @@ from pyfetto.perfetto_parser.cli_registry import cli_function
 def _fetch_sched_switch_error(trace_filename, trace_processor=None):
     """Check for mismatched sched_switch TIDs."""
     return run_query(
-        trace_filename, "sched_switch_error", trace_processor=trace_processor
+        trace_filename, qb.sched_switch_error, trace_processor=trace_processor
     )
 
 
 def _fetch_sched_thread_activity(trace_filename, trace_processor=None):
     """Fetch raw scheduling thread activity."""
     return run_query(
-        trace_filename, "sched_thread_activity", trace_processor=trace_processor
+        trace_filename, qb.sched_thread_activity, trace_processor=trace_processor
     )
 
 

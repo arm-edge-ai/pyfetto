@@ -9,8 +9,6 @@ import sys
 import tempfile
 from warnings import warn
 
-import pyfetto.perfetto_parser.databank_of_queries as databank_of_queries
-
 import pandas as pd
 
 from collections import namedtuple
@@ -86,7 +84,7 @@ def get_trace_processor(trace_path: str) -> tp.TraceProcessor:
     return _get_trace_processor(filesig)
 
 
-def run_query_string_using_tp_python_api(
+def run_query_using_tp_python_api(
     trace_filename: str, query_string: str, trace_processor: TraceProcessor
 ) -> pd.DataFrame:
     """Run a query on a perfetto trace and return it as a pandas DataFrame
@@ -100,7 +98,7 @@ def run_query_string_using_tp_python_api(
     query = "SELECT pid, tid, thread.name AS thread_name,
         process.name AS process_name
     FROM thread LEFT JOIN process USING(upid)"
-    pyfetto_legacy.run_query_string("my_trace.pftrace", query)
+    pyfetto_legacy.run_query("my_trace.pftrace", query)
     """
     df = trace_processor.query(query_string).as_pandas_dataframe()
     if df.empty:
@@ -125,14 +123,14 @@ def _normalize_null_strings(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def run_query_string(
+def run_query(
     trace_filename: str,
     query_string: str,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     if isinstance(trace_processor, TraceProcessor):
         return _normalize_null_strings(
-            run_query_string_using_tp_python_api(
+            run_query_using_tp_python_api(
                 trace_filename,
                 query_string,
                 trace_processor=trace_processor,
@@ -140,7 +138,7 @@ def run_query_string(
         )
 
     return _normalize_null_strings(
-        run_query_string_using_cli_subprocess(trace_filename, query_string)
+        run_query_using_cli_subprocess(trace_filename, query_string)
     )
 
 
@@ -249,7 +247,7 @@ def get_trace_processor_shell_binary_command():
     return binary
 
 
-def run_query_string_using_cli_subprocess(
+def run_query_using_cli_subprocess(
     trace_filename: str, query_string: str
 ) -> pd.DataFrame:
     """Run a query on a perfetto trace and return it as a pandas DataFrame
@@ -260,7 +258,7 @@ def run_query_string_using_cli_subprocess(
     For example:
 
     query = "SELECT pid, tid, thread.name AS thread_name, process.name AS process_name FROM thread LEFT JOIN process USING(upid)"
-    pyfetto.run_query_string("my_trace.pftrace", query)
+    pyfetto.run_query("my_trace.pftrace", query)
     """
     binary = get_trace_processor_shell_binary_command()
 
@@ -311,31 +309,3 @@ def run_query_string_using_cli_subprocess(
             raise exc
 
         return df
-
-
-def run_query(
-    trace_filename, query_name, trace_processor: TraceProcessor | None = None
-):
-    query_string = databank_of_queries.queries.get(query_name, None)
-
-    if query_string is None:
-        raise RuntimeError("No query found with name '{}'".format(query_name))
-
-    return run_query_string(
-        trace_filename, query_string, trace_processor=trace_processor
-    )
-
-
-def run_query_with_args(
-    trace_filename, query_name, trace_processor: TraceProcessor | None = None, **kwargs
-):
-    query = databank_of_queries.queries.get(query_name, None)
-
-    if query is None:
-        raise RuntimeError("No query found with name '{}'".format(query_name))
-
-    expanded_query = query.format(**kwargs)
-
-    return run_query_string(
-        trace_filename, expanded_query, trace_processor=trace_processor
-    )

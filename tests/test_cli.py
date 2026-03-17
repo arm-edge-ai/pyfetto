@@ -172,10 +172,10 @@ class TestQueryCommand:
         assert "|1|2|" in content
 
     def test_query_with_args(self):
-        """--args flag is forwarded to run_query_with_args."""
+        """--args flag builds parameterized SQL via query_bank and runs it."""
         fake_df = pd.DataFrame({"pid": [100]})
 
-        with patch("pyfetto.cli.run_query_with_args", return_value=fake_df) as mock_rqa:
+        with patch("pyfetto.cli.run_query", return_value=fake_df) as mock_rq:
             result = runner.invoke(
                 app,
                 [
@@ -190,10 +190,11 @@ class TestQueryCommand:
             )
 
         assert result.exit_code == 0, result.output
-        mock_rqa.assert_called_once()
-        _, kwargs = mock_rqa.call_args
-        assert kwargs["start"] == "100"
-        assert kwargs["end"] == "200"
+        mock_rq.assert_called_once()
+        call_args = mock_rq.call_args
+        query_sql = call_args[0][1]
+        assert "100" in query_sql
+        assert "200" in query_sql
 
     def test_query_with_malformed_args_exits_with_error(self):
         """--args with missing '=' gives a clear error."""

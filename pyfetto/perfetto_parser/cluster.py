@@ -9,6 +9,7 @@ import pandas as pd
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 from pyfetto.perfetto_parser.utils import (
     BACK_FROM_IDLE_VALUE,
@@ -258,13 +259,13 @@ def get_cluster_utilisation_timeline_bounded(
             logging.error("mismatched_sched_switch_tids error detected. Exiting...")
             return pd.DataFrame()
         ftr_event = "sched_switch"
-        query_name = "sched_switch_ftrace"
+        query_sql = qb.sched_switch_ftrace
     else:
         # TODO: In this case, do we need to check change to the same idle state?
         ftr_event = "cpu_idle"
-        query_name = "cpuidle_counter_with_name"
+        query_sql = qb.cpuidle_counter_with_name
 
-    sched = run_query(trace_filename, query_name, trace_processor=trace_processor)
+    sched = run_query(trace_filename, query_sql, trace_processor=trace_processor)
     if sched.empty:
         logging.warning(f"The trace does not contain {ftr_event} events.")
         return sched

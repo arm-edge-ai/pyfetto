@@ -16,11 +16,10 @@ import pandas as pd
 import typer
 from dotenv import load_dotenv
 
-from pyfetto.perfetto_parser.databank_of_queries import queries
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.query_runner import (
     get_trace_processor,
     run_query,
-    run_query_with_args,
 )
 
 # Importing complex triggers the star-imports which register @cli_function
@@ -57,15 +56,24 @@ class Backend(str, Enum):
 
 
 def _get_available_queries():
-    """Get sorted list of available simple queries and their arguments."""
-    available = sorted([q for q in queries.keys() if not q.startswith("_")])
-    available_args = {}
-    for query_name in available:
-        query = queries[query_name]
-        matches = FORMATTER_REGEX.findall(query)
-        if matches:
-            available_args[query_name] = [m[1:-1] for m in matches]
-    return available, available_args
+    """Get sorted list of available queries and their arguments.
+
+    Simple queries (module-level strings) have no args.
+    Parameterized queries (functions) have args derived from their signature.
+    """
+    simple = {}
+    parameterized = {}
+    for name in sorted(dir(qb)):
+        if name.startswith("_"):
+            continue
+        attr = getattr(qb, name)
+        if isinstance(attr, str):
+            simple[name] = None
+        elif callable(attr):
+            sig = inspect.signature(attr)
+            parameterized[name] = list(sig.parameters.keys())
+    available = sorted(list(simple.keys()) + list(parameterized.keys()))
+    return available, parameterized
 
 
 def _get_available_complex_queries():
@@ -266,12 +274,13 @@ def query(
             typer.echo(f"Complex query '{query_name}' not found")
             raise typer.Exit(code=1)
         df = meta.func(input_file, trace_processor=trace_processor)
-    elif query_args:
-        df = run_query_with_args(
-            input_file, query_name, trace_processor=trace_processor, **query_args
-        )
     elif query_name in available_queries:
-        df = run_query(input_file, query_name, trace_processor=trace_processor)
+        attr = getattr(qb, query_name)
+        if callable(attr):
+            sql = attr(**query_args)
+        else:
+            sql = attr
+        df = run_query(input_file, sql, trace_processor=trace_processor)
     else:
         typer.echo(f"Query '{query_name}' not found")
         raise typer.Exit(code=1)

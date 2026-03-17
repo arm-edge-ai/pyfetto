@@ -86,8 +86,9 @@ See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
 | Unit | Synthetic DataFrames (fake data) | Always (fast, local + CI) |
 | Integration | Real Perfetto trace files | On-demand with `--run-integration` |
 
-**Prefer unit tests.** Mock `run_query()` or `run_query_with_args()` to avoid needing trace files.
-All SQL queries are centralised in `databank_of_queries.py` and accessed by name.
+**Prefer unit tests.** Mock `run_query()` to avoid needing trace files.
+All SQL queries are defined in `query_bank.py` as module-level strings (simple queries)
+or typed functions (parameterized queries), giving full LSP/Pylance support.
 
 ### Writing Parametrized Tests
 
@@ -130,29 +131,23 @@ test_update_cluster_map[empty_cpus_returns_empty] PASSED
 Use `monkeypatch` to avoid needing trace files in unit tests:
 
 ```python
+import pyfetto.perfetto_parser.query_bank as qb
+
 def test_get_power_rails(monkeypatch):
-    # Mock run_query to return counter track names
-    def mock_run_query(trace_filename, query_name, trace_processor=None):
-        if query_name == "counter_track_names":
+    # Mock run_query to return data based on the SQL string
+    def mock_run_query(trace_filename, query_sql, trace_processor=None):
+        if query_sql == qb.counter_track_names:
             return pd.DataFrame({"name": ["power.rails.cpu"]})
-        raise ValueError(f"Unexpected query: {query_name}")
-
-    # Mock run_query_with_args to return per-rail energy data
-    def mock_run_query_with_args(trace_filename, query_name, trace_processor=None, **kwargs):
-        if query_name == "energy_rail_by_name":
+        if query_sql == qb.energy_rail_by_name(rail_name="power.rails.cpu"):
             return pd.DataFrame([
-                {"ts": 1_000_000_000, "name": kwargs["rail_name"], "value": 0},
-                {"ts": 2_000_000_000, "name": kwargs["rail_name"], "value": 1_000_000},
+                {"ts": 1_000_000_000, "name": "power.rails.cpu", "value": 0},
+                {"ts": 2_000_000_000, "name": "power.rails.cpu", "value": 1_000_000},
             ])
-        raise ValueError(f"Unexpected query: {query_name}")
+        raise ValueError(f"Unexpected query: {query_sql}")
 
     monkeypatch.setattr(
-        "pyfetto.perfetto_parser.complex.run_query",
+        "pyfetto.perfetto_parser.power.run_query",
         mock_run_query,
-    )
-    monkeypatch.setattr(
-        "pyfetto.perfetto_parser.complex.run_query_with_args",
-        mock_run_query_with_args,
     )
 
     result = get_power_rails("dummy.pftrace")

@@ -10,6 +10,7 @@ import pandas as pd
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 
 
 def _valid(series: pd.Series) -> bool:
@@ -34,7 +35,7 @@ def get_device_build(trace: str, trace_processor: TraceProcessor | None = None) 
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
-    df = run_query(trace, "machine_build_fingerprint", trace_processor=trace_processor)
+    df = run_query(trace, qb.machine_build_fingerprint, trace_processor=trace_processor)
     if df.empty or (not _valid(df.android_build_fingerprint)):
         raise ValueError(
             "get_device_fingerprint: provided trace does not have "
@@ -53,7 +54,7 @@ def get_cluster_map(
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
     """
 
-    df = run_query(trace, "cpu_cluster_info", trace_processor=trace_processor)
+    df = run_query(trace, qb.cpu_cluster_info, trace_processor=trace_processor)
     if df.empty or not _valid(df.processor):
         raise ValueError(
             "get_cluster_map: provided trace has missing values in cpu table,"
@@ -95,7 +96,7 @@ def get_freq_ranges(
     """
 
     df = run_query(
-        trace, "cpu_available_freq_by_cluster", trace_processor=trace_processor
+        trace, qb.cpu_available_freq_by_cluster, trace_processor=trace_processor
     )
     if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.freq)):
         raise ValueError(
