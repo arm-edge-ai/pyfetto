@@ -3,17 +3,15 @@
 # found in the LICENSE file.
 from perfetto.trace_processor import TraceProcessor
 
-from pyfetto.perfetto_parser.query_runner import (
-    run_query,
-    run_query_with_args,
-)
+from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 
 
 def get_renderer_lifetime_bounds(
     trace_filename, trace_processor: TraceProcessor | None = None
 ):
     pid_tgid_map = run_query(
-        trace_filename, "pid_tgid_map", trace_processor=trace_processor
+        trace_filename, qb.pid_tgid_map, trace_processor=trace_processor
     )
 
     # Find the CrRendererMain thread
@@ -22,21 +20,19 @@ def get_renderer_lifetime_bounds(
     renderer_pid = thread_candidates.iloc[0].pid
 
     # We need the UTID to find all of the scheduling slices for that thread.
-    renderer_utid = run_query_with_args(
+    renderer_utid = run_query(
         trace_filename,
-        "thread_utid_by_tid",
+        qb.thread_utid_by_tid(tid=renderer_pid),
         trace_processor=trace_processor,
-        tid=renderer_pid,
     )
 
     assert len(renderer_utid) == 1
     renderer_utid = renderer_utid.iloc[0].utid
 
-    renderer_slices = run_query_with_args(
+    renderer_slices = run_query(
         trace_filename,
-        "sched_by_utid",
+        qb.sched_by_utid(utid=renderer_utid),
         trace_processor=trace_processor,
-        utid=renderer_utid,
     )
 
     # Okay, here's where the magic heuristics come in!
@@ -76,10 +72,8 @@ def get_cputime_within_renderer_lifetime(
     ts_start, ts_end = get_renderer_lifetime_bounds(
         trace_filename, trace_processor=trace_processor
     )
-    return run_query_with_args(
+    return run_query(
         trace_filename,
-        "thread_cpu_runtime_ms_bounded",
+        qb.thread_cpu_runtime_ms_bounded(start=ts_start, end=ts_end),
         trace_processor=trace_processor,
-        start=ts_start,
-        end=ts_end,
     )

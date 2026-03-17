@@ -3,20 +3,15 @@
 # found in the LICENSE file.
 
 __all__ = [
-    "run_query_string",
     "run_query",
-    "run_query_with_args",
     "complex",
     "frametimeline",
     "query_runner",
+    "query_bank",
 ]
 
-from pyfetto.perfetto_parser.query_runner import (
-    run_query_string,
-    run_query,
-    run_query_with_args,
-)
-from pyfetto.perfetto_parser import complex, frametimeline, query_runner
+from pyfetto.perfetto_parser.query_runner import run_query
+from pyfetto.perfetto_parser import complex, frametimeline, query_runner, query_bank
 
 _plugin_parsers_loaded = False
 

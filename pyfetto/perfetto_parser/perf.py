@@ -8,7 +8,8 @@ import pandas as pd
 
 from perfetto.trace_processor import TraceProcessor
 
-from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
+from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
     fetch_cpufreq_counter,
@@ -26,7 +27,7 @@ from pyfetto.perfetto_parser.cli_registry import cli_function
 def _get_pmu_samples(
     trace_filename: str, trace_processor: TraceProcessor | None = None
 ):
-    return run_query(trace_filename, "pmu_samples", trace_processor=trace_processor)
+    return run_query(trace_filename, qb.pmu_samples, trace_processor=trace_processor)
 
 
 # Returns the sampled frequency of each cpu, at a certain timestamp
@@ -43,7 +44,7 @@ def _get_thread_durations(
     trace_filename: str, trace_processor: TraceProcessor | None = None
 ):
     return run_query(
-        trace_filename, "thread_durations", trace_processor=trace_processor
+        trace_filename, qb.thread_durations, trace_processor=trace_processor
     )
 
 
@@ -53,25 +54,23 @@ def _get_thread_sched_out_samples(
     trace_filename: str, trace_processor: TraceProcessor | None = None
 ):
     return run_query(
-        trace_filename, "thread_sched_out_samples", trace_processor=trace_processor
+        trace_filename, qb.thread_sched_out_samples, trace_processor=trace_processor
     )
 
 
 def _fetch_inst_retired_pmu(trace_filename, trace_processor=None):
     """Fetch instruction retired PMU counter."""
     return run_query(
-        trace_filename, "inst_retired_pmu", trace_processor=trace_processor
+        trace_filename, qb.inst_retired_pmu, trace_processor=trace_processor
     )
 
 
 def _fetch_ftrace_event_util(trace_filename, name, key, trace_processor=None):
     """Fetch utility ftrace event data."""
-    return run_query_with_args(
+    return run_query(
         trace_filename,
-        "ftrace_event_util",
+        qb.ftrace_event_util(name=name, key=key),
         trace_processor=trace_processor,
-        name=name,
-        key=key,
     )
 
 

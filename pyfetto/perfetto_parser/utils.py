@@ -8,8 +8,9 @@ from collections import defaultdict
 
 from perfetto.trace_processor import TraceProcessor
 
-from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
+from pyfetto.perfetto_parser.query_runner import run_query
 from pyfetto.perfetto_parser.cli_registry import cli_function
+import pyfetto.perfetto_parser.query_bank as qb
 
 BACK_FROM_IDLE_VALUE = 4294967295
 
@@ -68,19 +69,17 @@ def get_offline_cpus(
     but have no scheduling events in sched_slice within the specified time range.
     """
     if ts_start is None and ts_end is None:
-        df = run_query(trace_filename, "offline_cpus", trace_processor=trace_processor)
+        df = run_query(trace_filename, qb.offline_cpus, trace_processor=trace_processor)
     else:
         # Fill in missing bounds from trace
         ts_start, ts_end = resolve_timestamps(
             trace_filename, ts_start, ts_end, trace_processor
         )
 
-        df = run_query_with_args(
+        df = run_query(
             trace_filename,
-            "offline_cpus_bounded",
+            qb.offline_cpus_bounded(ts_start=ts_start, ts_end=ts_end),
             trace_processor=trace_processor,
-            ts_start=ts_start,
-            ts_end=ts_end,
         )
 
     return list(df.cpu) if not df.empty else []
@@ -98,7 +97,7 @@ def get_present_cpus(
     """
     if trace_filename is not None:
         tmp_df = run_query(
-            trace_filename, "ftrace_cpus", trace_processor=trace_processor
+            trace_filename, qb.ftrace_cpus, trace_processor=trace_processor
         )
         if tmp_df.empty:
             logging.warning(
@@ -138,7 +137,7 @@ def resolve_timestamps(
     if ts_start is not None and ts_end is not None:
         return ts_start, ts_end
     row = run_query(
-        trace_filename, "trace_bounds", trace_processor=trace_processor
+        trace_filename, qb.trace_bounds, trace_processor=trace_processor
     ).iloc[0]
     if ts_start is None:
         ts_start = row.start_ts
@@ -149,12 +148,16 @@ def resolve_timestamps(
 
 def fetch_cpufreq_counter(trace_filename, trace_processor=None):
     """Fetch CPU frequency counter events."""
-    return run_query(trace_filename, "cpufreq_counter", trace_processor=trace_processor)
+    return run_query(
+        trace_filename, qb.cpufreq_counter, trace_processor=trace_processor
+    )
 
 
 def fetch_cpuidle_counter(trace_filename, trace_processor=None):
     """Fetch CPU idle counter events."""
-    return run_query(trace_filename, "cpuidle_counter", trace_processor=trace_processor)
+    return run_query(
+        trace_filename, qb.cpuidle_counter, trace_processor=trace_processor
+    )
 
 
 def fetch_cpufreq_and_cpuidle_counters(trace_filename, trace_processor=None):
@@ -164,7 +167,7 @@ def fetch_cpufreq_and_cpuidle_counters(trace_filename, trace_processor=None):
     """
     combined = run_query(
         trace_filename,
-        "cpuidle_and_cpufreq_counter",
+        qb.cpuidle_and_cpufreq_counter,
         trace_processor=trace_processor,
     )
     cpufreq_df = combined.loc[combined["name"] == "cpufreq", ["ts", "cpu", "value"]]

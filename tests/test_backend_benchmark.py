@@ -18,11 +18,11 @@ from pathlib import Path
 
 import pytest
 
-from pyfetto.perfetto_parser import databank_of_queries
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.query_runner import (
     get_trace_processor,
-    run_query_string_using_cli_subprocess,
-    run_query_string_using_tp_python_api,
+    run_query_using_cli_subprocess,
+    run_query_using_tp_python_api,
 )
 
 _has_cli_binary = bool(
@@ -41,7 +41,9 @@ DIR_TRACE = Path(__file__).parent / "traces"
 TRACE_PATH = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
 
 _STATIC_QUERIES = {
-    name: sql for name, sql in databank_of_queries.queries.items() if "{" not in sql
+    name: getattr(qb, name)
+    for name in dir(qb)
+    if not name.startswith("_") and isinstance(getattr(qb, name), str)
 }
 
 
@@ -71,9 +73,9 @@ def test_benchmark_all_queries(trace_processor, capsys):
         sql = _STATIC_QUERIES[name]
 
         _, t_python = _time_call(
-            run_query_string_using_tp_python_api, TRACE_PATH, sql, trace_processor
+            run_query_using_tp_python_api, TRACE_PATH, sql, trace_processor
         )
-        _, t_cli = _time_call(run_query_string_using_cli_subprocess, TRACE_PATH, sql)
+        _, t_cli = _time_call(run_query_using_cli_subprocess, TRACE_PATH, sql)
 
         speedup = t_cli / t_python if t_python > 0 else float("inf")
         results.append((name, t_cli, t_python, speedup))

@@ -9,7 +9,8 @@ from typing import Optional
 import intervaltree as ivt
 from perfetto.trace_processor import TraceProcessor
 
-from pyfetto.perfetto_parser.query_runner import run_query, run_query_with_args
+from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utils import get_present_cpus, resolve_timestamps
 from pyfetto.perfetto_parser.idle_freq import (
     get_raw_idle_and_freq_residency_info,
@@ -32,24 +33,23 @@ logger = logging.getLogger(__name__)
 def _fetch_counter_track_names(trace_filename, trace_processor=None):
     """Fetch counter track names from the trace."""
     return run_query(
-        trace_filename, "counter_track_names", trace_processor=trace_processor
+        trace_filename, qb.counter_track_names, trace_processor=trace_processor
     )
 
 
 def _fetch_energy_rail_by_name(trace_filename, rail_name, trace_processor=None):
     """Fetch energy data for a specific rail."""
-    return run_query_with_args(
+    return run_query(
         trace_filename,
-        "energy_rail_by_name",
+        qb.energy_rail_by_name(rail_name=rail_name),
         trace_processor=trace_processor,
-        rail_name=rail_name,
     )
 
 
 def _fetch_power_rails_cpu_energy(trace_filename, trace_processor=None):
     """Fetch raw CPU energy data from power rails."""
     return run_query(
-        trace_filename, "power_rails_cpu_energy", trace_processor=trace_processor
+        trace_filename, qb.power_rails_cpu_energy, trace_processor=trace_processor
     )
 
 

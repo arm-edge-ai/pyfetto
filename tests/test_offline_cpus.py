@@ -47,7 +47,9 @@ class TestGetOfflineCpus:
         # Get trace start time to use as ts_start
         from pyfetto import perfetto_parser
 
-        start_ts = perfetto_parser.run_query(CPU_OFFLINE_TRACE, "start_ts").iloc[0, 0]
+        start_ts = perfetto_parser.run_query(
+            CPU_OFFLINE_TRACE, perfetto_parser.query_bank.start_ts
+        ).iloc[0, 0]
 
         result = complex_module.get_offline_cpus(CPU_OFFLINE_TRACE, ts_start=start_ts)
         assert result == EXPECTED_OFFLINE_CPUS
@@ -56,7 +58,9 @@ class TestGetOfflineCpus:
         """Test with ts_end parameter only."""
         from pyfetto import perfetto_parser
 
-        end_ts = perfetto_parser.run_query(CPU_OFFLINE_TRACE, "end_ts").iloc[0, 0]
+        end_ts = perfetto_parser.run_query(
+            CPU_OFFLINE_TRACE, perfetto_parser.query_bank.end_ts
+        ).iloc[0, 0]
 
         result = complex_module.get_offline_cpus(CPU_OFFLINE_TRACE, ts_end=end_ts)
         assert result == EXPECTED_OFFLINE_CPUS
@@ -65,8 +69,12 @@ class TestGetOfflineCpus:
         """Test with both ts_start and ts_end parameters."""
         from pyfetto import perfetto_parser
 
-        start_ts = perfetto_parser.run_query(CPU_OFFLINE_TRACE, "start_ts").iloc[0, 0]
-        end_ts = perfetto_parser.run_query(CPU_OFFLINE_TRACE, "end_ts").iloc[0, 0]
+        start_ts = perfetto_parser.run_query(
+            CPU_OFFLINE_TRACE, perfetto_parser.query_bank.start_ts
+        ).iloc[0, 0]
+        end_ts = perfetto_parser.run_query(
+            CPU_OFFLINE_TRACE, perfetto_parser.query_bank.end_ts
+        ).iloc[0, 0]
 
         result = complex_module.get_offline_cpus(
             CPU_OFFLINE_TRACE, ts_start=start_ts, ts_end=end_ts
@@ -77,8 +85,12 @@ class TestGetOfflineCpus:
         """Test with a subset of the trace time range."""
         from pyfetto import perfetto_parser
 
-        start_ts = perfetto_parser.run_query(CPU_OFFLINE_TRACE, "start_ts").iloc[0, 0]
-        end_ts = perfetto_parser.run_query(CPU_OFFLINE_TRACE, "end_ts").iloc[0, 0]
+        start_ts = perfetto_parser.run_query(
+            CPU_OFFLINE_TRACE, perfetto_parser.query_bank.start_ts
+        ).iloc[0, 0]
+        end_ts = perfetto_parser.run_query(
+            CPU_OFFLINE_TRACE, perfetto_parser.query_bank.end_ts
+        ).iloc[0, 0]
         mid_ts = (start_ts + end_ts) // 2
 
         # First half

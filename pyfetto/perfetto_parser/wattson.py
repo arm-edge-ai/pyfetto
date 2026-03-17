@@ -11,6 +11,8 @@ import json
 from perfetto.trace_processor import TraceProcessor
 
 import pyfetto.perfetto_parser.query_runner as qr
+from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 
 
 def get_timestamp_estimates(
@@ -32,8 +34,8 @@ def get_timestamp_estimates(
         dsu_scu_mw: object
         gpu_mw: object
     """
-    estimates_df = qr.run_query(
-        trace_file, "wattson_estimates", trace_processor=trace_processor
+    estimates_df = run_query(
+        trace_file, qb.wattson_estimates, trace_processor=trace_processor
     )
 
     if fill_null is None:

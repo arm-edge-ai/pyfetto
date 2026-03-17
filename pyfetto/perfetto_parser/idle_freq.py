@@ -10,6 +10,7 @@ from typing import Optional
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 from pyfetto.perfetto_parser.utils import (
     BACK_FROM_IDLE_VALUE,
@@ -671,11 +672,11 @@ def get_raw_idle_and_freq_residency_info(
     Returns a pandas DataFrame.
     """
     raw_trace = run_query(
-        trace_filename, "cpuidle_and_cpufreq_counter", trace_processor=trace_processor
+        trace_filename, qb.cpuidle_and_cpufreq_counter, trace_processor=trace_processor
     )
 
     suspend_df = run_query(
-        trace_filename, "suspend_resume_slices", trace_processor=trace_processor
+        trace_filename, qb.suspend_resume_slices, trace_processor=trace_processor
     )
     if len(suspend_df) != 0:
         cols = ["ts", "name", "cpu", "value"]

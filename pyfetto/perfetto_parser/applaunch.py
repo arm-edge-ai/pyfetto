@@ -4,13 +4,14 @@
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query
+import pyfetto.perfetto_parser.query_bank as qb
 
 
 def get_applaunch_time_ms(
     trace_filename: str, trace_processor: TraceProcessor | None = None
 ) -> int:
     logcat_entries = run_query(
-        trace_filename, "android_logs", trace_processor=trace_processor
+        trace_filename, qb.android_logs, trace_processor=trace_processor
     )
     fully_drawn_msg = logcat_entries[logcat_entries.msg.str.contains("Fully drawn")]
     str_timestamp = fully_drawn_msg.msg.iloc[0].split()[-1]
