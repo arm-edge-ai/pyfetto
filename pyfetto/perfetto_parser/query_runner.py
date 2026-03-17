@@ -110,12 +110,14 @@ def _normalize_null_strings(df: pd.DataFrame) -> pd.DataFrame:
     """Normalize NULL representations and coerce numeric columns.
 
     The CLI subprocess backend emits SQL NULLs as the literal string
-    ``[NULL]``.  The Python API may return ``None`` values that leave
-    columns as ``object`` dtype.  This helper normalizes both cases so
-    that every backend produces identical DataFrames with proper
-    ``NaN`` and numeric dtypes.
+    ``[NULL]``.  The Python API's ``as_pandas_dataframe()`` serializes
+    ``None`` as the string ``"None"`` rather than a proper NoneType,
+    which leaves columns as ``object`` dtype and causes truthy checks
+    to misbehave.  This helper normalizes both cases so that every
+    backend produces identical DataFrames with proper ``NaN`` and
+    numeric dtypes.
     """
-    df.replace("[NULL]", pd.NA, inplace=True)
+    df.replace({"[NULL]": pd.NA, "None": pd.NA}, inplace=True)
     for col in df.columns:
         converted = pd.to_numeric(df[col], errors="coerce")
         if converted.isna().sum() == df[col].isna().sum():

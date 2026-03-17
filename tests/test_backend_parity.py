@@ -98,7 +98,7 @@ def test_backend_parity(query_name, trace_processor):
     # Replace "[NULL]" with pd.NA, then coerce columns to numeric where
     # possible so both frames are comparable.
     for df in (df_cli, df_python):
-        df.replace("[NULL]", pd.NA, inplace=True)
+        df.replace({"[NULL]": pd.NA, "None": pd.NA}, inplace=True)
         for col in df.columns:
             converted = pd.to_numeric(df[col], errors="coerce")
             if converted.isna().sum() == df[col].isna().sum():
