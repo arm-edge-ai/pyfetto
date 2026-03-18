@@ -17,6 +17,17 @@ def pytest_addoption(parser):
         help="Run integration tests (requires trace_processor_shell and trace files)",
     )
     parser.addoption(
+        "--run-visual",
+        action="store_true",
+        default=False,
+        help="Run visual graph rendering tests (produces PNG artifacts)",
+    )
+    parser.addoption(
+        "--graph-output-dir",
+        default="tests/graph_output",
+        help="Directory for visual graph test PNG output (default: tests/graph_output)",
+    )
+    parser.addoption(
         "--no-plugins",
         action="store_true",
         default=False,
@@ -35,6 +46,10 @@ def pytest_configure(config):
         "markers",
         "integration: requires trace_processor_shell and trace files",
     )
+    config.addinivalue_line(
+        "markers",
+        "visual: graph rendering tests that produce PNG artifacts",
+    )
     if config.getoption("--no-plugins", default=False) or not PLUGINS_DIR.is_dir():
         return
     plugin_test_dirs = [
@@ -45,13 +60,16 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
-    """Skip integration tests unless --run-integration is passed."""
-    if config.getoption("--run-integration"):
-        return
+    """Skip integration/visual tests unless their opt-in flags are passed."""
+    run_integration = config.getoption("--run-integration")
+    run_visual = config.getoption("--run-visual")
     skip_integration = pytest.mark.skip(reason="need --run-integration to run")
+    skip_visual = pytest.mark.skip(reason="need --run-visual to run")
     for item in items:
-        if "integration" in item.keywords:
+        if not run_integration and "integration" in item.keywords:
             item.add_marker(skip_integration)
+        if not run_visual and "visual" in item.keywords:
+            item.add_marker(skip_visual)
 
 
 @pytest.fixture(scope="session", autouse=True)
