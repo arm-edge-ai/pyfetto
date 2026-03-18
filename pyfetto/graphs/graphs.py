@@ -300,7 +300,10 @@ def create_freq_and_idle_graph(
         freq_min = None
         freq_max = None
         if freq_ranges and (cluster + 1) <= len(freq_ranges):
-            freq_min, freq_max = freq_ranges[cluster]
+            freq_min, freq_max = (
+                int(freq_ranges[cluster][0]),
+                int(freq_ranges[cluster][1]),
+            )
             # Validate data against range only if freq_data is not empty (offline cores have no data)
             if not freq_data.empty and any(x != 0 for x in freq_data.index):
                 # ignore 0 vals until we sort that out
@@ -1662,7 +1665,7 @@ def create_thread_freq_summary_graph(
         freq_list = [*present_freqs, *range_freqs]
         freq_list = [
             round(f * FREQ_DISP_FACTOR, FREQ_ROUNDING_FACTOR) for f in freq_list
-        ]  # TODO: force rounding due to inaccurate freq_ranges
+        ]
         freq_list = list(set(freq_list))
         freq_list.sort()
         cluster_freq_list[cluster] = freq_list
