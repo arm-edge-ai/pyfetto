@@ -476,9 +476,18 @@ def _compute_throughput_activity(
         working_df["dur"] = working_df.index
         working_df["dur"] = working_df["dur"].shift(-1) - working_df["dur"] - 1
         working_df["dur"] = working_df["dur"].astype("float64")
+
+        # Compute inst_delta before the NaN filter so that both shift(-1)
+        # operations (dur and inst_delta) produce NaN on the same last row.
+        # This preserves the last valid interval's instruction delta that
+        # would otherwise be lost when the filter drops the trailing row.
+        working_df["inst_delta"] = (
+            working_df["inst_sum"].shift(-1) - working_df["inst_sum"]
+        )  # inst_delta = instructions retired up till the END of the "sampling" range
+
         working_df = working_df[
             working_df.isna().values.any(axis=1) == False
-        ]  # clear initial missing
+        ]  # clear initial missing and trailing row (dur & inst_delta both NaN)
 
         # Calculate "fake" cycles at every interval
         working_df["fcycl"] = (
@@ -489,15 +498,6 @@ def _compute_throughput_activity(
         working_df["fcycl_sum"] = working_df[
             "fcycl"
         ].cumsum()  # fcycle_sum = cycles elapsed up till END of range
-
-        # Restore PMU sampling to their positions
-        # Note: "sampling range" = time in between PMU samplings
-        working_df["inst_delta"] = (
-            working_df["inst_sum"].shift(-1) - working_df["inst_sum"]
-        )  # inst_delta = instructions retired up till the END of the "sampling" range
-        working_df["inst_delta"] = working_df["inst_delta"].replace(
-            np.nan, 0
-        )  # replacing is fine because we ACTUALLY don't have information, TODO: Where is the info missing?
 
         # Extract "fake" cycle sum for each sampling range
         inst_sampling_mask = working_df["inst_delta"] != 0
@@ -517,6 +517,9 @@ def _compute_throughput_activity(
             / working_df.loc[inst_sampling_mask, "fcycl_delta"]
         )
         working_df["ipc"] = working_df["ipc"].bfill()
+        # Trailing rows after the last PMU sampling boundary have no
+        # subsequent IPC to bfill from, so they remain NaN. Zero is the
+        # only safe default (no instructions attributable).
         working_df["ipc"] = working_df["ipc"].replace(np.nan, 0)
 
         # Caculate instructions and MIPS for each duration
