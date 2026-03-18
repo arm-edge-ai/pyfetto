@@ -122,8 +122,23 @@ def _compute_cluster_utilisation(sched, cluster_map, ts_start, ts_end, use_sched
             sched.loc[sched.cpu == cpu, "previous_value"] = previous_value.fillna(
                 fillna
             )
+        # Warn about same-state transitions (treated as no-ops).
+        if (
+            (sched.value == BACK_FROM_IDLE_VALUE)
+            & (sched.previous_value == BACK_FROM_IDLE_VALUE)
+        ).any():
+            logging.warning("Active-to-active cpu_idle transition exists in this trace")
+        if (
+            (sched.value != BACK_FROM_IDLE_VALUE)
+            & (sched.value == sched.previous_value)
+        ).any():
+            logging.warning("Same idle-state cpu_idle transition exists in this trace")
         sched["instant_utilisation"] = 0
-        sched.loc[sched.value == BACK_FROM_IDLE_VALUE, "instant_utilisation"] = 1
+        sched.loc[
+            (sched.value == BACK_FROM_IDLE_VALUE)
+            & (sched.previous_value != BACK_FROM_IDLE_VALUE),
+            "instant_utilisation",
+        ] = 1
         sched.loc[
             (sched.value != BACK_FROM_IDLE_VALUE)
             & (sched.previous_value == BACK_FROM_IDLE_VALUE),
@@ -261,7 +276,6 @@ def get_cluster_utilisation_timeline_bounded(
         ftr_event = "sched_switch"
         query_sql = qb.sched_switch_ftrace
     else:
-        # TODO: In this case, do we need to check change to the same idle state?
         ftr_event = "cpu_idle"
         query_sql = qb.cpuidle_counter_with_name
 
