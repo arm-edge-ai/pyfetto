@@ -85,6 +85,7 @@ See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
 |------|-------------|-------------|
 | Unit | Synthetic DataFrames (fake data) | Always (fast, local + CI) |
 | Integration | Real Perfetto trace files | On-demand with `--run-integration` |
+| Visual | Pickle fixtures + matplotlib rendering | On-demand with `--run-visual` |
 
 **Prefer unit tests.** Mock `run_query()` to avoid needing trace files.
 All SQL queries are defined in `query_bank.py` as module-level strings (simple queries)
@@ -193,15 +194,84 @@ If `plugins/` is not present, plugin tests are skipped automatically -- core tes
 
 Some tests in `tests/test_cli.py` exercise plugin discovery and registration using the real `plugins/` directory. These are marked with `@has_plugins` and skip when the directory is absent.
 
+## Visual Graph Tests
+
+Visual tests render all graph types with different parameter variations and save
+PNGs to `tests/graph_output/<branch>/`. This makes it easy to visually compare
+graph output across branches.
+
+### Running Visual Tests
+
+```bash
+# Run visual tests (outputs to tests/graph_output/<current-branch>/)
+uv run pytest --run-visual tests/test_graphs.py -v
+
+# Custom output directory
+uv run pytest --run-visual --graph-output-dir /tmp/graphs tests/test_graphs.py -v
+```
+
+### A/B Comparison Workflow
+
+The output directory is namespaced by git branch, so you can run the tests on
+two branches and compare the PNGs side by side:
+
+```bash
+# 1. Generate baseline on main
+git checkout main
+uv run pytest --run-visual tests/test_graphs.py
+
+# 2. Generate comparison on feature branch
+git checkout my-feature-branch
+uv run pytest --run-visual tests/test_graphs.py
+
+# 3. Compare outputs
+ls tests/graph_output/main/
+ls tests/graph_output/my-feature-branch/
+```
+
+### Adding a New Graph Test
+
+1. If your graph needs data not already in a pickle, add a generator to
+   `tests/regenerate_pickles.py` and run it:
+   ```bash
+   uv run python tests/regenerate_pickles.py
+   ```
+
+2. Add a parametrized test function to `tests/test_graphs.py`:
+   ```python
+   @pytest.mark.parametrize(
+       ("test_id", "kwargs"),
+       [
+           ("defaults", {}),
+           ("darkmode", {"darkmode": True}),
+       ],
+   )
+   def test_my_new_graph(graph_output_dir, test_id, kwargs):
+       subdir = graph_output_dir / "my_graph"
+       subdir.mkdir(exist_ok=True)
+
+       data = _load_pickle("my-data.pickle")
+       savefig_path = str(subdir / f"my_graph__{test_id}.png")
+
+       create_my_graph(data, savefig_path=savefig_path, **kwargs)
+
+       assert Path(savefig_path).exists()
+   ```
+
+3. Run `uv run pytest --run-visual tests/test_graphs.py -v` to verify.
+
 ## Directory Structure
 
 ```
-conftest.py              # --run-integration, --no-plugins flags, shared fixtures
+conftest.py              # --run-integration, --run-visual, --no-plugins flags, shared fixtures
 tests/
     fixtures.py          # make_cpufreq_timeline(), DummyClusterMap, etc.
     download-traces.py   # Downloads traces from Artifactory
-    traces/              # Trace files (gitignored except .gitkeep)
+    regenerate_pickles.py # Regenerate golden pickle fixtures
+    traces/              # Trace files + pickle fixtures (gitignored except .gitkeep)
+    graph_output/        # Visual test PNG output (gitignored, namespaced by branch)
     test_*.py            # Test files
+    test_graphs.py       # Visual graph regression tests
 plugins/
     */tests/             # Plugin-specific tests (auto-discovered)
 ```

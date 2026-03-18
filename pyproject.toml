@@ -58,4 +58,7 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short -r fExXws"
-markers = ["integration: requires trace files"]
+markers = [
+    "integration: requires trace files",
+    "visual: graph rendering tests that produce PNG artifacts",
+]

@@ -16,5 +16,8 @@ htmlcov/
 pyfetto-pytest-coverage-html.zip
 .venv/
 
+# Visual test output
+tests/graph_output/
+
 # Plugins
 plugins/

@@ -13,10 +13,12 @@ from pathlib import Path
 DIR_TRACE = Path(__file__).parent / "traces"
 
 PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
+PMU_CLUSTER_MAP = {"little": [0, 1, 2, 3], "mid": [4, 5, 6], "big": [7]}
 
 TRACE_CPU_TPUT = str(DIR_TRACE / "pixel9-youtube-cpu-tput.pftrace")
 TRACE_CPU_UTIL = str(DIR_TRACE / "pixel7-youtube-cpu-util.pftrace")
 TRACE_SCHED_POWER = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
+TRACE_PMU = str(DIR_TRACE / "pmu-counters.pftrace")
 
 
 def _dump(obj, name):
@@ -28,13 +30,16 @@ def _dump(obj, name):
 
 def main():
     from pyfetto.perfetto_parser.complex import (
+        calculate_comparison_for_idle_and_frequency_breakdown_bounded,
         get_cluster_parallelism_bounded,
         get_cluster_utilisation_timeline_bounded,
+        get_comparison_thread_time_and_cluster_residency_bounded,
         get_cpu_throughput_activity,
         get_cpu_throughput_max_dict,
         get_cpu_throughput_summary,
         get_cpu_utility_activity,
         get_cpu_utility_summary,
+        get_per_thread_ipc,
         get_present_cpus,
         get_raw_idle_and_freq_residency_info,
         get_per_cpu_idle_and_frequency_breakdown_bounded,
@@ -126,7 +131,38 @@ def main():
     )
     _dump(thread_energy, "thread-energy-residency.pickle")
 
-    print(f"\nDone. 16 pickle fixtures regenerated in {DIR_TRACE}")
+    # --- Comparison fixtures (derived from existing data) ---
+    print("Generating comparison fixtures ...")
+
+    comparison_freq_idle = (
+        calculate_comparison_for_idle_and_frequency_breakdown_bounded(
+            per_cpu_breakdown,
+            per_cpu_breakdown,
+            trace_A_name="Trace_A_",
+            trace_B_name="Trace_B_",
+        )
+    )
+    _dump(comparison_freq_idle, "comparison-freq-idle-breakdown.pickle")
+
+    comparison_thread_res = get_comparison_thread_time_and_cluster_residency_bounded(
+        TRACE_CPU_TPUT,
+        TRACE_CPU_TPUT,
+        PIXEL9_CLUSTER_MAP,
+    )
+    _dump(comparison_thread_res, "comparison-thread-residency.pickle")
+
+    # --- IPC fixture (from pmu-counters.pftrace) ---
+    print("Generating from pmu-counters.pftrace ...")
+
+    ipc_data = get_per_thread_ipc(
+        TRACE_PMU,
+        PMU_CLUSTER_MAP,
+        num_threads=10,
+        epsilon=0.1,
+    )
+    _dump(ipc_data, "ipc-per-thread.pickle")
+
+    print(f"\nDone. Pickle fixtures regenerated in {DIR_TRACE}")
 
 
 if __name__ == "__main__":

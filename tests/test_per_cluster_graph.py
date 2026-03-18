@@ -2,7 +2,11 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-"""Tests for create_freq_and_idle_graph with per_cluster=True."""
+"""Edge-case tests for create_freq_and_idle_graph with per_cluster=True.
+
+These test cluster-map edge cases (missing clusters, single cluster) that
+cannot be exercised with the real pickle-based data in test_graphs.py.
+"""
 
 import matplotlib
 import pandas as pd
@@ -41,22 +45,6 @@ def _make_per_cpu_data(cpu_ids):
     return pd.DataFrame(rows)
 
 
-def test_per_cluster_all_clusters_present():
-    """per_cluster=True works when all clusters have data."""
-    per_cpu = _make_per_cpu_data([0, 1, 4, 5, 6, 7])
-    breakdown = get_per_cluster_idle_and_frequency_breakdown_bounded(
-        per_cpu, CLUSTER_MAP
-    )
-    create_freq_and_idle_graph(
-        breakdown,
-        CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES,
-        per_cluster=True,
-        hide_plot=True,
-        savepath=None,
-    )
-
-
 def test_per_cluster_missing_cluster():
     """per_cluster=True works when some clusters have no trace data."""
     per_cpu = _make_per_cpu_data([0, 1, 4, 5])  # no Cortex-X1 data
@@ -88,23 +76,6 @@ def test_per_cluster_single_cluster():
         CLUSTER_MAP,
         freq_ranges=FREQ_RANGES[:1],
         per_cluster=True,
-        hide_plot=True,
-        savepath=None,
-    )
-
-
-def test_per_cluster_with_idle():
-    """per_cluster=True renders idle states without error."""
-    per_cpu = _make_per_cpu_data([0, 1, 4, 5, 6, 7])
-    breakdown = get_per_cluster_idle_and_frequency_breakdown_bounded(
-        per_cpu, CLUSTER_MAP
-    )
-    create_freq_and_idle_graph(
-        breakdown,
-        CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES,
-        per_cluster=True,
-        show_idle=True,
         hide_plot=True,
         savepath=None,
     )
