@@ -13,10 +13,12 @@ from pathlib import Path
 DIR_TRACE = Path(__file__).parent / "traces"
 
 PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
+PMU_CLUSTER_MAP = {"little": [0, 1, 2, 3], "mid": [4, 5, 6], "big": [7]}
 
 TRACE_CPU_TPUT = str(DIR_TRACE / "pixel9-youtube-cpu-tput.pftrace")
 TRACE_CPU_UTIL = str(DIR_TRACE / "pixel7-youtube-cpu-util.pftrace")
 TRACE_SCHED_POWER = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
+TRACE_PMU = str(DIR_TRACE / "pmu-counters.pftrace")
 
 
 def _dump(obj, name):
@@ -149,18 +151,16 @@ def main():
     )
     _dump(comparison_thread_res, "comparison-thread-residency.pickle")
 
-    # --- IPC fixture (requires PMU data in trace; skip if absent) ---
-    print("Generating IPC fixture ...")
-    try:
-        ipc_data = get_per_thread_ipc(
-            TRACE_CPU_TPUT,
-            PIXEL9_CLUSTER_MAP,
-            num_threads=10,
-            epsilon=0.1,
-        )
-        _dump(ipc_data, "ipc-per-thread.pickle")
-    except Exception as exc:
-        print(f"  skipped ipc-per-thread.pickle ({exc})")
+    # --- IPC fixture (from pmu-counters.pftrace) ---
+    print("Generating from pmu-counters.pftrace ...")
+
+    ipc_data = get_per_thread_ipc(
+        TRACE_PMU,
+        PMU_CLUSTER_MAP,
+        num_threads=10,
+        epsilon=0.1,
+    )
+    _dump(ipc_data, "ipc-per-thread.pickle")
 
     print(f"\nDone. Pickle fixtures regenerated in {DIR_TRACE}")
 

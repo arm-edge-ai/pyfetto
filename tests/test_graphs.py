@@ -60,6 +60,9 @@ DIR_TRACE = Path(__file__).parent / "traces"
 # Generic cluster map matching the test traces (3-cluster ARM big.LITTLE layout).
 CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
 
+# Cluster map for the PMU counters trace (IPC tests).
+PMU_CLUSTER_MAP = {"little": [0, 1, 2, 3], "mid": [4, 5, 6], "big": [7]}
+
 # Approximate capacity values per cluster (for utility heatmap).
 CLUSTER_CAPACITY_MAP = {"A520": 158, "A720": 420, "X4": 580}
 
@@ -110,26 +113,6 @@ def _get_branch_name() -> str:
         return branch.replace("/", "_")
     except (subprocess.CalledProcessError, FileNotFoundError):
         return "unknown"
-
-
-def _make_synthetic_ipc_df() -> pd.DataFrame:
-    """Build a minimal IPC DataFrame for create_thread_ipc_graphs."""
-    rows = []
-    for cluster, cpus in CLUSTER_MAP.items():
-        cpu = cpus[0]
-        for thread in ["render_thread", "worker_thread"]:
-            for ts in range(100, 600, 100):
-                rows.append(
-                    {
-                        "ts": ts,
-                        "cpu": cpu,
-                        "IPC": 0.5 + (ts / 1000),
-                        "freq": 1000000 + cpu * 200000,
-                        "thread_name": thread,
-                        "cluster": cluster,
-                    }
-                )
-    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -410,15 +393,11 @@ def test_thread_ipc_graphs(graph_output_dir, test_id, kwargs):
     subdir = graph_output_dir / "thread_ipc"
     subdir.mkdir(exist_ok=True)
 
-    pickle_path = DIR_TRACE / "ipc-per-thread.pickle"
-    if pickle_path.exists():
-        data = _load_pickle("ipc-per-thread.pickle")
-    else:
-        data = _make_synthetic_ipc_df()
+    data = _load_pickle("ipc-per-thread.pickle")
 
     create_thread_ipc_graphs(
         data,
-        cluster_map=CLUSTER_MAP,
+        cluster_map=PMU_CLUSTER_MAP,
         epsilon=0.1,
         title=test_id,
         savepath=str(subdir),
