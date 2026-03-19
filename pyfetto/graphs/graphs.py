@@ -2703,5 +2703,3 @@ def create_throughput_heatmap_graph(
         Path(savepath).mkdir(parents=True, exist_ok=True)
         savename = os.path.join(savepath, "cputput-{}.png".format(title))
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
-
-
