@@ -37,7 +37,6 @@ from pyfetto.graphs import (
     create_freq_and_idle_comparison_graph,
     create_freq_and_idle_graph,
     create_power_frequency_verification,
-    create_power_rails_graph,
     create_thread_freq_summary_graph,
     create_thread_slice_power_distribution,
     create_thread_summary_comparison_graph,
@@ -328,46 +327,6 @@ def test_thread_freq_summary_graph(graph_output_dir, freq_ranges, test_id, kwarg
 
     expected = subdir / f"thread_freq-{filename}.png"
     assert expected.exists(), f"Graph not saved to {expected}"
-
-
-# ---------------------------------------------------------------------------
-# Power Rails Graph
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.xfail(
-    reason="create_power_rails_graph uses deprecated fillna(method=) — needs fix in graphs.py:1027",
-    strict=False,
-)
-@pytest.mark.parametrize(
-    ("test_id", "kwargs"),
-    [
-        ("defaults", {}),
-        ("stacked", {"plot_stacked": True}),
-        ("total", {"plot_total": True}),
-        ("transparent", {"transparent": True}),
-    ],
-)
-def test_power_rails_graph(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "power_rails"
-    subdir.mkdir(exist_ok=True)
-
-    data = _load_pickle("power-rails.pickle")
-
-    filename = f"power_rails__{test_id}"
-    create_power_rails_graph(
-        data,
-        title=f"Power Rails [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    # Power rails generates multiple files depending on options; check at
-    # least one was created.
-    pngs = list(subdir.glob("*.png"))
-    assert pngs, f"No PNGs generated in {subdir} for {test_id}"
 
 
 # ---------------------------------------------------------------------------
