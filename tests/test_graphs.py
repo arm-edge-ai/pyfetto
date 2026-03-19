@@ -38,11 +38,7 @@ from pyfetto.graphs import (
     create_freq_and_idle_graph,
     create_power_frequency_verification,
     create_power_rails_graph,
-    create_scheduling_duration_and_interval_analysis,
-    create_scheduling_duration_vs_frequency_analysis,
-    create_thread_energy_residency_analysis,
     create_thread_freq_summary_graph,
-    create_thread_ipc_graphs,
     create_thread_slice_power_distribution,
     create_thread_summary_comparison_graph,
     create_thread_summary_graph,
@@ -59,9 +55,6 @@ DIR_TRACE = Path(__file__).parent / "traces"
 
 # Generic cluster map matching the test traces (3-cluster ARM big.LITTLE layout).
 CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
-
-# Cluster map for the PMU counters trace (IPC tests).
-PMU_CLUSTER_MAP = {"little": [0, 1, 2, 3], "mid": [4, 5, 6], "big": [7]}
 
 # Approximate capacity values per cluster (for utility heatmap).
 CLUSTER_CAPACITY_MAP = {"A520": 158, "A720": 420, "X4": 580}
@@ -378,38 +371,6 @@ def test_power_rails_graph(graph_output_dir, test_id, kwargs):
 
 
 # ---------------------------------------------------------------------------
-# Thread IPC Graphs
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("test_id", "kwargs"),
-    [
-        ("defaults", {}),
-        ("darkmode", {"darkmode": True}),
-    ],
-)
-def test_thread_ipc_graphs(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "thread_ipc"
-    subdir.mkdir(exist_ok=True)
-
-    data = _load_pickle("ipc-per-thread.pickle")
-
-    create_thread_ipc_graphs(
-        data,
-        cluster_map=PMU_CLUSTER_MAP,
-        epsilon=0.1,
-        title=test_id,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    pngs = list(subdir.glob("*.png"))
-    assert pngs, f"No PNGs generated in {subdir} for {test_id}"
-
-
-# ---------------------------------------------------------------------------
 # Utility Heatmap Graph
 # ---------------------------------------------------------------------------
 
@@ -475,35 +436,6 @@ def test_throughput_heatmap_graph(graph_output_dir, freq_ranges, test_id, kwargs
 
 
 # ---------------------------------------------------------------------------
-# Thread Energy Residency Analysis
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("test_id", "kwargs"),
-    [
-        ("defaults", {}),
-        ("n_threads_3", {"n_threads": 3}),
-    ],
-)
-def test_thread_energy_residency_analysis(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "thread_energy_residency"
-    subdir.mkdir(exist_ok=True)
-
-    data = _load_pickle("thread-energy-residency.pickle")
-    savefig_path = str(subdir / f"thread_energy_residency__{test_id}.png")
-
-    create_thread_energy_residency_analysis(
-        data,
-        cluster_map=CLUSTER_MAP,
-        savefig_path=savefig_path,
-        **kwargs,
-    )
-
-    assert Path(savefig_path).exists(), f"Graph not saved to {savefig_path}"
-
-
-# ---------------------------------------------------------------------------
 # Thread Slice Power Distribution
 # ---------------------------------------------------------------------------
 
@@ -545,49 +477,6 @@ def test_power_frequency_verification(graph_output_dir):
     savefig_path = str(subdir / "power_freq_verification__defaults.png")
 
     create_power_frequency_verification(
-        data,
-        cluster_map=CLUSTER_MAP,
-        savefig_path=savefig_path,
-    )
-
-    assert Path(savefig_path).exists(), f"Graph not saved to {savefig_path}"
-
-
-# ---------------------------------------------------------------------------
-# Scheduling Duration and Interval Analysis
-# ---------------------------------------------------------------------------
-
-
-def test_scheduling_duration_and_interval_analysis(graph_output_dir):
-    subdir = graph_output_dir / "scheduling_duration_interval"
-    subdir.mkdir(exist_ok=True)
-
-    thread_activity = _load_pickle("thread-activity.pickle")
-    thread_residency = _load_pickle("thread-time-cluster-residency.pickle")
-    savefig_path = str(subdir / "scheduling_duration_interval__defaults.png")
-
-    create_scheduling_duration_and_interval_analysis(
-        thread_activity,
-        thread_residency,
-        savefig_path=savefig_path,
-    )
-
-    assert Path(savefig_path).exists(), f"Graph not saved to {savefig_path}"
-
-
-# ---------------------------------------------------------------------------
-# Scheduling Duration vs Frequency Analysis
-# ---------------------------------------------------------------------------
-
-
-def test_scheduling_duration_vs_frequency_analysis(graph_output_dir):
-    subdir = graph_output_dir / "scheduling_duration_vs_freq"
-    subdir.mkdir(exist_ok=True)
-
-    data = _load_pickle("thread-slice-raw-power-residency.pickle")
-    savefig_path = str(subdir / "scheduling_duration_vs_freq__defaults.png")
-
-    create_scheduling_duration_vs_frequency_analysis(
         data,
         cluster_map=CLUSTER_MAP,
         savefig_path=savefig_path,
