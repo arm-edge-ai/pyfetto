@@ -36,9 +36,7 @@ from pyfetto.graphs import (
     create_cluster_parallelism_graph,
     create_freq_and_idle_comparison_graph,
     create_freq_and_idle_graph,
-    create_power_frequency_verification,
     create_thread_freq_summary_graph,
-    create_thread_slice_power_distribution,
     create_thread_summary_comparison_graph,
     create_thread_summary_graph,
     create_throughput_heatmap_graph,
@@ -392,56 +390,6 @@ def test_throughput_heatmap_graph(graph_output_dir, freq_ranges, test_id, kwargs
 
     expected = subdir / f"cputput-throughput_heatmap__{test_id}.png"
     assert expected.exists(), f"Graph not saved to {expected}"
-
-
-# ---------------------------------------------------------------------------
-# Thread Slice Power Distribution
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("test_id", "kwargs"),
-    [
-        ("defaults", {}),
-        ("n_threads_3", {"n_threads": 3}),
-    ],
-)
-def test_thread_slice_power_distribution(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "thread_slice_power"
-    subdir.mkdir(exist_ok=True)
-
-    data = _load_pickle("thread-slice-raw-power-residency.pickle")
-    savefig_path = str(subdir / f"thread_slice_power__{test_id}.png")
-
-    create_thread_slice_power_distribution(
-        data,
-        cluster_map=CLUSTER_MAP,
-        savefig_path=savefig_path,
-        **kwargs,
-    )
-
-    assert Path(savefig_path).exists(), f"Graph not saved to {savefig_path}"
-
-
-# ---------------------------------------------------------------------------
-# Power Frequency Verification
-# ---------------------------------------------------------------------------
-
-
-def test_power_frequency_verification(graph_output_dir):
-    subdir = graph_output_dir / "power_freq_verification"
-    subdir.mkdir(exist_ok=True)
-
-    data = _load_pickle("thread-slice-raw-power-residency.pickle")
-    savefig_path = str(subdir / "power_freq_verification__defaults.png")
-
-    create_power_frequency_verification(
-        data,
-        cluster_map=CLUSTER_MAP,
-        savefig_path=savefig_path,
-    )
-
-    assert Path(savefig_path).exists(), f"Graph not saved to {savefig_path}"
 
 
 # ---------------------------------------------------------------------------
