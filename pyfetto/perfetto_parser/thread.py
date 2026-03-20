@@ -72,7 +72,6 @@ def _transform_thread_activity(sched, ts_start, ts_end):
     sched = sched.loc[sched.dur >= 0]
 
     # Replace missing process names with pid number
-    # TODO: Should we be adding the upid too? UPID is the only guaranteed unique id!
     null_mask = sched["process_name"].isna()
     if null_mask.any():
         tgid_str = sched.loc[null_mask, "tgid"].apply(
