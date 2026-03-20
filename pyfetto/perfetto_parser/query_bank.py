@@ -54,7 +54,7 @@ cpuidle_counter_with_name = (
 
 sched_thread_activity = (
     "SELECT process.name AS process_name, thread.name AS thread_name, "
-    "ts, ts_end, cpu, thread.tid AS pid, process.pid AS tgid "
+    "ts, ts_end, cpu, thread.tid AS pid, process.pid AS tgid, thread.utid AS utid "
     "FROM sched "
     "LEFT JOIN thread USING(utid) "
     "LEFT JOIN process USING(upid) ORDER BY ts ASC"
