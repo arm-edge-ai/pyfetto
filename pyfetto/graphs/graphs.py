@@ -1702,11 +1702,10 @@ def create_freq_and_idle_comparison_graph(
     idle_indices = comparison_breakdown[NAME] == CPU_IDLE
     active_indices = ~idle_indices
 
-    # creating a separate column for labelling idle states and frequencies in MHz
-    comparison_breakdown.loc[active_indices, STR_VALUE] = (
-        comparison_breakdown.loc[active_indices, VALUE]
-        .astype(float)
-        .map(lambda val: f"{val / 1000}")
+    # creating a separate column for labelling idle states and frequencies in GHz
+    freq_ghz = comparison_breakdown.loc[active_indices, VALUE].astype(float) / 1_000_000
+    comparison_breakdown.loc[active_indices, STR_VALUE] = freq_ghz.map(
+        lambda val: f"{val:.2f}"
     )
     comparison_breakdown.loc[idle_indices, STR_VALUE] = (
         comparison_breakdown.loc[idle_indices, VALUE]
@@ -1739,7 +1738,7 @@ def create_freq_and_idle_comparison_graph(
         trace_names=trace_names,
         value_tick_labels=None,
         time_axis_title=time_label,
-        value_axis_title="Frequency (MHz)",
+        value_axis_title="Frequency (GHz)",
         separate_category_plotting=True,
         freq_comparison_df=comparison_breakdown,
         value_tick_labels_dict=freq_labels_dict,
@@ -1920,7 +1919,7 @@ def _create_comparison_chart_helper(
 
         ax = axs[index]
 
-        ax.set_title(f"{category}\n", fontsize=subtitle_font_size)
+        ax.set_title(f"CPU{category}\n", fontsize=subtitle_font_size)
 
         # each trace_name (trace) draws its own set of bars
         for j, trace_name in enumerate(trace_names):
