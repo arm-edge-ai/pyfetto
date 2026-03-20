@@ -27,6 +27,7 @@ def _make_thread_df():
             "thread_name": ["main"],
             "pid": [1],
             "tgid": [1],
+            "utid": [1],
         }
     )
 
