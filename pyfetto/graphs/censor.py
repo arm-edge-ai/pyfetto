@@ -44,7 +44,7 @@ def censor_thread_str(thread_str: str, rules: list) -> str:
     for rule in rules:
         if rule["thread_search_string"] in thread_str:
             if rule["substitute_whole_string"]:
-                thread_str = rule["thread_search_string"]
+                thread_str = rule["substitute_string"]
             else:
                 thread_str = thread_str.replace(
                     rule["thread_search_string"], rule["substitute_string"]
