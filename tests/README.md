@@ -28,16 +28,17 @@ Integration tests require real Perfetto trace files and `trace_processor_shell`.
 
 ### Running Locally
 
-```bash
-# Run integration tests (requires trace files in tests/traces/)
-uv run pytest --run-integration
+1. Set your Artifactory credentials (see `.env.example`).
 
-# Run only integration tests
-uv run pytest --run-integration -m integration
+2. Download the trace files:
+   ```bash
+   uv run python tests/download-traces.py
+   ```
 
-# Run all tests (unit + integration)
-uv run pytest --run-integration
-```
+3. Run integration tests:
+   ```bash
+   uv run pytest --run-integration
+   ```
 
 Integration tests are skipped by default. The `--run-integration` flag enables them.
 
