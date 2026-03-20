@@ -748,10 +748,10 @@ def create_cluster_parallelism_graph(
     for ax in list(axes.values())[1:]:
         ax.set_ylabel("")
         ax.tick_params(labelleft=False)
-        if showpercent:
-            ax.set_ylim(0, 100)
 
     for ax in list(axes.values()):
+        if showpercent:
+            ax.set_ylim(0, 100)
         ax.set_xlabel("Active\nCores", fontsize=font_size["x_label"])
 
         for item in ax.get_xticklabels():
