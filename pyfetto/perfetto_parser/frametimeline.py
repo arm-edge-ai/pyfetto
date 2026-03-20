@@ -393,7 +393,6 @@ def get_app_frame_duration_bounded(
     if ts_end is not None:
         df_app_duration = df_app_duration[df_app_duration.end_ts <= ts_end]
 
-    # If duplicated slices, keep only the last reported
     df_app_duration = df_app_duration.drop_duplicates("slice_name", keep="last")
     # Don't include dropped or invalid frames
     df_app_duration = df_app_duration[df_app_duration.jank_type != "Dropped Frame"]
@@ -405,7 +404,38 @@ def get_app_frame_duration_bounded(
     return df_app_duration
 
 
-# TODO: Five P50, P90, P95 results too?
+def get_frame_duration_percentiles(
+    df_frame_duration: pd.DataFrame,
+    percentiles: list | None = None,
+) -> pd.DataFrame:
+    """Compute percentile stats from a frame duration DataFrame
+    :df_frame_duration: The pandas DataFrame with all the actual frametimeline information
+    :percentiles: A list of percentiles that users can pass in. Must be between 0 and 100 e.g. [20,50,80]
+    """
+    if df_frame_duration.empty:
+        logging.warning("There are no frame durations reported in the trace")
+        return pd.DataFrame()
+
+    if percentiles is None:
+        percentiles = [50, 90, 95]
+
+    if any(p < 0 or p > 100 for p in percentiles):
+        raise ValueError("Percentile values must be between 0 and 100")
+
+    # Divide by 100 since quantile accepts values between 0 and 1
+    percentiles = [p / 100 for p in percentiles]
+
+    # Filter only the columns with "dur" in the name
+    dur_columns = df_frame_duration.columns[
+        df_frame_duration.columns.str.contains("dur")
+    ]
+    if dur_columns.empty:
+        logging.warning("No duration columns found in the DataFrame")
+        return pd.DataFrame()
+
+    return df_frame_duration[dur_columns].quantile(percentiles)
+
+
 def get_total_frame_duration_bounded(
     trace_filename,
     app_process_name: str,
