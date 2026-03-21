@@ -10,19 +10,19 @@ import pyfetto.perfetto_parser.query_bank as qb
 def get_renderer_lifetime_bounds(
     trace_filename, trace_processor: TraceProcessor | None = None
 ):
-    pid_tgid_map = run_query(
-        trace_filename, qb.pid_tgid_map, trace_processor=trace_processor
+    tid_pid_map = run_query(
+        trace_filename, qb.tid_pid_map, trace_processor=trace_processor
     )
 
     # Find the CrRendererMain thread
-    thread_candidates = pid_tgid_map[pid_tgid_map.thread_name == "CrRendererMain"]
+    thread_candidates = tid_pid_map[tid_pid_map.thread_name == "CrRendererMain"]
     assert len(thread_candidates) == 1
-    renderer_pid = thread_candidates.iloc[0].pid
+    renderer_tid = thread_candidates.iloc[0].tid
 
     # We need the UTID to find all of the scheduling slices for that thread.
     renderer_utid = run_query(
         trace_filename,
-        qb.thread_utid_by_tid(tid=renderer_pid),
+        qb.thread_utid_by_tid(tid=renderer_tid),
         trace_processor=trace_processor,
     )
 

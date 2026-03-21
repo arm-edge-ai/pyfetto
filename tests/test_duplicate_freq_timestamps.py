@@ -25,8 +25,8 @@ def _make_thread_df():
             "cpu": [0],
             "process_name": ["app"],
             "thread_name": ["main"],
+            "tid": [1],
             "pid": [1],
-            "tgid": [1],
             "utid": [1],
         }
     )
