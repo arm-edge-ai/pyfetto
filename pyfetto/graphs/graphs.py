@@ -848,8 +848,8 @@ def create_thread_summary_graph(
     NON_CLUSTER_COLS = {
         "process_name",
         "thread_name",
+        "tid",
         "pid",
-        "tgid",
         "utid",
         "runtime_ms",
         "perc_of_bounds",
@@ -1085,12 +1085,12 @@ def create_thread_freq_summary_graph(
     # Choose number of threads and make rest-of rows
     SUM_OF_OTHER_THREADS_PROCESS_NAME = "Sum Of Other Threads"
     SUM_OF_OTHER_THREADS_THREAD_NAME = ""
+    SUM_OF_OTHER_THREADS_TID = -1
     SUM_OF_OTHER_THREADS_PID = -1
-    SUM_OF_OTHER_THREADS_TGID = -1
     SUM_OF_OTHER_THREADS_UTID = -1
     t_df_thread_dur = (
-        df_input[["process_name", "thread_name", "pid", "tgid", "utid", "dur_ms"]]
-        .groupby(by=["process_name", "thread_name", "pid", "tgid", "utid"])
+        df_input[["process_name", "thread_name", "tid", "pid", "utid", "dur_ms"]]
+        .groupby(by=["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
     )
     t_df_thread_dur = t_df_thread_dur.reset_index()
@@ -1113,10 +1113,10 @@ def create_thread_freq_summary_graph(
         show_sum_of_other_threads = False
 
     idx_dur_filtered = t_df_thread_dur.set_index(
-        ["process_name", "thread_name", "pid", "tgid", "utid"]
+        ["process_name", "thread_name", "tid", "pid", "utid"]
     ).index
     t_idx_no_unknowns = df_no_unknowns.set_index(
-        ["process_name", "thread_name", "pid", "tgid", "utid"]
+        ["process_name", "thread_name", "tid", "pid", "utid"]
     ).index
     df_num_filtered = df_no_unknowns[t_idx_no_unknowns.isin(idx_dur_filtered)]
 
@@ -1128,15 +1128,15 @@ def create_thread_freq_summary_graph(
         t_df_rest = t_df_rest.reset_index()
         t_df_rest.loc[:, "process_name"] = SUM_OF_OTHER_THREADS_PROCESS_NAME
         t_df_rest.loc[:, "thread_name"] = SUM_OF_OTHER_THREADS_THREAD_NAME
+        t_df_rest.loc[:, "tid"] = SUM_OF_OTHER_THREADS_TID
         t_df_rest.loc[:, "pid"] = SUM_OF_OTHER_THREADS_PID
-        t_df_rest.loc[:, "tgid"] = SUM_OF_OTHER_THREADS_TGID
         t_df_rest.loc[:, "utid"] = SUM_OF_OTHER_THREADS_UTID
         t_df_rest = t_df_rest[
             [
                 "process_name",
                 "thread_name",
+                "tid",
                 "pid",
-                "tgid",
                 "utid",
                 "cluster",
                 "freq",
@@ -1177,19 +1177,19 @@ def create_thread_freq_summary_graph(
             (
                 SUM_OF_OTHER_THREADS_PROCESS_NAME,
                 SUM_OF_OTHER_THREADS_THREAD_NAME,
+                SUM_OF_OTHER_THREADS_TID,
                 SUM_OF_OTHER_THREADS_PID,
-                SUM_OF_OTHER_THREADS_TGID,
                 SUM_OF_OTHER_THREADS_UTID,
             )
         )
 
     dfdata_plot = []
-    for process_name, thread_name, pid, tgid, utid in idx_dur_filtered_list:
+    for process_name, thread_name, tid, pid, utid in idx_dur_filtered_list:
         t_df_thread_iter = df_thread_censored[
             (df_thread_censored["process_name"] == process_name)
             & (df_thread_censored["thread_name"] == thread_name)
+            & (df_thread_censored["tid"] == tid)
             & (df_thread_censored["pid"] == pid)
-            & (df_thread_censored["tgid"] == tgid)
             & (df_thread_censored["utid"] == utid)
         ].copy()
 

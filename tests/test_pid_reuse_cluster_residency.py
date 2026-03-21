@@ -2,9 +2,9 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-"""Regression test for PID reuse data collision (UXPERF-4160).
+"""Regression test for TID reuse data collision (UXPERF-4160).
 
-Two threads share the same pid=1000 but have different utids. One runs
+Two threads share the same tid=1000 but have different utids. One runs
 exclusively on a little core (CPU 0), the other on a big core (CPU 4).
 Without the utid fix, their cluster breakdowns get merged incorrectly.
 """
@@ -15,13 +15,13 @@ from pyfetto.perfetto_parser.thread import _compute_thread_cluster_residency
 
 
 def test_pid_reuse_cluster_residency():
-    """Threads with same pid but different utids must have independent cluster stats."""
+    """Threads with same tid but different utids must have independent cluster stats."""
     sched = pd.DataFrame(
         {
             "process_name": ["app", "service"],
             "thread_name": ["main", "worker"],
-            "pid": [1000, 1000],
-            "tgid": [100, 200],
+            "tid": [1000, 1000],
+            "pid": [100, 200],
             "utid": [10, 20],
             "cpu": [0, 4],
             "ts": [0, 0],
