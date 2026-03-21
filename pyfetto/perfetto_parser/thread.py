@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 
 import logging
+
 import pandas as pd
 
 from perfetto.trace_processor import TraceProcessor
@@ -187,19 +188,9 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
       dur_ms: float64, the time spent in this state in milliseconds.
     """
 
-    # Index thread and frequency info together and summarize
-    # TODO: multithreading can be used here on per-cpu operations
-    all_cpu_summary = pd.DataFrame(
-        columns=[
-            "process_name",
-            "thread_name",
-            "tid",
-            "pid",
-            "utid",
-            "cluster",
-            "freq",
-        ]
-    )
+    # Index thread and frequency info together and summarize per-CPU,
+    # then combine.
+    cpu_summaries = []
     for cpu in present_cpus:
         # Filter for this CPU
         thread = raw_thread[raw_thread["cpu"] == cpu].copy()
@@ -311,8 +302,9 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 f"CPU{cpu}: Provide frequency at the start of trace to avoid this"
             )
 
-        # Add to full dataframe to tally again later
-        all_cpu_summary = pd.concat([all_cpu_summary, summary], ignore_index=True)
+        cpu_summaries.append(summary)
+
+    all_cpu_summary = pd.concat(cpu_summaries, ignore_index=True)
 
     # Tally for whole CPU
     all_cpu_summary = all_cpu_summary.groupby(
