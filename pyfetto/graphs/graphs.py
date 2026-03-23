@@ -990,7 +990,15 @@ def create_thread_summary_graph(
             ax.set_xlim(0, time_lim)
 
     ax.tick_params(axis="y", which="major", labelsize=value_label_font_size)
-    ax.legend(fontsize=label_font_size)
+    legend = ax.legend(fontsize=label_font_size)
+
+    if darkmode:
+        fig.set_facecolor("black")
+        ax.set_facecolor("black")
+        legend_frame = legend.get_frame()
+        legend_frame.set_facecolor("black")
+        legend_frame.set_edgecolor("white")
+
     if not hide_plot:
         plt.show()
 
