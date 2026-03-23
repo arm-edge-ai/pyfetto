@@ -585,10 +585,7 @@ def create_freq_and_idle_graph(
             ax.set_yticklabels([])
         ax.get_legend().remove()
 
-    if darkmode:
-        fig.set_facecolor("black")
-        for a in fig.get_axes():
-            a.set_facecolor("black")
+    uxs.apply_darkmode_background(fig)
 
     display_title, save_filename = _resolve_title_and_filename(
         title, filename, "CPU Frequency and Idle"
@@ -770,10 +767,7 @@ def create_cluster_parallelism_graph(
             list(axes.values())[0].get_ylabel(), fontsize=font_size["y_label"]
         )
 
-    if darkmode:
-        fig.set_facecolor("black")
-        for ax in axes.values():
-            ax.set_facecolor("black")
+    uxs.apply_darkmode_background(fig)
 
     if not hide_plot:
         plt.show()
@@ -997,12 +991,7 @@ def create_thread_summary_graph(
     ax.tick_params(axis="y", which="major", labelsize=value_label_font_size)
     legend = ax.legend(fontsize=label_font_size)
 
-    if darkmode:
-        fig.set_facecolor("black")
-        ax.set_facecolor("black")
-        legend_frame = legend.get_frame()
-        legend_frame.set_facecolor("black")
-        legend_frame.set_edgecolor("white")
+    uxs.apply_darkmode_background(fig, ax, legend)
 
     if not hide_plot:
         plt.show()
@@ -1448,17 +1437,7 @@ def create_thread_freq_summary_graph(
         legend = ax.legend(handles=legend_list, fontsize="small")
     else:
         legend = ax.legend(handles=legend_list, fontsize="small")
-    legend_frame = legend.get_frame()
-
-    # Set darkmode
-    if darkmode:
-        fig.set_facecolor("black")
-        ax.set_facecolor("black")
-        legend_frame.set_color("black")
-        legend_frame.set_edgecolor("white")
-    else:
-        fig.set_facecolor("white")
-        ax.set_facecolor("white")
+    uxs.apply_darkmode_background(fig, ax, legend)
 
     display_title, save_filename = _resolve_title_and_filename(
         title, filename, "Thread Frequency Summary"
@@ -1939,6 +1918,7 @@ def _create_comparison_chart_helper(
         max_bar_span /= n_colors
 
     uxs = uxstyler.UxStyler()
+    uxs.set_darkmode(darkmode)
 
     if len(trace_names) > 3:
         colors = uxstyler.COL_PALETTE
@@ -2082,12 +2062,6 @@ def _create_comparison_chart_helper(
         ax.set_zorder(3)
         ax.grid(visible=True, color="0.8")
 
-        # Set darkmode
-        if darkmode:
-            ax.set_facecolor("black")
-        else:
-            ax.set_facecolor("white")
-
     # Creating legend and title
     ax = axs[0]
     handles, value_tick_labels = ax.get_legend_handles_labels()
@@ -2104,14 +2078,7 @@ def _create_comparison_chart_helper(
         fig.suptitle(title, fontsize=title_font_size, y=1.04)
     fig.tight_layout()
 
-    # Set darkmode
-    legend_frame = legend.get_frame()
-    if darkmode:
-        fig.set_facecolor("black")
-        legend_frame.set_facecolor("black")
-    else:
-        fig.set_facecolor("white")
-        legend_frame.set_facecolor("white")
+    uxs.apply_darkmode_background(fig, legend=legend)
 
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
@@ -2284,9 +2251,7 @@ def create_utility_heatmap_graph(
 
     # Graph setup
     uxs = uxstyler.UxStyler()
-    if darkmode:
-        uxs.set_darkmode(True)
-        plt.style.use("dark_background")
+    uxs.set_darkmode(darkmode)
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, constrained_layout=True)
     FIG_WIDTH = uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
     FIG_HEIGHT = (
@@ -2433,6 +2398,7 @@ def create_utility_heatmap_graph(
     )
 
     # Save graph
+    uxs.apply_darkmode_background(fig)
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
@@ -2577,15 +2543,8 @@ def create_throughput_heatmap_graph(
                 cpu_cluster_name_map[f"{cpu}"] = cluster
 
     # Graph setup
-    if darkmode:
-        uxs = uxstyler.UxStyler()
-        uxs.set_darkmode(True)
-        plt.style.use("dark_background")
-    else:
-        plt.style.use("default")
-        uxs = uxstyler.UxStyler()
-        uxs.set_darkmode(False)
-
+    uxs = uxstyler.UxStyler()
+    uxs.set_darkmode(darkmode)
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, constrained_layout=True)
     FIG_WIDTH = uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
     FIG_HEIGHT = (
@@ -2739,6 +2698,7 @@ def create_throughput_heatmap_graph(
     )
 
     # Save graph
+    uxs.apply_darkmode_background(fig)
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
