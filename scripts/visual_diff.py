@@ -332,6 +332,13 @@ def review_with_openai(
     client = _create_openai_client()
     results = []
 
+    # Newer models (gpt-5.x) require max_completion_tokens instead of max_tokens
+    token_kwarg = (
+        {"max_completion_tokens": 500}
+        if model.startswith(("gpt-5", "o3", "o4"))
+        else {"max_tokens": 500}
+    )
+
     for img in changed_images:
         log.info("Reviewing with OpenAI: %s", img.pair.relative_path)
 
@@ -339,24 +346,41 @@ def review_with_openai(
             img.pair.baseline, img.pair.branch, img.rms, git_diff
         )
 
-        try:
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                max_tokens=500,
-            )
-            response_text = response.choices[0].message.content or ""
-            verdict, explanation = _parse_verdict(response_text)
-            log.info(
-                "%s: %s -- %s",
-                verdict,
-                img.pair.relative_path,
-                explanation[:120],
-            )
-        except Exception as exc:
-            log.error("OpenAI call failed for %s: %s", img.pair.relative_path, exc)
-            verdict = "UNEXPLAINED"
-            explanation = f"OpenAI API error: {exc}"
+        verdict = "UNEXPLAINED"
+        explanation = ""
+        max_attempts = 2
+
+        for attempt in range(max_attempts):
+            try:
+                response = client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    **token_kwarg,
+                )
+                response_text = response.choices[0].message.content or ""
+                verdict, explanation = _parse_verdict(response_text)
+
+                # Retry once if the model refused to answer
+                if verdict == "UNEXPLAINED" and "Could not parse" in explanation:
+                    if attempt < max_attempts - 1:
+                        log.info(
+                            "Model refused/unparseable for %s, retrying...",
+                            img.pair.relative_path,
+                        )
+                        continue
+
+                log.info(
+                    "%s: %s -- %s",
+                    verdict,
+                    img.pair.relative_path,
+                    explanation[:120],
+                )
+                break
+            except Exception as exc:
+                log.error("OpenAI call failed for %s: %s", img.pair.relative_path, exc)
+                verdict = "UNEXPLAINED"
+                explanation = f"OpenAI API error: {exc}"
+                break
 
         results.append(
             ReviewResult(image=img, verdict=verdict, explanation=explanation)
@@ -564,7 +588,7 @@ def main(argv: list[str] | None = None) -> int:
         if not git_diff:
             log.warning("No git diff available -- AI review will have limited context")
 
-        model = args.openai_model or os.environ.get("OPENAI_VISION_MODEL") or "gpt-4o"
+        model = args.openai_model or os.environ.get("OPENAI_VISION_MODEL") or "gpt-5.1"
         log.info("Using OpenAI model: %s", model)
         review_results = review_with_openai(report.changed, git_diff, model)
 
