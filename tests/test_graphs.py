@@ -10,7 +10,6 @@ to tests/graph_output/<branch>/ for A/B comparison across branches.
 See tests/README.md for usage and the A/B comparison workflow.
 """
 
-import os
 import pickle
 import subprocess
 from pathlib import Path
@@ -81,14 +80,7 @@ def _derive_freq_ranges(breakdown_df: pd.DataFrame, cluster_map: dict) -> list:
 
 
 def _get_branch_name() -> str:
-    """Get the current git branch name for output directory naming.
-
-    Supports PYFETTO_GRAPH_BRANCH env var override for CI worktrees
-    where HEAD is detached.
-    """
-    override = os.environ.get("PYFETTO_GRAPH_BRANCH")
-    if override:
-        return override.replace("/", "_")
+    """Get the current git branch name for output directory naming."""
     try:
         result = subprocess.run(
             ["git", "rev-parse", "--abbrev-ref", "HEAD"],
@@ -112,7 +104,7 @@ def _get_branch_name() -> str:
 def graph_output_dir(request):
     """Resolve graph output directory, namespaced by branch."""
     base = request.config.getoption("--graph-output-dir")
-    branch = _get_branch_name()
+    branch = request.config.getoption("--graph-branch-name") or _get_branch_name()
     out = Path(base) / branch
     out.mkdir(parents=True, exist_ok=True)
     return out
