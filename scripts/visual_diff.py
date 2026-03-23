@@ -507,7 +507,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--openai-model",
         default=None,
-        help="OpenAI model for vision review (default: env OPENAI_VISION_MODEL or gpt-4o)",
+        help="OpenAI model for vision review (default: env OPENAI_MODEL or gpt-4o)",
     )
     parser.add_argument(
         "--git-diff-file",
@@ -588,7 +588,7 @@ def main(argv: list[str] | None = None) -> int:
         if not git_diff:
             log.warning("No git diff available -- AI review will have limited context")
 
-        model = args.openai_model or os.environ.get("OPENAI_VISION_MODEL") or "gpt-5.1"
+        model = args.openai_model or os.environ.get("OPENAI_MODEL") or "gpt-5.1"
         log.info("Using OpenAI model: %s", model)
         review_results = review_with_openai(report.changed, git_diff, model)
 
