@@ -585,6 +585,11 @@ def create_freq_and_idle_graph(
             ax.set_yticklabels([])
         ax.get_legend().remove()
 
+    if darkmode:
+        fig.set_facecolor("black")
+        for a in fig.get_axes():
+            a.set_facecolor("black")
+
     display_title, save_filename = _resolve_title_and_filename(
         title, filename, "CPU Frequency and Idle"
     )
