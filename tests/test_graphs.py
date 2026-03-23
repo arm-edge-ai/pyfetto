@@ -5,19 +5,9 @@
 """Visual regression tests for all graph creation functions.
 
 Renders every graph type with meaningful parameter variations, saving PNGs
-to a known output directory for manual A/B comparison across branches.
+to tests/graph_output/<branch>/ for A/B comparison across branches.
 
-Usage:
-    # Run visual tests (output to tests/graph_output/<branch>/)
-    uv run pytest --run-visual tests/test_graphs.py -v
-
-    # Custom output directory
-    uv run pytest --run-visual --graph-output-dir /tmp/graphs tests/test_graphs.py
-
-    # A/B comparison workflow:
-    #   1. On main:       uv run pytest --run-visual
-    #   2. On feature:    uv run pytest --run-visual
-    #   3. Compare:       diff tests/graph_output/main/ tests/graph_output/<feature>/
+See tests/README.md for usage and the A/B comparison workflow.
 """
 
 import os

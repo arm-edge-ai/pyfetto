@@ -72,7 +72,9 @@ The Jenkinsfile runs the following stages automatically on push:
 
 1. **Setup** - Environment setup via setup-env.sh
 2. **Lint** - ruff check and format validation
-3. **Test** - Downloads traces and runs all tests including integration tests
+3. **Visual Regression** - Generates main baseline via worktree, runs visual tests on branch, compares with `visual_diff.py` (skipped on main)
+4. **Test (CLI backend)** - Downloads traces and runs integration tests with CLI backend
+5. **Test (API backend)** - Runs integration tests with Python API backend
 
 See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
 
@@ -213,8 +215,8 @@ uv run pytest --run-visual --graph-output-dir /tmp/graphs tests/test_graphs.py -
 
 ### A/B Comparison Workflow
 
-The output directory is namespaced by git branch, so you can run the tests on
-two branches and compare the PNGs side by side:
+The output directory is namespaced by git branch, so you can generate on both
+branches and compare automatically:
 
 ```bash
 # 1. Generate baseline on main
@@ -225,10 +227,25 @@ uv run pytest --run-visual tests/test_graphs.py
 git checkout my-feature-branch
 uv run pytest --run-visual tests/test_graphs.py
 
-# 3. Compare outputs
-ls tests/graph_output/main/
-ls tests/graph_output/my-feature-branch/
+# 3. Compare (deterministic only, no API key needed)
+uv run python tests/visual_diff.py \
+    --baseline-dir tests/graph_output/main \
+    --branch-dir tests/graph_output/my-feature-branch \
+    --no-ai
+
+# 4. Compare (with AI review -- reads OPENAI_API_KEY from .env)
+uv run python tests/visual_diff.py \
+    --baseline-dir tests/graph_output/main \
+    --branch-dir tests/graph_output/my-feature-branch
 ```
+
+The `visual_diff.py` script uses a two-pass approach:
+- **Pass 1**: `matplotlib.testing.compare.compare_images()` finds which PNGs changed
+- **Pass 2**: Changed images are sent to OpenAI vision with the `git diff` to determine
+  whether visual differences are explained by the code changes
+
+Set `OPENAI_API_KEY` and `OPENAI_BASE_URL` in `.env` (see `.env.example`).
+Use `--no-ai` for strict mode without an API key (any pixel diff = failure).
 
 ### Adding a New Graph Test
 
@@ -271,8 +288,10 @@ tests/
     regenerate_pickles.py # Regenerate golden pickle fixtures
     traces/              # Trace files + pickle fixtures (gitignored except .gitkeep)
     graph_output/        # Visual test PNG output (gitignored, namespaced by branch)
+    visual_diff.py       # Visual regression comparison script (two-pass: deterministic + AI)
     test_*.py            # Test files
-    test_graphs.py       # Visual graph regression tests
+    test_graphs.py       # Visual graph rendering tests
+    test_visual_diff.py  # Unit tests for visual_diff.py
 plugins/
     */tests/             # Plugin-specific tests (auto-discovered)
 ```

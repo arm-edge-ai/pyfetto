@@ -2,20 +2,16 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-"""Unit tests for scripts/visual_diff.py."""
+"""Unit tests for tests/visual_diff.py."""
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from PIL import Image
 
-# Ensure scripts/ is importable
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from scripts.visual_diff import (  # noqa: E402
+from tests.visual_diff import (
     ChangedImage,
     DiffReport,
     ImagePair,
@@ -282,7 +278,7 @@ class TestReviewWithOpenai:
         return ChangedImage(pair=pair, rms=10.0, diff_image=None)
 
     @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
-    @patch("scripts.visual_diff._create_openai_client")
+    @patch("tests.visual_diff._create_openai_client")
     def test_explained_verdict(self, mock_create_client, tmp_path):
         mock_client = MagicMock()
         mock_create_client.return_value = mock_client
@@ -302,7 +298,7 @@ class TestReviewWithOpenai:
         assert "label" in results[0].explanation
 
     @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
-    @patch("scripts.visual_diff._create_openai_client")
+    @patch("tests.visual_diff._create_openai_client")
     def test_unexplained_verdict(self, mock_create_client, tmp_path):
         mock_client = MagicMock()
         mock_create_client.return_value = mock_client
@@ -323,7 +319,7 @@ class TestReviewWithOpenai:
         assert results[0].verdict == "UNEXPLAINED"
 
     @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
-    @patch("scripts.visual_diff._create_openai_client")
+    @patch("tests.visual_diff._create_openai_client")
     def test_api_error_marks_unexplained(self, mock_create_client, tmp_path):
         mock_client = MagicMock()
         mock_create_client.return_value = mock_client
@@ -347,7 +343,7 @@ class TestReviewWithOpenai:
         assert "not set" in results[0].explanation
 
     @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
-    @patch("scripts.visual_diff._create_openai_client")
+    @patch("tests.visual_diff._create_openai_client")
     def test_multiple_images_reviewed(self, mock_create_client, tmp_path):
         mock_client = MagicMock()
         mock_create_client.return_value = mock_client
@@ -375,7 +371,7 @@ class TestReviewWithOpenai:
 
 class TestMainWithAi:
     @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
-    @patch("scripts.visual_diff._create_openai_client")
+    @patch("tests.visual_diff._create_openai_client")
     def test_diff_explained_passes(self, mock_create_client, tmp_path):
         mock_client = MagicMock()
         mock_create_client.return_value = mock_client
@@ -403,7 +399,7 @@ class TestMainWithAi:
         assert exit_code == 0
 
     @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
-    @patch("scripts.visual_diff._create_openai_client")
+    @patch("tests.visual_diff._create_openai_client")
     def test_diff_unexplained_fails(self, mock_create_client, tmp_path):
         mock_client = MagicMock()
         mock_create_client.return_value = mock_client

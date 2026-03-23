@@ -8,28 +8,9 @@
 Pass 1 (deterministic): matplotlib compare_images() identifies changed graphs.
 Pass 2 (AI review): OpenAI vision determines if changes are explained by code diff.
 
-Usage:
-    # Deterministic only (no API key needed)
-    uv run python scripts/visual_diff.py \
-        --baseline-dir tests/graph_output/main \
-        --branch-dir tests/graph_output/<branch> \
-        --no-ai
+See tests/test_graphs.py for usage examples.
 
-    # With AI review (reads OPENAI_API_KEY from .env or environment)
-    uv run python scripts/visual_diff.py \
-        --baseline-dir tests/graph_output/main \
-        --branch-dir tests/graph_output/<branch>
-
-    # CI mode (git diff from file)
-    uv run python scripts/visual_diff.py \
-        --baseline-dir tests/graph_output/main \
-        --branch-dir tests/graph_output/<branch> \
-        --git-diff-file /tmp/git-diff.txt
-
-Exit codes:
-    0 - All images match or all diffs explained
-    1 - Unexplained diffs detected
-    2 - Script configuration or runtime error
+Exit codes: 0 = pass, 1 = unexplained diffs, 2 = script error.
 """
 
 from __future__ import annotations
