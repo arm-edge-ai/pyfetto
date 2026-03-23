@@ -15,8 +15,8 @@ Usage:
         --branch-dir tests/graph_output/<branch> \
         --no-ai
 
-    # With AI review
-    OPENAI_API_KEY=sk-... uv run python scripts/visual_diff.py \
+    # With AI review (reads OPENAI_API_KEY from .env or environment)
+    uv run python scripts/visual_diff.py \
         --baseline-dir tests/graph_output/main \
         --branch-dir tests/graph_output/<branch>
 
@@ -43,7 +43,10 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dotenv import load_dotenv
 from matplotlib.testing.compare import compare_images
+
+load_dotenv()
 
 log = logging.getLogger("visual_diff")
 
