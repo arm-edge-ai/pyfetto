@@ -765,6 +765,11 @@ def create_cluster_parallelism_graph(
             list(axes.values())[0].get_ylabel(), fontsize=font_size["y_label"]
         )
 
+    if darkmode:
+        fig.set_facecolor("black")
+        for ax in axes.values():
+            ax.set_facecolor("black")
+
     if not hide_plot:
         plt.show()
 
