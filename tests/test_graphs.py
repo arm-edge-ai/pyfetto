@@ -20,6 +20,7 @@ Usage:
     #   3. Compare:       diff tests/graph_output/main/ tests/graph_output/<feature>/
 """
 
+import os
 import pickle
 import subprocess
 from pathlib import Path
@@ -90,7 +91,14 @@ def _derive_freq_ranges(breakdown_df: pd.DataFrame, cluster_map: dict) -> list:
 
 
 def _get_branch_name() -> str:
-    """Get the current git branch name for output directory naming."""
+    """Get the current git branch name for output directory naming.
+
+    Supports PYFETTO_GRAPH_BRANCH env var override for CI worktrees
+    where HEAD is detached.
+    """
+    override = os.environ.get("PYFETTO_GRAPH_BRANCH")
+    if override:
+        return override.replace("/", "_")
     try:
         result = subprocess.run(
             ["git", "rev-parse", "--abbrev-ref", "HEAD"],
