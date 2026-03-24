@@ -284,6 +284,12 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             rc["font.family"] = self.font
         sns.set_style("whitegrid", rc)
         sns.set_palette(self.palette, len(self.palette))
+        # Legend colors are not propagated by seaborn's set_style, so
+        # set them directly on matplotlib rcParams.
+        bg = "black" if self._darkmode else "white"
+        edge = "white" if self._darkmode else "black"
+        plt.rcParams["legend.facecolor"] = bg
+        plt.rcParams["legend.edgecolor"] = edge
 
     def set_darkmode(self, darkmode=True):
         """
