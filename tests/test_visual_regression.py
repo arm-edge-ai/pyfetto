@@ -9,7 +9,7 @@ Uses a two-pass approach: deterministic image diff, then OpenAI vision
 review for any changed images.
 
 Usage:
-    uv run pytest --run-visual-diff
+    uv run pytest --run-diff
 
 Requires:
     - tests/graph_output/main/ baseline (run visual tests on main first)
@@ -32,7 +32,7 @@ from tests.visual_diff import (
     run_deterministic_diff,
 )
 
-pytestmark = pytest.mark.visual_diff
+pytestmark = pytest.mark.diff
 
 GRAPH_OUTPUT = Path("tests/graph_output")
 BASELINE_DIR = GRAPH_OUTPUT / "main"

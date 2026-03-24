@@ -63,4 +63,5 @@ addopts = "-v --tb=short -r fExXws"
 markers = [
     "integration: requires trace files",
     "visual: graph rendering tests that produce PNG artifacts",
+    "diff: visual regression diff tests (compare branch vs main)",
 ]
