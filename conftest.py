@@ -28,6 +28,12 @@ def pytest_addoption(parser):
         help="Directory for visual graph test PNG output (default: tests/graph_output)",
     )
     parser.addoption(
+        "--run-visual-diff",
+        action="store_true",
+        default=False,
+        help="Run visual regression diff tests (compares branch graphs against main baseline)",
+    )
+    parser.addoption(
         "--no-plugins",
         action="store_true",
         default=False,
@@ -50,6 +56,13 @@ def pytest_configure(config):
         "markers",
         "visual: graph rendering tests that produce PNG artifacts",
     )
+    config.addinivalue_line(
+        "markers",
+        "visual_diff: visual regression diff tests (compare branch vs main)",
+    )
+    # --run-visual-diff implies --run-visual (need to generate branch PNGs first)
+    if config.getoption("--run-visual-diff", default=False):
+        config.option.run_visual = True
     if config.getoption("--no-plugins", default=False) or not PLUGINS_DIR.is_dir():
         return
     plugin_test_dirs = [
@@ -60,16 +73,20 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
-    """Skip integration/visual tests unless their opt-in flags are passed."""
+    """Skip integration/visual/visual_diff tests unless their opt-in flags are passed."""
     run_integration = config.getoption("--run-integration")
     run_visual = config.getoption("--run-visual")
+    run_visual_diff = config.getoption("--run-visual-diff")
     skip_integration = pytest.mark.skip(reason="need --run-integration to run")
     skip_visual = pytest.mark.skip(reason="need --run-visual to run")
+    skip_visual_diff = pytest.mark.skip(reason="need --run-visual-diff to run")
     for item in items:
         if not run_integration and "integration" in item.keywords:
             item.add_marker(skip_integration)
         if not run_visual and "visual" in item.keywords:
             item.add_marker(skip_visual)
+        if not run_visual_diff and "visual_diff" in item.keywords:
+            item.add_marker(skip_visual_diff)
 
 
 @pytest.fixture(scope="session", autouse=True)
