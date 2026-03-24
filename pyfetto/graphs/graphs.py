@@ -862,7 +862,7 @@ def create_thread_summary_graph(
     # Combine process and thread names into single column
     df_threads["Thread"] = df_threads["process_name"] + ":" + df_threads["thread_name"]
 
-    time_label = "Time (ms)"
+    time_label = "Duration (ms)"
 
     # Limit number of threads shown
     df_threads = _select_top_threads(df_threads, num_threads, show_sum_of_other_threads)
@@ -1429,13 +1429,13 @@ def create_thread_freq_summary_graph(
     # Plot titles and labels
     if not landscape:
         pad_title = None
-        plt.xlabel("Time (ms)", fontsize=LABEL_FONT_SIZE)
+        plt.xlabel("Duration (ms)", fontsize=LABEL_FONT_SIZE)
         plt.ylabel("Threads", fontsize=LABEL_FONT_SIZE)
         if time_lim:
             ax.set_xlim(0, time_lim)
     else:
         pad_title = max(67.5 * len(cluster_seq), 110)
-        plt.ylabel("Time (ms)", fontsize=LABEL_FONT_SIZE)
+        plt.ylabel("Duration (ms)", fontsize=LABEL_FONT_SIZE)
         plt.xlabel("Threads", fontsize=LABEL_FONT_SIZE)
         if time_lim:
             ax.set_ylim(0, time_lim)
