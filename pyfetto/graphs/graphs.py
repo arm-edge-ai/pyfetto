@@ -71,7 +71,12 @@ def _select_top_threads(df, num_threads, show_sum_of_other_threads, label_col="T
     if show_sum_of_other_threads:
         df_rest = df.tail(df.shape[0] - num_threads)
         rest_sum = df_rest.sum()
-        rest_sum[label_col] = "Sum Of Other Threads"
+        rest_label = (
+            "Sum Of Other Processes"
+            if label_col == "Process"
+            else "Sum Of Other Threads"
+        )
+        rest_sum[label_col] = rest_label
         return pd.concat(
             [df_top, rest_sum.to_frame().T],
             axis=0,
