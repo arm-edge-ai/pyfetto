@@ -694,7 +694,7 @@ def create_cluster_parallelism_graph(
         return
 
     df_parallelism = df_parallelism.rename(
-        columns={"duration": "Time (s)", "active_cores": "Active cores"}
+        columns={"duration": "Duration (s)", "active_cores": "Active cores"}
     )
 
     uxs = UxStyler()
@@ -712,18 +712,18 @@ def create_cluster_parallelism_graph(
     present_clusters = list(set(df_parallelism["cluster"]))
     cluster_map = update_cluster_map(cluster_map, present_clusters=present_clusters)
 
-    # Convert duration (Time (s)) into percentage duration (Time (%))
+    # Convert duration (Duration (s)) into percentage duration (Duration (%))
     if showpercent:
         for cluster in cluster_map.keys():
             mask = df_parallelism["cluster"] == cluster
-            df_parallelism.loc[mask, "Time (%)"] = (
+            df_parallelism.loc[mask, "Duration (%)"] = (
                 100
-                * df_parallelism.loc[mask]["Time (s)"]
-                / df_parallelism.loc[mask]["Time (s)"].sum()
+                * df_parallelism.loc[mask]["Duration (s)"]
+                / df_parallelism.loc[mask]["Duration (s)"].sum()
             )
-        y_data = "Time (%)"
+        y_data = "Duration (%)"
     else:
-        y_data = "Time (s)"
+        y_data = "Duration (s)"
 
     num_clusters = len(cluster_map.keys())
     bars_per_cluster = []
@@ -794,7 +794,6 @@ def create_cluster_parallelism_graph(
         ax.tick_params(labelleft=False)
 
     if showpercent:
-        print("HERE")
         for ax in list(axes.values()):
             ax.set_ylim(0, 100)
 
