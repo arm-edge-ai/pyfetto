@@ -278,6 +278,48 @@ def test_thread_summary_graph(graph_output_dir, test_id, kwargs):
 
 
 # ---------------------------------------------------------------------------
+# Process Summary Graph (per_process=True)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("test_id", "kwargs"),
+    [
+        ("defaults", {}),
+        ("portrait", {"landscape": False}),
+        ("darkmode", {"darkmode": True}),
+        (
+            "top5_with_others",
+            {"num_threads": 5, "show_sum_of_other_threads": True},
+        ),
+    ],
+)
+def test_process_summary_graph(graph_output_dir, test_id, kwargs):
+    from pyfetto.perfetto_parser.thread import aggregate_threads_by_process
+
+    subdir = graph_output_dir / "process_summary"
+    subdir.mkdir(exist_ok=True)
+
+    thread_data = _load_pickle("thread-time-cluster-residency.pickle")
+    process_data = aggregate_threads_by_process(thread_data, CLUSTER_MAP)
+
+    filename = f"process_summary__{test_id}"
+    create_thread_summary_graph(
+        process_data,
+        cluster_map=CLUSTER_MAP,
+        title=f"Process Summary [{test_id}]",
+        filename=filename,
+        savepath=str(subdir),
+        hide_plot=True,
+        per_process=True,
+        **kwargs,
+    )
+
+    expected = subdir / f"process_summary-{filename}.png"
+    assert expected.exists(), f"Graph not saved to {expected}"
+
+
+# ---------------------------------------------------------------------------
 # Thread Freq Summary Graph
 # ---------------------------------------------------------------------------
 

@@ -154,6 +154,83 @@ def _compute_thread_cluster_residency(
     return thread_time
 
 
+_NON_CLUSTER_COLS = frozenset(
+    {
+        "process_name",
+        "thread_name",
+        "tid",
+        "pid",
+        "utid",
+        "runtime_ms",
+        "perc_of_bounds",
+        "perc_of_cputime",
+    }
+)
+
+
+def aggregate_threads_by_process(
+    df_threads: pd.DataFrame,
+    cluster_map: dict,
+    group_kworkers: bool = True,
+) -> pd.DataFrame:
+    """Aggregate thread-level data into per-process summaries.
+
+    Takes the output of |get_thread_time_and_cluster_residency_bounded| and
+    groups all threads belonging to the same process together, summing runtimes
+    and recalculating cluster residency percentages.
+
+    :df_threads: Thread-level DataFrame from get_thread_time_and_cluster_residency_bounded.
+    :cluster_map: Dict mapping cluster names to CPU lists — used to identify cluster columns.
+    :group_kworkers: If True (default), all threads/processes whose name starts with
+                     "kworker" are grouped under a single "kworker" process.
+    :return: Process-level DataFrame with the same column schema as the input.
+    """
+    if df_threads.empty:
+        return df_threads.copy()
+
+    df = df_threads.copy()
+
+    if group_kworkers:
+        kworker_mask = df["process_name"].str.startswith("kworker") | df[
+            "thread_name"
+        ].str.startswith("kworker")
+        df.loc[kworker_mask, "process_name"] = "kworker"
+
+    cluster_cols = [c for c in df.columns if c not in _NON_CLUSTER_COLS]
+
+    # Convert cluster percentages to absolute ms so they can be summed
+    for col in cluster_cols:
+        df[col] = df[col] * df["runtime_ms"] / 100
+
+    agg_dict = {
+        "runtime_ms": "sum",
+        "perc_of_bounds": "sum",
+        "perc_of_cputime": "sum",
+        "pid": "first",
+        "tid": "first",
+    }
+    if "utid" in df.columns:
+        agg_dict["utid"] = "first"
+    for col in cluster_cols:
+        agg_dict[col] = "sum"
+
+    df_process = df.groupby("process_name", as_index=False).agg(agg_dict)
+
+    # Convert cluster ms back to percentages
+    for col in cluster_cols:
+        mask = df_process["runtime_ms"] > 0
+        df_process.loc[mask, col] = (
+            df_process.loc[mask, col] / df_process.loc[mask, "runtime_ms"] * 100
+        )
+        df_process[col] = df_process[col].fillna(0)
+
+    df_process["thread_name"] = ""
+
+    return df_process.sort_values(by="runtime_ms", ascending=False).reset_index(
+        drop=True
+    )
+
+
 def calculate_thread_time_and_freq_cluster_residency_bounded(
     raw_thread: pd.DataFrame,
     raw_freq: pd.DataFrame,
