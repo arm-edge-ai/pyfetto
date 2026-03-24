@@ -28,11 +28,6 @@ def pytest_addoption(parser):
         help="Directory for visual graph test PNG output (default: tests/graph_output)",
     )
     parser.addoption(
-        "--graph-branch-name",
-        default=None,
-        help="Override branch name for graph output subdirectory (default: auto-detect from git)",
-    )
-    parser.addoption(
         "--no-plugins",
         action="store_true",
         default=False,

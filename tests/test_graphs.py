@@ -104,7 +104,7 @@ def _get_branch_name() -> str:
 def graph_output_dir(request):
     """Resolve graph output directory, namespaced by branch."""
     base = request.config.getoption("--graph-output-dir")
-    branch = request.config.getoption("--graph-branch-name") or _get_branch_name()
+    branch = _get_branch_name()
     out = Path(base) / branch
     out.mkdir(parents=True, exist_ok=True)
     return out
