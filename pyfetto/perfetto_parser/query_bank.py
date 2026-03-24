@@ -168,7 +168,8 @@ def thread_cpu_runtime_ms_bounded(start: int, end: int) -> str:
 
 def thread_info_by_name(name: str) -> str:
     return (
-        f"SELECT thread.tid AS tid, process.pid AS pid, process.name AS process_name, thread.name AS thread_name "
+        f"SELECT thread.tid AS tid, process.pid AS pid, process.name AS process_name, thread.name AS thread_name, "
+        f"thread.utid AS utid, process.upid AS upid "
         f"FROM thread INNER JOIN process USING(upid) WHERE thread.name = '{name}' ORDER BY thread.tid;"
     )
 
