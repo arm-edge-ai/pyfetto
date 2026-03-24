@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import warnings
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,30 @@ pytestmark = pytest.mark.diff
 GRAPH_OUTPUT = Path("tests/graph_output")
 BASELINE_DIR = GRAPH_OUTPUT / "main"
 
+_BASELINE_HINT = (
+    "\n"
+    "  No main baseline found at tests/graph_output/main/.\n"
+    "\n"
+    "  To generate it, run visual tests on main:\n"
+    "\n"
+    "    git checkout main\n"
+    "    uv run pytest --run-visual\n"
+    "    git checkout <your-branch>\n"
+    "\n"
+    "  The baseline persists between branches and only needs\n"
+    "  regenerating when main's graph code changes.\n"
+)
+
+_ON_MAIN_HINT = (
+    "\n"
+    "  You are on the main branch -- nothing to diff against.\n"
+    "\n"
+    "  --run-diff compares a feature branch against main.\n"
+    "  To generate the main baseline for future diffs, run:\n"
+    "\n"
+    "    uv run pytest --run-visual\n"
+)
+
 
 def _get_branch_name() -> str:
     try:
@@ -53,8 +78,12 @@ def _get_branch_name() -> str:
 
 @pytest.fixture(scope="session")
 def branch_dir():
-    """Resolve the branch output directory. Skip if no PNGs exist."""
+    """Resolve the branch output directory. Skip with hint if on main or no PNGs."""
     branch = _get_branch_name()
+
+    if branch == "main":
+        pytest.skip(_ON_MAIN_HINT)
+
     path = GRAPH_OUTPUT / branch
     if not path.exists() or not any(path.rglob("*.png")):
         pytest.skip(
@@ -65,11 +94,9 @@ def branch_dir():
 
 @pytest.fixture(scope="session")
 def baseline_dir():
-    """Resolve baseline directory. Skip if not present."""
+    """Resolve baseline directory. Skip with hint if not present."""
     if not BASELINE_DIR.exists() or not any(BASELINE_DIR.rglob("*.png")):
-        pytest.skip(
-            f"No baseline at {BASELINE_DIR} -- run 'uv run pytest --run-visual' on main first"
-        )
+        pytest.skip(_BASELINE_HINT)
     return BASELINE_DIR
 
 
@@ -79,9 +106,19 @@ def diff_report(baseline_dir, branch_dir):
     pairs, baseline_only, branch_only = discover_image_pairs(baseline_dir, branch_dir)
     diff_output = GRAPH_OUTPUT / "diffs"
     diff_output.mkdir(parents=True, exist_ok=True)
+
     report = run_deterministic_diff(pairs, tol=2.0, diff_output_dir=diff_output)
     report.baseline_only = baseline_only
     report.branch_only = branch_only
+
+    if not pairs:
+        warnings.warn(
+            "No matching image pairs found between baseline and branch. "
+            "The baseline may be stale -- regenerate with:\n"
+            "  git checkout main && uv run pytest --run-visual",
+            stacklevel=1,
+        )
+
     return report
 
 
@@ -100,7 +137,14 @@ def test_all_diffs_explained(diff_report):
 
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
-        pytest.skip("OPENAI_API_KEY not set -- skipping AI review")
+        pytest.skip(
+            "\n"
+            "  OPENAI_API_KEY not set -- cannot run AI review.\n"
+            "\n"
+            "  Add to .env (see .env.example):\n"
+            "    OPENAI_API_KEY=<your-key>\n"
+            "    OPENAI_BASE_URL=<proxy-url>  # if behind a proxy\n"
+        )
 
     git_diff = get_git_diff(None)
     model = os.environ.get("OPENAI_MODEL", "gpt-5.1")
