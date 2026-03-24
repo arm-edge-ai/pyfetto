@@ -138,12 +138,7 @@ def test_all_diffs_explained(diff_report):
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         pytest.skip(
-            "\n"
-            "  OPENAI_API_KEY not set -- cannot run AI review.\n"
-            "\n"
-            "  Add to .env (see .env.example):\n"
-            "    OPENAI_API_KEY=<your-key>\n"
-            "    OPENAI_BASE_URL=<proxy-url>  # if behind a proxy\n"
+            "OPENAI_API_KEY not set -- update .env (see .env.example if unsure)"
         )
 
     git_diff = get_git_diff(None)
