@@ -72,7 +72,7 @@ The Jenkinsfile runs the following stages automatically on push:
 
 1. **Setup** - Environment setup via setup-env.sh
 2. **Lint** - ruff check and format validation
-3. **Visual Regression** - Generates main baseline via worktree, runs visual tests on branch, compares with `visual_diff.py` (skipped on main)
+3. **Visual Regression** - Generates main baseline via worktree, then runs `--run-diff` (skipped on main)
 4. **Test (CLI backend)** - Downloads traces and runs integration tests with CLI backend
 5. **Test (API backend)** - Runs integration tests with Python API backend
 
@@ -89,6 +89,7 @@ See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
 | Unit | Synthetic DataFrames (fake data) | Always (fast, local + CI) |
 | Integration | Real Perfetto trace files | On-demand with `--run-integration` |
 | Visual | Pickle fixtures + matplotlib rendering | On-demand with `--run-visual` |
+| Diff | Visual output + OpenAI vision | On-demand with `--run-diff` |
 
 **Prefer unit tests.** Mock `run_query()` to avoid needing trace files.
 All SQL queries are defined in `query_bank.py` as module-level strings (simple queries)
@@ -271,7 +272,7 @@ Tests are skipped if the API key is not set.
 ## Directory Structure
 
 ```
-conftest.py              # --run-integration, --run-visual, --no-plugins flags, shared fixtures
+conftest.py              # --run-integration, --run-visual, --run-diff, --no-plugins flags, shared fixtures
 tests/
     fixtures.py          # make_cpufreq_timeline(), DummyClusterMap, etc.
     download-traces.py   # Downloads traces from Artifactory
@@ -281,6 +282,7 @@ tests/
     visual_diff.py       # Visual regression comparison script (two-pass: deterministic + AI)
     test_*.py            # Test files
     test_graphs.py       # Visual graph rendering tests
+    test_visual_regression.py  # Visual diff tests (--run-diff)
     test_visual_diff.py  # Unit tests for visual_diff.py
 plugins/
     */tests/             # Plugin-specific tests (auto-discovered)
