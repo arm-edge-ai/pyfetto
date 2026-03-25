@@ -155,6 +155,11 @@ def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
         ax.yaxis.set_major_locator(locator)
 
 
+def _format_ghz(freq_mhz: float) -> str:
+    ghz = freq_mhz / 1000.0
+    return f"{ghz:.3f}".rstrip("0").rstrip(".")
+
+
 def create_freq_and_idle_graph(
     activity_breakdown: pd.DataFrame,
     cluster_map={},
@@ -542,7 +547,7 @@ def create_freq_and_idle_graph(
         else:
             uxs.figsize = (12, 4.47)
 
-        uxs.format_axes(ax, "Cluster: {}".format(c), "", "")
+        uxs.format_axes(ax, c, "", "")
         uxs.format_figure(ax.figure, tight=False)
 
         num_labels = 6
@@ -2321,7 +2326,7 @@ def create_utility_heatmap_graph(
         width=0.82,
         color=ETC_COLOR,
     )
-    ax1.set_ylabel("Time in Total Util. Range / Total Trace Time [%]")
+    ax1.set_ylabel("Time in Total Util. Range / Total Trace Duration [%]")
     ax1.set_ylim([0, 100])
     ax1.set_xticks([])
 
@@ -2380,7 +2385,7 @@ def create_utility_heatmap_graph(
     ax3b.set_yticks(
         [0.5 + i * 1 for i in range(8)],
         labels=[
-            f"{cluster_capacity_map[_get_cluster(cpu, cluster_map)]} units\n({cluster_max_freq_map[_get_cluster(cpu, cluster_map)]} MHz)"
+            f"{cluster_capacity_map[_get_cluster(cpu, cluster_map)]} units\n({_format_ghz(cluster_max_freq_map[_get_cluster(cpu, cluster_map)])} GHz)"
             for cpu in range(8)
         ],
     )
@@ -2686,7 +2691,7 @@ def create_throughput_heatmap_graph(
     ax3b.set_yticks(
         [0.5 + i * 1 for i in range(8)],
         labels=[
-            f"{cpu_throughput_max_dict[str(cpu)]:.2f}\n({cluster_max_freq_map[_get_cluster(cpu, cluster_map)]} MHz)"
+            f"{cpu_throughput_max_dict[str(cpu)]:.2f}\n({_format_ghz(cluster_max_freq_map[_get_cluster(cpu, cluster_map)])} GHz)"
             for cpu in range(8)
         ],
     )
