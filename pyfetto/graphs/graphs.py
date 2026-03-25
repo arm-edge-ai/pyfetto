@@ -871,7 +871,7 @@ def create_thread_summary_graph(
         If substitute_whole_string is set to False:
             Only the thread_search_string will be replaced with the substitute_string.
     :thread_label_scale_factor: The scale factor to adjust the size of the thread labels.
-    :time_lim: The limit on the Duration axis (milliseconds).
+    :time_lim: The limit on the Duration axis.
     :title: The display title of the figure. Defaults to "Thread Summary" if not provided.
     :filename: Custom filename (without extension) for the saved file.
                If not provided, derived from title.
@@ -1102,7 +1102,7 @@ def create_thread_freq_summary_graph(
     :title: The display title of the figure. Defaults to "Thread Frequency Summary" if not provided.
     :filename: Custom filename (without extension) for the saved file.
                If not provided, derived from title.
-    :time_lim: The limit on the Duration axis (milliseconds).
+    :time_lim: The limit on the Duration axis.
     :narrow: If True, the figure will be narrow.
     :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
@@ -1577,7 +1577,7 @@ def create_thread_summary_comparison_graph(
     :bar_alpha: (default: 0.5) The transparency value of the bars.
     :title: (default: "") The suptitle of the figure.
     :annotate_diffs: (default: True) If True, plot will show differences annotated on the bars
-    :time_lim: (Optional) The limit on the Time axis.
+    :time_lim: (Optional) The limit on the Duration axis.
     :display_time_axis_labels_in_seconds: (default: True) If True, time axis data will be converted from ms to s for readability.
                 Otherwise, the units on the time axis will remain as ms.
     :narrow: (default: False) If True, the figure will be narrow.
@@ -1739,7 +1739,7 @@ def create_freq_and_idle_comparison_graph(
     :bar_alpha: (default: 0.5) The transparency value of the bars.
     :title: (default: "") The suptitle of the figure.
     :annotate_diffs: (default: True) If True, plot will show differences annotated on the bars
-    :time_lim: (Optional) The limit on the Time axis.
+    :time_lim: (Optional) The limit on the Duration axis.
     :narrow: (default: False) If True, the figure will be narrow.
     :transparent: (default: False) If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: (default: False) If True, the figure will be more visible when inserted in a document with dark background.
@@ -1913,7 +1913,7 @@ def _create_comparison_chart_helper(
     :subtitle_font_size: (default: 30) font size for the title for each subplot.
     :label_font_size: (default: 24) font size for the time labels.
     :value_label_font_size: (default: 20) font size for the value labels.
-    :time_lim: (Optional) The limit on the Time axis.
+    :time_lim: (Optional) The limit on the Duration axis.
     :narrow: (default: False) If True, the figure will be narrow.
     :transparent: (default: False) If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: (default: False) If True, the figure will be more visible when inserted in a document with dark background.
