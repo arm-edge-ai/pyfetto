@@ -10,13 +10,13 @@ start_ts = "SELECT start_ts FROM trace_bounds"
 end_ts = "SELECT end_ts FROM trace_bounds"
 trace_bounds = "SELECT start_ts, end_ts FROM trace_bounds"
 
-pid_tgid_map = (
-    "SELECT thread.tid AS pid, process.pid AS tgid, process.name AS process_name, thread.name AS thread_name "
+tid_pid_map = (
+    "SELECT thread.tid AS tid, process.pid AS pid, process.name AS process_name, thread.name AS thread_name "
     "FROM thread INNER JOIN process USING(upid) ORDER BY thread.tid;"
 )
 
 thread_cpu_runtime_ms = (
-    "SELECT process.name AS process_name, thread.name AS thread_name, thread.tid AS pid, process.pid AS tgid, tdur/1e6 AS runtime_ms FROM "
+    "SELECT process.name AS process_name, thread.name AS thread_name, thread.tid AS tid, process.pid AS pid, tdur/1e6 AS runtime_ms FROM "
     "(SELECT sum(dur) AS tdur, utid FROM sched GROUP BY utid) "
     "INNER JOIN thread USING(utid) INNER JOIN process USING(upid) ORDER BY tdur DESC;"
 )
@@ -54,7 +54,7 @@ cpuidle_counter_with_name = (
 
 sched_thread_activity = (
     "SELECT process.name AS process_name, thread.name AS thread_name, "
-    "ts, ts_end, cpu, thread.tid AS pid, process.pid AS tgid "
+    "ts, ts_end, cpu, thread.tid AS tid, process.pid AS pid, thread.utid AS utid "
     "FROM sched "
     "LEFT JOIN thread USING(utid) "
     "LEFT JOIN process USING(upid) ORDER BY ts ASC"
@@ -160,7 +160,7 @@ wattson_estimates = (
 
 def thread_cpu_runtime_ms_bounded(start: int, end: int) -> str:
     return (
-        f"SELECT process.name AS process_name, thread.name AS thread_name, thread.tid AS pid, process.pid AS tgid, tdur/1e6 AS runtime_ms FROM "
+        f"SELECT process.name AS process_name, thread.name AS thread_name, thread.tid AS tid, process.pid AS pid, tdur/1e6 AS runtime_ms FROM "
         f"(SELECT sum(dur) AS tdur, utid FROM sched WHERE ts >= {start} AND ts <= {end} GROUP BY utid) "
         f"INNER JOIN thread USING(utid) INNER JOIN process USING(upid) ORDER BY tdur DESC;"
     )
@@ -168,7 +168,7 @@ def thread_cpu_runtime_ms_bounded(start: int, end: int) -> str:
 
 def thread_info_by_name(name: str) -> str:
     return (
-        f"SELECT thread.tid AS pid, process.pid AS tgid, process.name AS process_name, thread.name AS thread_name "
+        f"SELECT thread.tid AS tid, process.pid AS pid, process.name AS process_name, thread.name AS thread_name "
         f"FROM thread INNER JOIN process USING(upid) WHERE thread.name = '{name}' ORDER BY thread.tid;"
     )
 

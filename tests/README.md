@@ -28,16 +28,17 @@ Integration tests require real Perfetto trace files and `trace_processor_shell`.
 
 ### Running Locally
 
-```bash
-# Run integration tests (requires trace files in tests/traces/)
-uv run pytest --run-integration
+1. Set your Artifactory credentials (see `.env.example`).
 
-# Run only integration tests
-uv run pytest --run-integration -m integration
+2. Download the trace files:
+   ```bash
+   uv run python tests/download-traces.py
+   ```
 
-# Run all tests (unit + integration)
-uv run pytest --run-integration
-```
+3. Run integration tests:
+   ```bash
+   uv run pytest --run-integration
+   ```
 
 Integration tests are skipped by default. The `--run-integration` flag enables them.
 
@@ -71,7 +72,9 @@ The Jenkinsfile runs the following stages automatically on push:
 
 1. **Setup** - Environment setup via setup-env.sh
 2. **Lint** - ruff check and format validation
-3. **Test** - Downloads traces and runs all tests including integration tests
+3. **Visual Regression** - Generates main baseline via worktree, then runs `--run-diff` (skipped on main)
+4. **Test (CLI backend)** - Downloads traces and runs integration tests with CLI backend
+5. **Test (API backend)** - Runs integration tests with Python API backend
 
 See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
 
@@ -86,6 +89,7 @@ See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
 | Unit | Synthetic DataFrames (fake data) | Always (fast, local + CI) |
 | Integration | Real Perfetto trace files | On-demand with `--run-integration` |
 | Visual | Pickle fixtures + matplotlib rendering | On-demand with `--run-visual` |
+| Diff | Visual output + OpenAI vision | On-demand with `--run-diff` |
 
 **Prefer unit tests.** Mock `run_query()` to avoid needing trace files.
 All SQL queries are defined in `query_bank.py` as module-level strings (simple queries)
@@ -212,22 +216,27 @@ uv run pytest --run-visual --graph-output-dir /tmp/graphs tests/test_graphs.py -
 
 ### A/B Comparison Workflow
 
-The output directory is namespaced by git branch, so you can run the tests on
-two branches and compare the PNGs side by side:
+The output directory is namespaced by git branch, so you can generate on both
+branches and compare automatically:
 
 ```bash
-# 1. Generate baseline on main
+# 1. Generate baseline on main (one-time)
 git checkout main
-uv run pytest --run-visual tests/test_graphs.py
+uv run pytest --run-visual
 
-# 2. Generate comparison on feature branch
+# 2. On feature branch: generate PNGs + compare against baseline
 git checkout my-feature-branch
-uv run pytest --run-visual tests/test_graphs.py
-
-# 3. Compare outputs
-ls tests/graph_output/main/
-ls tests/graph_output/my-feature-branch/
+uv run pytest --run-diff
 ```
+
+`--run-diff` implies `--run-visual`, so it generates branch PNGs and compares
+them in one step. It uses a two-pass approach:
+- **Pass 1**: `matplotlib.testing.compare.compare_images()` finds which PNGs changed
+- **Pass 2**: Changed images are sent to OpenAI vision with the `git diff` to determine
+  whether visual differences are explained by the code changes
+
+Requires `OPENAI_API_KEY` and `OPENAI_BASE_URL` in `.env` (see `.env.example`).
+Tests are skipped if the API key is not set.
 
 ### Adding a New Graph Test
 
@@ -263,15 +272,18 @@ ls tests/graph_output/my-feature-branch/
 ## Directory Structure
 
 ```
-conftest.py              # --run-integration, --run-visual, --no-plugins flags, shared fixtures
+conftest.py              # --run-integration, --run-visual, --run-diff, --no-plugins flags, shared fixtures
 tests/
     fixtures.py          # make_cpufreq_timeline(), DummyClusterMap, etc.
     download-traces.py   # Downloads traces from Artifactory
     regenerate_pickles.py # Regenerate golden pickle fixtures
     traces/              # Trace files + pickle fixtures (gitignored except .gitkeep)
     graph_output/        # Visual test PNG output (gitignored, namespaced by branch)
+    visual_diff.py       # Visual regression comparison script (two-pass: deterministic + AI)
     test_*.py            # Test files
-    test_graphs.py       # Visual graph regression tests
+    test_graphs.py       # Visual graph rendering tests
+    test_visual_regression.py  # Visual diff tests (--run-diff)
+    test_visual_diff.py  # Unit tests for visual_diff.py
 plugins/
     */tests/             # Plugin-specific tests (auto-discovered)
 ```

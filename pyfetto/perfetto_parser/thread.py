@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 
 import logging
+
 import pandas as pd
 
 from perfetto.trace_processor import TraceProcessor
@@ -51,7 +52,7 @@ def _transform_thread_activity(sched, ts_start, ts_end):
     """
     # We do not care about the swapper thread to calculate any of this info -
     # remove it.
-    sched = sched.loc[sched.pid != 0]
+    sched = sched.loc[sched.tid != 0]
 
     # Now do the filtering based on |ts_start| and |ts_end|
     if ts_start is not None:
@@ -71,14 +72,13 @@ def _transform_thread_activity(sched, ts_start, ts_end):
     # Remove entries with no valid duration
     sched = sched.loc[sched.dur >= 0]
 
-    # Replace missing process names with pid number
-    # TODO: Should we be adding the upid too? UPID is the only guaranteed unique id!
+    # Replace missing process names with PID
     null_mask = sched["process_name"].isna()
     if null_mask.any():
-        tgid_str = sched.loc[null_mask, "tgid"].apply(
+        pid_str = sched.loc[null_mask, "pid"].apply(
             lambda x: str(int(x)) if pd.notna(x) else "unknown"
         )
-        sched.loc[null_mask, "process_name"] = "PID_" + tgid_str
+        sched.loc[null_mask, "process_name"] = "PID_" + pid_str
 
     return sched.reset_index(drop=True)
 
@@ -102,9 +102,9 @@ def _compute_thread_cluster_residency(
         ts_end = sched.ts_end.max()
 
     # Aggregate all slices to show the descending sorted runtime (in ms) for every thread.
-    thread_time = sched[["process_name", "thread_name", "pid", "tgid", "dur"]]
+    thread_time = sched[["process_name", "thread_name", "tid", "pid", "utid", "dur"]]
     thread_time = (
-        thread_time.groupby(["process_name", "thread_name", "pid", "tgid"])
+        thread_time.groupby(["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
         .reset_index()
     )
@@ -118,24 +118,26 @@ def _compute_thread_cluster_residency(
         thread_time["runtime_ms"] / sum(thread_time["runtime_ms"])
     ) * 100.0
 
-    cpu_breakdowns = sched[["pid", "cpu", "dur"]].groupby(["pid", "cpu"]).sum()
+    cpu_breakdowns = sched[["utid", "cpu", "dur"]].groupby(["utid", "cpu"]).sum()
 
     present_cpus = list(set(sched["cpu"]))
     cluster_map = update_cluster_map(cluster_map, present_cpus=present_cpus)
 
-    # Map each CPU to its cluster, compute per-pid percentage, then pivot
+    # Map each CPU to its cluster, compute per-utid percentage, then pivot
     cpu_to_cluster = {}
     for cluster_name, cpus in cluster_map.items():
         for cpu in cpus:
             cpu_to_cluster[cpu] = cluster_name
 
-    cpu_pct = cpu_breakdowns.groupby("pid").transform(lambda x: x / x.sum() * 100.0)
+    cpu_pct = cpu_breakdowns.groupby("utid").transform(lambda x: x / x.sum() * 100.0)
     cpu_pct = cpu_pct.reset_index()
     cpu_pct["cluster"] = cpu_pct["cpu"].map(cpu_to_cluster)
-    cluster_pct = cpu_pct.groupby(["pid", "cluster"])["dur"].sum().unstack(fill_value=0)
+    cluster_pct = (
+        cpu_pct.groupby(["utid", "cluster"])["dur"].sum().unstack(fill_value=0)
+    )
 
     thread_time = thread_time.merge(
-        cluster_pct, left_on="pid", right_index=True, how="left"
+        cluster_pct, left_on="utid", right_index=True, how="left"
     )
     for cluster_name in cluster_map:
         if cluster_name in thread_time.columns:
@@ -179,18 +181,16 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     This function returns a pandas.DataFrame. For each thread, it reports:
       process_name: string,
       thread_name: string,
-      pid: int64, the unique identifier in system,
-      tgid: int64, the process this thread belongs to,
+      tid: int64, the thread identifier,
+      pid: int64, the process this thread belongs to,
       cluster: string, the cluster this thread ran on,
       freq: float64, the frequency this thread ran on in MHz,
       dur_ms: float64, the time spent in this state in milliseconds.
     """
 
-    # Index thread and frequency info together and summarize
-    # TODO: multithreading can be used here on per-cpu operations
-    all_cpu_summary = pd.DataFrame(
-        columns=["process_name", "thread_name", "pid", "tgid", "cluster", "freq"]
-    )
+    # Index thread and frequency info together and summarize per-CPU,
+    # then combine.
+    cpu_summaries = []
     for cpu in present_cpus:
         # Filter for this CPU
         thread = raw_thread[raw_thread["cpu"] == cpu].copy()
@@ -230,7 +230,15 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         # Create dataframe
         df = pd.DataFrame(
             index=idx,
-            columns=["process_name", "thread_name", "pid", "tgid", "cluster", "freq"],
+            columns=[
+                "process_name",
+                "thread_name",
+                "tid",
+                "pid",
+                "utid",
+                "cluster",
+                "freq",
+            ],
         )
         df.index.name = "ts"
 
@@ -246,10 +254,12 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         # +     +       -
         # Finally after pandas.DataFrame.ffill we will have:
         # +.....+.......-
-        df.loc[thread["ts_end"], ["process_name", "thread_name", "pid", "tgid"]] = "-"
-        df.loc[thread["ts"], ["process_name", "thread_name", "pid", "tgid"]] = thread[
-            ["process_name", "thread_name", "pid", "tgid"]
-        ].values
+        df.loc[
+            thread["ts_end"], ["process_name", "thread_name", "tid", "pid", "utid"]
+        ] = "-"
+        df.loc[thread["ts"], ["process_name", "thread_name", "tid", "pid", "utid"]] = (
+            thread[["process_name", "thread_name", "tid", "pid", "utid"]].values
+        )
 
         # Fill using last valid sample
         df = df.ffill(axis=0)
@@ -261,8 +271,9 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         # Replace missing thread info with "-"
         df.loc[:, "process_name"] = df["process_name"].fillna("-")
         df.loc[:, "thread_name"] = df["thread_name"].fillna("-")
+        df.loc[:, "tid"] = df["tid"].fillna("-")
         df.loc[:, "pid"] = df["pid"].fillna("-")
-        df.loc[:, "tgid"] = df["tgid"].fillna("-")
+        df.loc[:, "utid"] = df["utid"].fillna("-")
 
         # Truncate with ts_start and ts_end
         df = df[(ts_start <= df.index) & (df.index <= ts_end)]
@@ -275,7 +286,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
         # Tally all slices
         summary = df.groupby(
-            ["process_name", "thread_name", "pid", "tgid", "cluster", "freq"]
+            ["process_name", "thread_name", "tid", "pid", "utid", "cluster", "freq"]
         ).sum()
         summary = summary.reset_index()
         summary = summary[summary["process_name"] != "-"]
@@ -291,12 +302,13 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 f"CPU{cpu}: Provide frequency at the start of trace to avoid this"
             )
 
-        # Add to full dataframe to tally again later
-        all_cpu_summary = pd.concat([all_cpu_summary, summary], ignore_index=True)
+        cpu_summaries.append(summary)
+
+    all_cpu_summary = pd.concat(cpu_summaries, ignore_index=True)
 
     # Tally for whole CPU
     all_cpu_summary = all_cpu_summary.groupby(
-        ["process_name", "thread_name", "pid", "tgid", "cluster", "freq"]
+        ["process_name", "thread_name", "tid", "pid", "utid", "cluster", "freq"]
     ).sum()
     all_cpu_summary = all_cpu_summary.reset_index()
 
@@ -304,17 +316,19 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     bound_time = ts_end - ts_start
     df = all_cpu_summary.copy()
     df = (
-        df[["process_name", "thread_name", "pid", "tgid", "dur"]]
-        .groupby(["process_name", "thread_name", "pid", "tgid"])
+        df[["process_name", "thread_name", "tid", "pid", "utid", "dur"]]
+        .groupby(["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
     )
     df = df.reset_index()
     df.loc[:, "perc_of_bounds"] = df["dur"] / bound_time * 100
     df = df[df["perc_of_bounds"] >= perc_threshold]
     df = df.sort_values(by="perc_of_bounds", ascending=False)
-    key_thread_idx = df.set_index(["process_name", "thread_name", "pid", "tgid"]).index
+    key_thread_idx = df.set_index(
+        ["process_name", "thread_name", "tid", "pid", "utid"]
+    ).index
     all_thread_idx = all_cpu_summary.set_index(
-        ["process_name", "thread_name", "pid", "tgid"]
+        ["process_name", "thread_name", "tid", "pid", "utid"]
     ).index
 
     all_cpu_summary = all_cpu_summary[all_thread_idx.isin(key_thread_idx)]
@@ -329,8 +343,9 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         dtype={
             "process_name": "str",
             "thread_name": "str",
+            "tid": "str",
             "pid": "str",
-            "tgid": "str",
+            "utid": "str",
             "cluster": "str",
             "freq": "float",
             "dur": "float",
@@ -371,11 +386,11 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
     This function returns a pandas dataframe. For each thread, it reports:
       process_name,
       thread_name,
-      tgid[`trace_A_name`] (i.e. the process this thread belongs to for trace A),
+      pid[`trace_A_name`] (i.e. the process this thread belongs to for trace A),
       runtime_ms[`trace_A_name`] (the time spent executing this thread for trace A),
       perc_of_bounds[`trace_A_name`] (runtime_ms[`trace_A_name`] / bounds for trace A),
       perc_of_cputime[`trace_A_name`] (runtime_ms[`trace_A_name`] / sum(every_thread.runtime_ms) for trace A),
-      tgid[`trace_B_name`] (i.e. the process this thread belongs to for trace B),
+      pid[`trace_B_name`] (i.e. the process this thread belongs to for trace B),
       runtime_ms[`trace_B_name`] (the time spent executing this thread for trace B),
       perc_of_bounds[`trace_B_name`] (runtime_ms[`trace_B_name`] / bounds for trace B),
       perc_of_cputime[`trace_B_name`] (runtime_ms[`trace_B_name`] / sum(every_thread.runtime_ms) for trace B),
@@ -485,7 +500,6 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
 def get_thread_activity_bounded(
     trace_filename: str, ts_start=None, ts_end=None, trace_processor=None
 ) -> pd.DataFrame:
-    # TODO: Renaming tid to pid and pid to tgpid is confusing and inconsistent.
     sched = _fetch_sched_thread_activity(trace_filename, trace_processor)
     return _transform_thread_activity(sched, ts_start, ts_end)
 
@@ -514,10 +528,10 @@ def get_thread_time_and_cluster_residency_bounded(
     :thread_activity: Output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
 
     This function returns a pandas dataframe. For each thread, it reports:
-      pid (i.e. the unique identifier in system),
+      tid (the thread identifier),
       process_name,
       thread_name,
-      tgid (i.e. the process this thread belongs to),
+      pid (the process this thread belongs to),
       runtime_ms (the time spent executing this thread),
       perc_of_bounds (runtime_ms / bounds),
       perc_of_cputime (runtime_ms / sum(every_thread.runtime_ms)),
@@ -591,11 +605,11 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
     This function returns a pandas dataframe. For each thread, it reports:
       process_name,
       thread_name,
-      tgid[`trace_A_name`] (i.e. the process this thread belongs to for trace A),
+      pid[`trace_A_name`] (i.e. the process this thread belongs to for trace A),
       runtime_ms[`trace_A_name`] (the time spent executing this thread for trace A),
       perc_of_bounds[`trace_A_name`] (runtime_ms[`trace_A_name`] / bounds for trace A),
       perc_of_cputime[`trace_A_name`] (runtime_ms[`trace_A_name`] / sum(every_thread.runtime_ms) for trace A),
-      tgid[`trace_B_name`] (i.e. the process this thread belongs to for trace B),
+      pid[`trace_B_name`] (i.e. the process this thread belongs to for trace B),
       runtime_ms[`trace_B_name`] (the time spent executing this thread for trace B),
       perc_of_bounds[`trace_B_name`] (runtime_ms[`trace_B_name`] / bounds for trace B),
       perc_of_cputime[`trace_B_name`] (runtime_ms[`trace_B_name`] / sum(every_thread.runtime_ms) for trace B),
@@ -666,8 +680,8 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     This function returns a pandas.DataFrame. For each thread, it reports:
       process_name: string,
       thread_name: string,
-      pid: int64, the unique identifier in system,
-      tgid: int64, the process this thread belongs to,
+      tid: int64, the thread identifier,
+      pid: int64, the process this thread belongs to,
       cluster: string, the cluster this thread ran on,
       freq: float64, the frequency this thread ran on in MHz,
       dur_ms: float64, the time spent in this state in milliseconds.
@@ -692,8 +706,9 @@ def get_thread_time_and_freq_cluster_residency_bounded(
             columns=[
                 "process_name",
                 "thread_name",
+                "tid",
                 "pid",
-                "tgid",
+                "utid",
                 "cluster",
                 "freq",
                 "dur_ms",

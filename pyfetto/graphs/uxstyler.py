@@ -182,6 +182,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         self.figscale = 1.0
 
         # Figure colors
+        self._darkmode = False
         self.edgecolor = COL_LINES
         self.gridcolor = COL_LINES
         self.labelcolor = COL_TEXT
@@ -283,6 +284,12 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             rc["font.family"] = self.font
         sns.set_style("whitegrid", rc)
         sns.set_palette(self.palette, len(self.palette))
+        # Legend colors are not propagated by seaborn's set_style, so
+        # set them directly on matplotlib rcParams.
+        bg = "black" if self._darkmode else "white"
+        edge = "white" if self._darkmode else "black"
+        plt.rcParams["legend.facecolor"] = bg
+        plt.rcParams["legend.edgecolor"] = edge
 
     def set_darkmode(self, darkmode=True):
         """
@@ -292,6 +299,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         Args:
             darkmode (bool): If True, set darkmode colors
         """
+        self._darkmode = darkmode
         if darkmode:
             self.edgecolor = COL_LINES_DARKMODE
             self.gridcolor = COL_LINES_DARKMODE
@@ -307,6 +315,35 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             self.xtickcolor = COL_TEXT
             self.ytickcolor = COL_TEXT
         self.set_global_style()
+
+    def apply_darkmode_background(self, fig, axes=None, legend=None):
+        """
+        Set figure, axes, and legend background colors based on darkmode state.
+
+        Call this after creating the figure and all axes/legends. In darkmode,
+        backgrounds are set to black and legend edges to white. In light mode,
+        backgrounds are set to white.
+
+        Args:
+            fig (matplotlib.figure.Figure): The figure to style
+            axes: A single Axes, an iterable of Axes, or None.
+                  If None, all axes in the figure are styled.
+            legend: A Legend object whose frame should be styled, or None.
+        """
+        bg = "black" if self._darkmode else "white"
+        fig.set_facecolor(bg)
+
+        if axes is None:
+            axes = fig.get_axes()
+        elif not hasattr(axes, "__iter__"):
+            axes = [axes]
+        for ax in axes:
+            ax.set_facecolor(bg)
+
+        if legend is not None and self._darkmode:
+            frame = legend.get_frame()
+            frame.set_facecolor("black")
+            frame.set_edgecolor("white")
 
     def set_figure_size(self, fig):
         """

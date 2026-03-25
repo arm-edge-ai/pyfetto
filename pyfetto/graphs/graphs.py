@@ -634,6 +634,8 @@ def create_freq_and_idle_graph(
             ax.set_yticklabels([])
         ax.get_legend().remove()
 
+    uxs.apply_darkmode_background(fig)
+
     display_title, save_filename = _resolve_title_and_filename(
         title, filename, "CPU Frequency and Idle"
     )
@@ -816,6 +818,8 @@ def create_cluster_parallelism_graph(
             list(axes.values())[0].get_ylabel(), fontsize=font_size["y_label"]
         )
 
+    uxs.apply_darkmode_background(fig)
+
     if not hide_plot:
         plt.show()
 
@@ -896,7 +900,17 @@ def create_thread_summary_graph(
 
     column_names_to_keep = ["Thread"]
 
-    present_clusters = list(df_threads.columns)[7:]
+    NON_CLUSTER_COLS = {
+        "process_name",
+        "thread_name",
+        "tid",
+        "pid",
+        "utid",
+        "runtime_ms",
+        "perc_of_bounds",
+        "perc_of_cputime",
+    }
+    present_clusters = [c for c in df_threads.columns if c not in NON_CLUSTER_COLS]
     cluster_map = update_cluster_map(cluster_map, present_clusters=present_clusters)
 
     for cluster in cluster_map:
@@ -1029,7 +1043,10 @@ def create_thread_summary_graph(
         _apply_seconds_on_duration_axis(ax, "x", time_lim_s)
 
     ax.tick_params(axis="y", which="major", labelsize=value_label_font_size)
-    ax.legend(fontsize=label_font_size)
+    legend = ax.legend(fontsize=label_font_size)
+
+    uxs.apply_darkmode_background(fig, ax, legend)
+
     if not hide_plot:
         plt.show()
 
@@ -1129,11 +1146,12 @@ def create_thread_freq_summary_graph(
     # Choose number of threads and make rest-of rows
     SUM_OF_OTHER_THREADS_PROCESS_NAME = "Sum Of Other Threads"
     SUM_OF_OTHER_THREADS_THREAD_NAME = ""
+    SUM_OF_OTHER_THREADS_TID = -1
     SUM_OF_OTHER_THREADS_PID = -1
-    SUM_OF_OTHER_THREADS_TGID = -1
+    SUM_OF_OTHER_THREADS_UTID = -1
     t_df_thread_dur = (
-        df_input[["process_name", "thread_name", "pid", "tgid", "dur_ms"]]
-        .groupby(by=["process_name", "thread_name", "pid", "tgid"])
+        df_input[["process_name", "thread_name", "tid", "pid", "utid", "dur_ms"]]
+        .groupby(by=["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
     )
     t_df_thread_dur = t_df_thread_dur.reset_index()
@@ -1156,10 +1174,10 @@ def create_thread_freq_summary_graph(
         show_sum_of_other_threads = False
 
     idx_dur_filtered = t_df_thread_dur.set_index(
-        ["process_name", "thread_name", "pid", "tgid"]
+        ["process_name", "thread_name", "tid", "pid", "utid"]
     ).index
     t_idx_no_unknowns = df_no_unknowns.set_index(
-        ["process_name", "thread_name", "pid", "tgid"]
+        ["process_name", "thread_name", "tid", "pid", "utid"]
     ).index
     df_num_filtered = df_no_unknowns[t_idx_no_unknowns.isin(idx_dur_filtered)]
 
@@ -1171,10 +1189,20 @@ def create_thread_freq_summary_graph(
         t_df_rest = t_df_rest.reset_index()
         t_df_rest.loc[:, "process_name"] = SUM_OF_OTHER_THREADS_PROCESS_NAME
         t_df_rest.loc[:, "thread_name"] = SUM_OF_OTHER_THREADS_THREAD_NAME
+        t_df_rest.loc[:, "tid"] = SUM_OF_OTHER_THREADS_TID
         t_df_rest.loc[:, "pid"] = SUM_OF_OTHER_THREADS_PID
-        t_df_rest.loc[:, "tgid"] = SUM_OF_OTHER_THREADS_TGID
+        t_df_rest.loc[:, "utid"] = SUM_OF_OTHER_THREADS_UTID
         t_df_rest = t_df_rest[
-            ["process_name", "thread_name", "pid", "tgid", "cluster", "freq", "dur_ms"]
+            [
+                "process_name",
+                "thread_name",
+                "tid",
+                "pid",
+                "utid",
+                "cluster",
+                "freq",
+                "dur_ms",
+            ]
         ]
         df_num_filtered = pd.concat([df_num_filtered, t_df_rest])
 
@@ -1210,18 +1238,20 @@ def create_thread_freq_summary_graph(
             (
                 SUM_OF_OTHER_THREADS_PROCESS_NAME,
                 SUM_OF_OTHER_THREADS_THREAD_NAME,
+                SUM_OF_OTHER_THREADS_TID,
                 SUM_OF_OTHER_THREADS_PID,
-                SUM_OF_OTHER_THREADS_TGID,
+                SUM_OF_OTHER_THREADS_UTID,
             )
         )
 
     dfdata_plot = []
-    for process_name, thread_name, pid, tgid in idx_dur_filtered_list:
+    for process_name, thread_name, tid, pid, utid in idx_dur_filtered_list:
         t_df_thread_iter = df_thread_censored[
             (df_thread_censored["process_name"] == process_name)
             & (df_thread_censored["thread_name"] == thread_name)
+            & (df_thread_censored["tid"] == tid)
             & (df_thread_censored["pid"] == pid)
-            & (df_thread_censored["tgid"] == tgid)
+            & (df_thread_censored["utid"] == utid)
         ].copy()
 
         t_list_thread_label_iter = t_df_thread_iter["thread"].unique().tolist()
@@ -1461,17 +1491,7 @@ def create_thread_freq_summary_graph(
         legend = ax.legend(handles=legend_list, fontsize="small")
     else:
         legend = ax.legend(handles=legend_list, fontsize="small")
-    legend_frame = legend.get_frame()
-
-    # Set darkmode
-    if darkmode:
-        fig.set_facecolor("black")
-        ax.set_facecolor("black")
-        legend_frame.set_color("black")
-        legend_frame.set_edgecolor("white")
-    else:
-        fig.set_facecolor("white")
-        ax.set_facecolor("white")
+    uxs.apply_darkmode_background(fig, ax, legend)
 
     display_title, save_filename = _resolve_title_and_filename(
         title, filename, "Thread Frequency Summary"
@@ -1954,6 +1974,7 @@ def _create_comparison_chart_helper(
         max_bar_span /= n_colors
 
     uxs = uxstyler.UxStyler()
+    uxs.set_darkmode(darkmode)
 
     if len(trace_names) > 3:
         colors = uxstyler.COL_PALETTE
@@ -2097,12 +2118,6 @@ def _create_comparison_chart_helper(
         ax.set_zorder(3)
         ax.grid(visible=True, color="0.8")
 
-        # Set darkmode
-        if darkmode:
-            ax.set_facecolor("black")
-        else:
-            ax.set_facecolor("white")
-
     # Creating legend and title
     ax = axs[0]
     handles, value_tick_labels = ax.get_legend_handles_labels()
@@ -2119,14 +2134,7 @@ def _create_comparison_chart_helper(
         fig.suptitle(title, fontsize=title_font_size, y=1.04)
     fig.tight_layout()
 
-    # Set darkmode
-    legend_frame = legend.get_frame()
-    if darkmode:
-        fig.set_facecolor("black")
-        legend_frame.set_facecolor("black")
-    else:
-        fig.set_facecolor("white")
-        legend_frame.set_facecolor("white")
+    uxs.apply_darkmode_background(fig, legend=legend)
 
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
@@ -2299,9 +2307,7 @@ def create_utility_heatmap_graph(
 
     # Graph setup
     uxs = uxstyler.UxStyler()
-    if darkmode:
-        uxs.set_darkmode(True)
-        plt.style.use("dark_background")
+    uxs.set_darkmode(darkmode)
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, constrained_layout=True)
     FIG_WIDTH = uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
     FIG_HEIGHT = (
@@ -2448,6 +2454,7 @@ def create_utility_heatmap_graph(
     )
 
     # Save graph
+    uxs.apply_darkmode_background(fig)
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
@@ -2592,15 +2599,8 @@ def create_throughput_heatmap_graph(
                 cpu_cluster_name_map[f"{cpu}"] = cluster
 
     # Graph setup
-    if darkmode:
-        uxs = uxstyler.UxStyler()
-        uxs.set_darkmode(True)
-        plt.style.use("dark_background")
-    else:
-        plt.style.use("default")
-        uxs = uxstyler.UxStyler()
-        uxs.set_darkmode(False)
-
+    uxs = uxstyler.UxStyler()
+    uxs.set_darkmode(darkmode)
     fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, constrained_layout=True)
     FIG_WIDTH = uxstyler.FIG_WIDTH_FULL + uxstyler.FIG_WIDTH_THIRD
     FIG_HEIGHT = (
@@ -2754,6 +2754,7 @@ def create_throughput_heatmap_graph(
     )
 
     # Save graph
+    uxs.apply_darkmode_background(fig)
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
