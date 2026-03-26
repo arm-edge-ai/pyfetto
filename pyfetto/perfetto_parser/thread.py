@@ -38,6 +38,20 @@ def _fetch_sched_thread_activity(trace_filename, trace_processor=None):
     )
 
 
+def fetch_kernel_thread_pids(trace_filename, trace_processor=None) -> set[int]:
+    """Return the set of PIDs that are kernel threads.
+
+    Kernel threads are children of kthreadd (pid 2).  In Linux (and Android),
+    kthreadd is always pid 2 by boot ordering and is the parent of every
+    kernel thread.  Returns an empty set if kthreadd is not present in the
+    trace (e.g. non-Linux traces).
+    """
+    df = run_query(
+        trace_filename, qb.kernel_thread_pids, trace_processor=trace_processor
+    )
+    return set(df["pid"].tolist()) if not df.empty else set()
+
+
 # ---------------------------------------------------------------------------
 # --- Transform (pure DataFrame logic) ---
 # ---------------------------------------------------------------------------
@@ -171,7 +185,8 @@ _NON_CLUSTER_COLS = frozenset(
 def aggregate_threads_by_process(
     df_threads: pd.DataFrame,
     cluster_map: dict,
-    group_kworkers: bool = True,
+    kernel_grouping: str = "all",
+    kernel_pids: set[int] | None = None,
 ) -> pd.DataFrame:
     """Aggregate thread-level data into per-process summaries.
 
@@ -181,8 +196,17 @@ def aggregate_threads_by_process(
 
     :df_threads: Thread-level DataFrame from get_thread_time_and_cluster_residency_bounded.
     :cluster_map: Dict mapping cluster names to CPU lists — used to identify cluster columns.
-    :group_kworkers: If True (default), all threads/processes whose name starts with
-                     "kworker" are grouped under a single "kworker" process.
+    :kernel_grouping: How to group kernel threads before aggregation:
+        - "all": group all kernel threads under a single "kernel" process.
+          Requires *kernel_pids* — the set of PIDs whose parent is kthreadd
+          (pid 2).  In Linux (and Android), kthreadd is always pid 2 by boot
+          ordering and is the parent of every kernel thread.
+          See ``query_bank.kernel_thread_pids`` for the Perfetto SQL query.
+        - "kworkers": group only kworker variants (name-prefix match) under
+          a single "kworker" process. Does not require kernel_pids.
+        - "none": no kernel-thread grouping.
+    :kernel_pids: Set of process PIDs that are kernel threads.  Required when
+        kernel_grouping="all", ignored otherwise.
     :return: Process-level DataFrame with the same column schema as the input.
     """
     if df_threads.empty:
@@ -190,7 +214,11 @@ def aggregate_threads_by_process(
 
     df = df_threads.copy()
 
-    if group_kworkers:
+    if kernel_grouping == "all":
+        if kernel_pids:
+            kernel_mask = df["pid"].isin(kernel_pids)
+            df.loc[kernel_mask, "process_name"] = "kernel"
+    elif kernel_grouping == "kworkers":
         kworker_mask = df["process_name"].str.startswith("kworker") | df[
             "thread_name"
         ].str.startswith("kworker")

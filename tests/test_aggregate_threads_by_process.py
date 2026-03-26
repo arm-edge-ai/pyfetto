@@ -108,7 +108,7 @@ class TestAggregateThreadsByProcess:
         assert row["big"] == pytest.approx(0.0)
 
     def test_kworker_grouping(self):
-        """kworker threads/processes with different suffixes should be grouped."""
+        """kernel_grouping='kworkers' groups kworker variants by name prefix."""
         df = _make_thread_df(
             [
                 {
@@ -143,7 +143,9 @@ class TestAggregateThreadsByProcess:
                 },
             ]
         )
-        result = aggregate_threads_by_process(df, CLUSTER_MAP, group_kworkers=True)
+        result = aggregate_threads_by_process(
+            df, CLUSTER_MAP, kernel_grouping="kworkers"
+        )
 
         assert set(result["process_name"]) == {"kworker", "app"}
         kw = result[result["process_name"] == "kworker"].iloc[0]
@@ -153,7 +155,7 @@ class TestAggregateThreadsByProcess:
         assert kw["mid"] == pytest.approx(40.0)
 
     def test_kworker_grouping_disabled(self):
-        """When group_kworkers=False, kworker variants stay separate."""
+        """kernel_grouping='none' leaves all processes separate."""
         df = _make_thread_df(
             [
                 {
@@ -178,7 +180,7 @@ class TestAggregateThreadsByProcess:
                 },
             ]
         )
-        result = aggregate_threads_by_process(df, CLUSTER_MAP, group_kworkers=False)
+        result = aggregate_threads_by_process(df, CLUSTER_MAP, kernel_grouping="none")
 
         assert len(result) == 2
 
@@ -208,10 +210,102 @@ class TestAggregateThreadsByProcess:
                 },
             ]
         )
-        result = aggregate_threads_by_process(df, CLUSTER_MAP, group_kworkers=True)
+        result = aggregate_threads_by_process(
+            df, CLUSTER_MAP, kernel_grouping="kworkers"
+        )
 
         assert len(result) == 1
         assert result.iloc[0]["process_name"] == "kworker"
+
+    def test_kernel_grouping_all_groups_by_pid(self):
+        """kernel_grouping='all' with kernel_pids groups all kernel threads."""
+        df = _make_thread_df(
+            [
+                {
+                    "process_name": "kworker/0:1",
+                    "thread_name": "kworker/0:1",
+                    "tid": 100,
+                    "pid": 100,
+                    "runtime_ms": 30.0,
+                    "little": 100.0,
+                    "mid": 0.0,
+                    "big": 0.0,
+                },
+                {
+                    "process_name": "ksoftirqd/0",
+                    "thread_name": "ksoftirqd/0",
+                    "tid": 200,
+                    "pid": 200,
+                    "runtime_ms": 20.0,
+                    "little": 0.0,
+                    "mid": 100.0,
+                    "big": 0.0,
+                },
+                {
+                    "process_name": "migration/0",
+                    "thread_name": "migration/0",
+                    "tid": 300,
+                    "pid": 300,
+                    "runtime_ms": 10.0,
+                    "little": 0.0,
+                    "mid": 0.0,
+                    "big": 100.0,
+                },
+                {
+                    "process_name": "app",
+                    "thread_name": "main",
+                    "tid": 1,
+                    "pid": 10,
+                    "runtime_ms": 50.0,
+                    "little": 50.0,
+                    "mid": 50.0,
+                    "big": 0.0,
+                },
+            ]
+        )
+        kernel_pids = {100, 200, 300}
+        result = aggregate_threads_by_process(
+            df, CLUSTER_MAP, kernel_grouping="all", kernel_pids=kernel_pids
+        )
+
+        assert set(result["process_name"]) == {"kernel", "app"}
+        kern = result[result["process_name"] == "kernel"].iloc[0]
+        assert kern["runtime_ms"] == pytest.approx(60.0)
+        # 30ms little + 20ms mid + 10ms big = 60ms
+        # little: 30/60*100 = 50%, mid: 20/60*100 = 33.33%, big: 10/60*100 = 16.67%
+        assert kern["little"] == pytest.approx(50.0)
+        assert kern["mid"] == pytest.approx(100 / 3)
+        assert kern["big"] == pytest.approx(50 / 3)
+
+    def test_kernel_grouping_all_without_pids_is_noop(self):
+        """kernel_grouping='all' without kernel_pids does no grouping."""
+        df = _make_thread_df(
+            [
+                {
+                    "process_name": "kworker/0:1",
+                    "thread_name": "kworker/0:1",
+                    "tid": 100,
+                    "pid": 100,
+                    "runtime_ms": 30.0,
+                    "little": 100.0,
+                    "mid": 0.0,
+                    "big": 0.0,
+                },
+                {
+                    "process_name": "app",
+                    "thread_name": "main",
+                    "tid": 1,
+                    "pid": 10,
+                    "runtime_ms": 50.0,
+                    "little": 50.0,
+                    "mid": 50.0,
+                    "big": 0.0,
+                },
+            ]
+        )
+        result = aggregate_threads_by_process(df, CLUSTER_MAP)
+
+        assert set(result["process_name"]) == {"kworker/0:1", "app"}
 
     def test_empty_dataframe(self):
         """Empty input should return empty output."""
@@ -305,6 +399,7 @@ class TestAggregateThreadsByProcess:
                 {
                     "process_name": "kworker/0:1",
                     "thread_name": "kworker/0:1",
+                    "pid": 100,
                     "runtime_ms": 10.0,
                     "little": 100.0,
                     "mid": 0.0,
@@ -313,7 +408,9 @@ class TestAggregateThreadsByProcess:
             ]
         )
         original = df.copy()
-        aggregate_threads_by_process(df, CLUSTER_MAP)
+        aggregate_threads_by_process(
+            df, CLUSTER_MAP, kernel_grouping="all", kernel_pids={100}
+        )
         pd.testing.assert_frame_equal(df, original)
 
     def test_two_cluster_map(self):
