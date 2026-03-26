@@ -1354,11 +1354,14 @@ def create_thread_freq_summary_graph(
     r_cluster_colormap = cluster_colormap
     r_cluster_colormap.reverse()
 
+    CMAP_FLOOR = 0.25  # minimum colormap position to avoid near-white segments
+
     def select_color(val, max_, min_, cmap):
         if max_ == min_:
             return cmap(1.0)
         norm = (val - min_) / (max_ - min_)
         norm = min(max(norm, 0.0), 1.0)
+        norm = CMAP_FLOOR + (1.0 - CMAP_FLOOR) * norm
         return cmap(norm)
 
     # Calculate graph dimensions
