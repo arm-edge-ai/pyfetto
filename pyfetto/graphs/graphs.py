@@ -125,7 +125,10 @@ def _seconds_formatter_for_duration_span(span_s: float) -> FuncFormatter:
     formatted_string = f"{{:.{decimals}f}}"
 
     def _format_tick(value, _position):
-        return formatted_string.format(value).rstrip("0").rstrip(".")
+      s = formatted_string.format(value)
+      if decimals > 0:
+         s = s.rstrip("0").rstrip(".")
+      return s
 
     return FuncFormatter(_format_tick)
 
