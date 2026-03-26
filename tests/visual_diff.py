@@ -107,6 +107,19 @@ def discover_image_pairs(
 # ---------------------------------------------------------------------------
 
 
+def _both_images_readable(pair: ImagePair) -> bool:
+    """Return True if both images in a pair can be opened as valid PNGs."""
+    from PIL import Image
+
+    for path in (pair.baseline, pair.branch):
+        try:
+            with Image.open(path) as img:
+                img.verify()
+        except Exception:
+            return False
+    return True
+
+
 def run_deterministic_diff(
     pairs: list[ImagePair],
     tol: float,
@@ -124,8 +137,18 @@ def run_deterministic_diff(
                 str(pair.baseline), str(pair.branch), tol, in_decorator=True
             )
         except Exception as exc:
-            log.error("Error comparing %s: %s", pair.relative_path, exc)
-            report.errors.append((pair, str(exc)))
+            if _both_images_readable(pair):
+                log.info(
+                    "DIFF (comparison failed, images readable): %s -- %s",
+                    pair.relative_path,
+                    exc,
+                )
+                report.changed.append(
+                    ChangedImage(pair=pair, rms=float("inf"), diff_image=None)
+                )
+            else:
+                log.error("Error comparing %s: %s", pair.relative_path, exc)
+                report.errors.append((pair, str(exc)))
             continue
 
         if result is None:
