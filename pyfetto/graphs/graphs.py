@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 
 import logging
+import math
 import os
 import pandas as pd
 import numpy as np
@@ -116,8 +117,6 @@ def _seconds_formatter_for_duration_span(
     span_s: float, step_s: float | None = None
 ) -> FuncFormatter:
     if step_s is not None and step_s > 0:
-        import math
-
         decimals = max(0, int(-math.floor(math.log10(step_s))))
         if decimals > 6:
             logging.error(
@@ -178,8 +177,6 @@ def _preferred_duration_step(span_s: float, nbins: int = 7) -> float:
 
     max_step = span_s / nbins
     base_steps = [1, 2, 5, 10]
-
-    import math
 
     decade = 10 ** math.floor(math.log10(max_step))
     for scale in (decade, decade * 10, decade * 100):
