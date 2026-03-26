@@ -21,6 +21,7 @@ import logging
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -313,12 +314,65 @@ def _create_openai_client():
     return OpenAI(**client_kwargs)
 
 
+def _review_single_image(client, img, git_diff, model, token_kwarg):
+    """Review a single changed image via the OpenAI vision API.
+
+    Retries once if the model response is unparseable.
+    """
+    log.info("Reviewing with OpenAI: %s", img.pair.relative_path)
+
+    messages = _build_vision_messages(
+        img.pair.baseline, img.pair.branch, img.rms, git_diff
+    )
+
+    verdict = "UNEXPLAINED"
+    explanation = ""
+    max_attempts = 2
+
+    for attempt in range(max_attempts):
+        try:
+            response = client.chat.completions.create(
+                model=model,
+                messages=messages,
+                **token_kwarg,
+            )
+            response_text = response.choices[0].message.content or ""
+            verdict, explanation = _parse_verdict(response_text)
+
+            if verdict == "UNEXPLAINED" and "Could not parse" in explanation:
+                if attempt < max_attempts - 1:
+                    log.info(
+                        "Model refused/unparseable for %s, retrying...",
+                        img.pair.relative_path,
+                    )
+                    continue
+
+            log.info(
+                "%s: %s -- %s",
+                verdict,
+                img.pair.relative_path,
+                explanation[:120],
+            )
+            break
+        except Exception as exc:
+            log.error("OpenAI call failed for %s: %s", img.pair.relative_path, exc)
+            verdict = "UNEXPLAINED"
+            explanation = f"OpenAI API error: {exc}"
+            break
+
+    return ReviewResult(image=img, verdict=verdict, explanation=explanation)
+
+
 def review_with_openai(
     changed_images: list[ChangedImage],
     git_diff: str,
     model: str,
 ) -> list[ReviewResult]:
-    """Send each changed image to OpenAI vision for contextual review."""
+    """Send each changed image to OpenAI vision for contextual review.
+
+    Reviews are dispatched concurrently via a thread pool (the OpenAI API
+    calls are I/O-bound and independent of each other).
+    """
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         log.error(
@@ -334,61 +388,22 @@ def review_with_openai(
         ]
 
     client = _create_openai_client()
-    results = []
 
-    # Newer models (gpt-5.x) require max_completion_tokens instead of max_tokens
     token_kwarg = (
         {"max_completion_tokens": 500}
         if model.startswith(("gpt-5", "o3", "o4"))
         else {"max_tokens": 500}
     )
 
-    for img in changed_images:
-        log.info("Reviewing with OpenAI: %s", img.pair.relative_path)
-
-        messages = _build_vision_messages(
-            img.pair.baseline, img.pair.branch, img.rms, git_diff
-        )
-
-        verdict = "UNEXPLAINED"
-        explanation = ""
-        max_attempts = 2
-
-        for attempt in range(max_attempts):
-            try:
-                response = client.chat.completions.create(
-                    model=model,
-                    messages=messages,
-                    **token_kwarg,
-                )
-                response_text = response.choices[0].message.content or ""
-                verdict, explanation = _parse_verdict(response_text)
-
-                # Retry once if the model refused to answer
-                if verdict == "UNEXPLAINED" and "Could not parse" in explanation:
-                    if attempt < max_attempts - 1:
-                        log.info(
-                            "Model refused/unparseable for %s, retrying...",
-                            img.pair.relative_path,
-                        )
-                        continue
-
-                log.info(
-                    "%s: %s -- %s",
-                    verdict,
-                    img.pair.relative_path,
-                    explanation[:120],
-                )
-                break
-            except Exception as exc:
-                log.error("OpenAI call failed for %s: %s", img.pair.relative_path, exc)
-                verdict = "UNEXPLAINED"
-                explanation = f"OpenAI API error: {exc}"
-                break
-
-        results.append(
-            ReviewResult(image=img, verdict=verdict, explanation=explanation)
-        )
+    max_workers = min(len(changed_images), 4)
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = [
+            executor.submit(
+                _review_single_image, client, img, git_diff, model, token_kwarg
+            )
+            for img in changed_images
+        ]
+        results = [f.result() for f in futures]
 
     return results
 
