@@ -27,6 +27,16 @@ PATH_DATA_THREAD_ACTIVITY = DIR_TRACE / "thread-activity.pickle"
 PATH_DATA_THREAD_CLUSTER_RES = DIR_TRACE / "thread-time-cluster-residency.pickle"
 PATH_DATA_THREAD_FREQ_RES = DIR_TRACE / "thread-time-freq-cluster-residency.pickle"
 PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
+TASK_COMM_LEN = 15  # 16 bytes including null terminator
+
+
+def _truncate_comm(df):
+    """Truncate thread/process names to TASK_COMM_LEN so v52 (full names) and
+    v54+ (kernel-truncated names) produce identical values."""
+    for col in ("thread_name", "process_name"):
+        if col in df.columns:
+            df[col] = df[col].str[:TASK_COMM_LEN]
+    return df
 
 
 def test_get_thread_activity_bounded():
@@ -38,7 +48,9 @@ def test_get_thread_activity_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    pd.testing.assert_frame_equal(result, expected, check_dtype=False)
+    pd.testing.assert_frame_equal(
+        _truncate_comm(result), _truncate_comm(expected), check_dtype=False
+    )
 
 
 def test_get_thread_time_and_cluster_residency_bounded():
@@ -52,7 +64,9 @@ def test_get_thread_time_and_cluster_residency_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    pd.testing.assert_frame_equal(result, expected, check_dtype=False)
+    pd.testing.assert_frame_equal(
+        _truncate_comm(result), _truncate_comm(expected), check_dtype=False
+    )
 
 
 def test_get_thread_time_and_freq_cluster_residency_bounded():
@@ -66,4 +80,6 @@ def test_get_thread_time_and_freq_cluster_residency_bounded():
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
     assert result.columns.tolist() == expected.columns.tolist()
-    pd.testing.assert_frame_equal(result, expected, check_dtype=False)
+    pd.testing.assert_frame_equal(
+        _truncate_comm(result), _truncate_comm(expected), check_dtype=False
+    )
