@@ -12,7 +12,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap
 from matplotlib import gridspec
-from matplotlib.ticker import FuncFormatter, MaxNLocator
+from matplotlib.ticker import FuncFormatter, MultipleLocator
 from pyfetto.graphs import uxstyler
 from pathlib import Path
 import seaborn as sns
@@ -112,8 +112,21 @@ def _resolve_title_and_filename(title: str, filename: str, default_title: str) -
     return display_title, save_filename
 
 
-def _seconds_formatter_for_duration_span(span_s: float) -> FuncFormatter:
-    if span_s >= 100:
+def _seconds_formatter_for_duration_span(
+    span_s: float, step_s: float | None = None
+) -> FuncFormatter:
+    if step_s is not None and step_s > 0:
+        import math
+
+        decimals = max(0, int(-math.floor(math.log10(step_s))))
+        if decimals > 6:
+            logging.error(
+                "Current implementation of this chart does not support traces shorter than 0.0004 ms. You can raise the value of 'decimals' in _seconds_formatter_for_duration_span to allow shorter traces.",
+                step_s,
+                decimals,
+            )
+            decimals = 6
+    elif span_s >= 100:
         decimals = 0
     elif span_s >= 10:
         decimals = 1
@@ -147,8 +160,9 @@ def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
         )
         span_s = 1
 
-    formatter = _seconds_formatter_for_duration_span(span_s)
-    locator = MaxNLocator(nbins=6, prune=None)
+    step_s = _preferred_duration_step(span_s, nbins=7)
+    formatter = _seconds_formatter_for_duration_span(span_s, step_s)
+    locator = MultipleLocator(step_s)
 
     if axis == "x":
         ax.xaxis.set_major_formatter(formatter)
@@ -156,6 +170,25 @@ def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
     else:
         ax.yaxis.set_major_formatter(formatter)
         ax.yaxis.set_major_locator(locator)
+
+
+def _preferred_duration_step(span_s: float, nbins: int = 7) -> float:
+    if span_s <= 0:
+        return 1.0
+
+    max_step = span_s / nbins
+    base_steps = [1, 2, 5, 10]
+
+    import math
+
+    decade = 10 ** math.floor(math.log10(max_step))
+    for scale in (decade, decade * 10, decade * 100):
+        for base in base_steps:
+            step = base * scale
+            if step >= max_step:
+                return step
+
+    return base_steps[-1] * decade
 
 
 def _format_ghz(freq_mhz: float) -> str:
