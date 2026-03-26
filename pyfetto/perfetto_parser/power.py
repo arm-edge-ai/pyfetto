@@ -4,6 +4,7 @@
 
 import logging
 import pandas as pd
+import numpy as np
 from typing import Optional
 
 import intervaltree as ivt
@@ -53,6 +54,77 @@ def _fetch_power_rails_cpu_energy(trace_filename, trace_processor=None):
     )
 
 
+def _decompose_overlaps(query_ts, query_ts_end, ref_ts, ref_ts_end):
+    """Break two sets of non-overlapping intervals into micro-intervals and map each to its parents.
+
+    Returns (micro_durs, query_idx, ref_idx, valid) where:
+      - micro_durs: duration of each micro-interval
+      - query_idx: which query interval each micro-interval belongs to
+      - ref_idx: which ref interval each micro-interval belongs to
+      - valid: boolean mask — True where a micro-interval sits inside both a query and a ref
+
+    Both interval sets must be sorted by start time and non-overlapping.
+    """
+    # Breakpoint decomposition: merge all boundaries, create micro-intervals.
+    # Each micro-interval is wholly inside at most one query and one ref.
+    all_breaks = np.unique(np.concatenate([query_ts, query_ts_end, ref_ts, ref_ts_end]))
+    micro_starts = all_breaks[:-1]
+    micro_durs = all_breaks[1:] - micro_starts
+
+    # Map each micro-interval to its containing ref interval via binary search.
+    # searchsorted(side="right") - 1 gives the index of the largest ref_ts <= micro_start.
+    ref_idx = np.searchsorted(ref_ts, micro_starts, side="right") - 1
+    ref_idx_clipped = np.clip(ref_idx, 0, len(ref_ts) - 1)
+    in_ref = (ref_idx >= 0) & (micro_starts < ref_ts_end[ref_idx_clipped])
+
+    # Same for query intervals.
+    n_query = len(query_ts)
+    query_idx = np.searchsorted(query_ts, micro_starts, side="right") - 1
+    query_idx_clipped = np.clip(query_idx, 0, max(n_query - 1, 0))
+    in_query = (query_idx >= 0) & (micro_starts < query_ts_end[query_idx_clipped])
+
+    valid = in_ref & in_query
+    return micro_durs, query_idx_clipped, ref_idx_clipped, valid
+
+
+def _overlap_weighted_sum(query_ts, query_ts_end, ref_ts, ref_ts_end, ref_values):
+    """For each query interval, compute sum(overlap_duration * ref_value)."""
+    n_query = len(query_ts)
+    if n_query == 0 or len(ref_ts) == 0:
+        return np.zeros(n_query, dtype=np.float64)
+
+    micro_durs, query_idx, ref_idx, valid = _decompose_overlaps(
+        query_ts, query_ts_end, ref_ts, ref_ts_end
+    )
+
+    # Scatter-add: for each valid micro-interval, add dur * value to its query bucket.
+    return np.bincount(
+        query_idx[valid],
+        weights=(micro_durs[valid] * ref_values[ref_idx[valid]]).astype(np.float64),
+        minlength=n_query,
+    ).astype(np.float64)
+
+
+def _overlap_max(query_ts, query_ts_end, ref_ts, ref_ts_end, ref_values):
+    """For each query interval, compute the max ref_value across overlapping refs.
+
+    Returns NaN for query intervals with no overlap.
+    """
+    n_query = len(query_ts)
+    if n_query == 0 or len(ref_ts) == 0:
+        return np.full(n_query, np.nan)
+
+    _micro_durs, query_idx, ref_idx, valid = _decompose_overlaps(
+        query_ts, query_ts_end, ref_ts, ref_ts_end
+    )
+
+    # Scatter-max. Init with -inf, NOT NaN — NaN propagates through max.
+    result = np.full(n_query, -np.inf)
+    np.maximum.at(result, query_idx[valid], ref_values[ref_idx[valid]])
+    result[result == -np.inf] = np.nan
+    return result
+
+
 # ---------------------------------------------------------------------------
 # --- Transform (pure DataFrame logic) ---
 # ---------------------------------------------------------------------------
@@ -75,14 +147,12 @@ def intervaltree_build(
 
     cols.remove("ts")
     cols.remove("ts_end")
-    interval_df_cp = interval_df.copy()
-    interval_df_cp = interval_df_cp[interval_df_cp["ts"] < interval_df_cp["ts_end"]]
-    interval_df_cp["obj"] = [
-        {col: row[col] for col in cols} for _, row in interval_df_cp.iterrows()
-    ]
+    other_cols = list(cols)
+    interval_df_cp = interval_df[interval_df["ts"] < interval_df["ts_end"]]
+    records = interval_df_cp[other_cols].to_dict("records")
 
     tree = ivt.IntervalTree.from_tuples(
-        zip(interval_df_cp["ts"], interval_df_cp["ts_end"], interval_df_cp["obj"])
+        zip(interval_df_cp["ts"], interval_df_cp["ts_end"], records)
     )
     return tree
 
@@ -176,80 +246,81 @@ def _compute_power_per_cpu(
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :returns: DataFrame with columns ts, ts_end, dur, cpu_0 - cpu_n.
     """
-    power_df_trees = {cluster: None for cluster in cluster_map}
-    for cluster in cluster_map:
-        tree = intervaltree_build(power_df[power_df["cluster"] == cluster])
-        power_df_trees[cluster] = tree
+    cpucount = sum(len(cpus) for cpus in cluster_map.values())
 
-    cpucount = sum([len(cluster_map[cluster]) for cluster in cluster_map.keys()])
-    cpus = [i for i in range(cpucount)]
+    # -- Step 1: build CPU-state timeline (vectorised) -------------------------
+    # Old code looped over every idle event maintaining a cpu_states[] list.
+    # New approach: for each CPU, put its events into a column and forward-fill.
+    # ffill() propagates the last known value forward — same semantics, no loop.
+    idle_df = idle_df.sort_values("ts").reset_index(drop=True)
+    n = len(idle_df)
+    cpu_arr = idle_df["cpu"].values.astype(int)
+    val_arr = idle_df["value"].values.astype(np.float64)
+
+    cpu_cols = {}
+    for cpu in range(cpucount):
+        col = np.full(n, np.nan)
+        mask = cpu_arr == cpu
+        col[mask] = val_arr[mask]
+        col = pd.Series(col).ffill().fillna(0.0).values
+        cpu_cols[f"cpu_{cpu}"] = col
+
+    ts_values = idle_df["ts"].values
+    ts_end_values = np.empty_like(ts_values)
+    ts_end_values[:-1] = ts_values[1:]
+    ts_end_values[-1] = ts_values[-1]
+    dur_values = ts_end_values - ts_values
+
     cpu_state_df = pd.DataFrame(
-        columns=["ts", "ts_end", "dur", *[f"cpu_{cpu}" for cpu in cpus]]
+        {"ts": ts_values, "ts_end": ts_end_values, "dur": dur_values, **cpu_cols}
     )
-    cpu_states = [0 for _ in range(cpucount)]
-    start = idle_df.loc[0]["ts"]
-    cpu_states[int(idle_df.loc[0]["cpu"])] = idle_df.loc[0]["value"]
-    end = idle_df.loc[0]["ts"]
-    data = []
-    for _, row in idle_df.iterrows():
-        end = row["ts"]
-        data.append((start, end, end - start, *cpu_states))
-        start = row["ts"]
-        cpu_states[int(row["cpu"])] = row["value"]
+    cpu_state_df = cpu_state_df[cpu_state_df["dur"] > 0].reset_index(drop=True)
 
-    cpu_state_df = pd.DataFrame(
-        columns=["ts", "ts_end", "dur", *[f"cpu_{cpu}" for cpu in cpus]], data=data
+    # -- Step 2: compute per-CPU power (vectorised) ----------------------------
+    # Old code: for each state row, call _estimate_cpu_power which looped over
+    # clusters, queried an interval tree, then looped over overlapping rows.
+    # New approach: for each cluster (just 3 iterations), use _overlap_weighted_sum
+    # to compute energy for ALL state intervals at once, then divide by active
+    # CPU count.
+    state_ts = cpu_state_df["ts"].values
+    state_ts_end = cpu_state_df["ts_end"].values
+    state_dur = cpu_state_df["dur"].values.astype(np.float64)
+    n_states = len(cpu_state_df)
+
+    cpu_power_cols: dict[str, np.ndarray] = {
+        f"cpu_{cpu}": np.zeros(n_states) for cpu in range(cpucount)
+    }
+
+    for cluster, cluster_cpus in cluster_map.items():
+        cluster_power = power_df[power_df["cluster"] == cluster].sort_values("ts")
+        if cluster_power.empty:
+            continue
+
+        energy = _overlap_weighted_sum(
+            state_ts,
+            state_ts_end,
+            cluster_power["ts"].values,
+            cluster_power["ts_end"].values,
+            cluster_power["power"].values.astype(np.float64),
+        )
+
+        active_count = np.zeros(n_states)
+        for cpu in cluster_cpus:
+            active_count += cpu_state_df[f"cpu_{cpu}"].values
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            per_cpu_power = np.where(
+                active_count > 0, energy / state_dur / active_count, 0.0
+            )
+
+        for cpu in cluster_cpus:
+            cpu_power_cols[f"cpu_{cpu}"] = np.where(
+                cpu_state_df[f"cpu_{cpu}"].values == 1, per_cpu_power, 0.0
+            )
+
+    return pd.DataFrame(
+        {"ts": state_ts, "ts_end": state_ts_end, "dur": state_dur, **cpu_power_cols}
     )
-    cpu_state_df = cpu_state_df[cpu_state_df["dur"] > 0]
-    cpu_state_df.reset_index(drop=True, inplace=True)
-
-    # 03. calculate per cpu power information
-    def _estimate_cpu_power(s_cpu_state, s_start, s_end):
-        """Given a period of cpu state, find the average power for all cpus within that period.
-        This was done under the assumption that cpu states are a lot more often than power measurements.
-        """
-        s_power_state = [0 for _ in s_cpu_state]
-        for cluster in cluster_map:
-            info_df = intervaltree_query(power_df_trees[cluster], s_start, s_end)
-            energy = 0.0
-
-            for _, row in info_df.iterrows():
-                r_start = row["ts"]
-                r_end = row["ts_end"]
-                o_start = max(s_start, r_start)
-                o_end = min(s_end, r_end)
-
-                if o_end < s_start or o_start > s_end:
-                    continue
-
-                o_dur = o_end - o_start
-                o_pow = row["power"]
-
-                # assert(o_dur > 0)
-                # assert(o_pow >= 0)
-                energy += o_dur * o_pow  # power is in W, duration is in ns
-
-            alive_cpu_count = sum([s_cpu_state[cpu] for cpu in cluster_map[cluster]])
-            s_dur = s_end - s_start
-            if alive_cpu_count == 0:
-                power = 0
-            else:
-                power = energy / s_dur / alive_cpu_count  # power is in W
-
-            for cpu in cluster_map[cluster]:
-                if s_cpu_state[cpu] == 1:
-                    s_power_state[cpu] = power
-
-        return s_power_state
-
-    data = []
-    for _, row in cpu_state_df.iterrows():
-        s_cpu_state = [row[f"cpu_{cpu}"] for cpu in range(cpucount)]
-        s_cpu_power = _estimate_cpu_power(s_cpu_state, row["ts"], row["ts_end"])
-        data.append((row["ts"], row["ts_end"], row["dur"], *s_cpu_power))
-    cpu_power_df = pd.DataFrame(columns=cpu_state_df.columns, data=data)
-
-    return cpu_power_df
 
 
 def _compute_power_from_energy_rails(
@@ -308,122 +379,96 @@ def _compute_thread_slice_energy_power_freq(
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :returns: DataFrame with columns name, dur, energy, power, freq, cluster.
     """
-    cpu_power_df_tree = intervaltree_build(cpu_power_df)
+    cpucount = sum(len(cpus) for cpus in cluster_map.values())
 
-    def _find_slice_energy_and_power(cpu, s_start, s_end):
-        """Given a period of a thread slice, find the average power drawn and energy used."""
-        info_df = intervaltree_query(cpu_power_df_tree, s_start, s_end)
-        energy = 0.0
+    # Build CPU -> cluster lookup
+    cpu_to_cluster: dict[int, str] = {}
+    for cluster, cpus in cluster_map.items():
+        for cpu in cpus:
+            cpu_to_cluster[cpu] = cluster
 
-        for _, row in info_df.iterrows():
-            r_start = row["ts"]
-            r_end = row["ts_end"]
-            o_start = max(s_start, r_start)
-            o_end = min(s_end, r_end)
+    # Filter to threads of interest (same logic as before, just without iterrows)
+    toi = set(zip(thread_cluster_df["process_name"], thread_cluster_df["thread_name"]))
+    mask = thread_df.set_index(["process_name", "thread_name"]).index.isin(toi)
+    filt = thread_df[mask].reset_index(drop=True)
 
-            if o_end < s_start or o_start > s_end:
-                continue
+    if filt.empty:
+        return pd.DataFrame(
+            columns=["name", "dur", "energy", "power", "freq", "cluster"]
+        )
 
-            o_dur = o_end - o_start
-            o_pow = row[f"cpu_{cpu}"]
+    # Pre-extract reference data arrays
+    pw_ts = cpu_power_df["ts"].values
+    pw_ts_end = cpu_power_df["ts_end"].values
 
-            energy += o_dur * o_pow
+    # Pre-filter freq data: drop "Unknown" values, ensure numeric
+    freq_clean = freq_df[freq_df["value"] != "Unknown"].copy()
+    freq_clean["value"] = freq_clean["value"].astype(float)
 
-        s_dur = s_end - s_start
-        power = energy / s_dur  # power is in W
+    n_slices = len(filt)
+    energy_arr = np.zeros(n_slices, dtype=np.float64)
+    max_freq_arr = np.full(n_slices, np.nan)
 
-        return energy, power
-
-    cpucount = sum([len(cluster_map[cluster]) for cluster in cluster_map.keys()])
-    freq_df_trees = {cpu: None for cpu in range(cpucount)}
+    # Group by CPU (just 8 iterations), process all slices on that CPU at once.
+    # Old code: for each of 33K slices, query two interval trees + iterrows.
+    # New code: for each of 8 CPUs, two vectorised overlap calls.
     for cpu in range(cpucount):
-        freq_df_trees[cpu] = intervaltree_build(freq_df[freq_df["cpu"] == cpu])
-
-    def _find_slice_freq(cpu, s_start, s_end):
-        """Given a period of a thread slice, find the duration spent at each OPP."""
-        info_df = intervaltree_query(freq_df_trees[cpu], s_start, s_end)
-        if len(info_df.index) == 0:
-            return {}
-        info_df = info_df[info_df["value"] != "Unknown"]
-        frequency = {}
-
-        for _, row in info_df.iterrows():
-            r_start = row["ts"]
-            r_end = row["ts"] + row["dur"]
-            o_start = max(s_start, r_start)
-            o_end = min(s_end, r_end)
-
-            if o_end < s_start or o_start > s_end:  # out of range
-                continue
-
-            o_event = row["name"]
-            if o_event == "cpuidle":  # ignore idle events
-                continue
-
-            o_dur = o_end - o_start
-            o_freq = row["value"]
-
-            if o_freq not in frequency:
-                frequency[o_freq] = o_dur
-            else:
-                frequency[o_freq] += o_dur
-
-        return frequency
-
-    def _summarize_freq_dict(freq_dict):
-        """Given a dictionary of { OPP: duration }, find the max, min, and time-weighted average OPP."""
-        if len(freq_dict) == 0:
-            return {"exist": False}
-
-        min_freq = min(freq_dict.keys())
-        max_freq = max(freq_dict.keys())
-        mean_freq = sum([k * freq_dict[k] for k in freq_dict]) / sum(
-            [freq_dict[k] for k in freq_dict]
-        )
-
-        return {"exist": True, "max": max_freq, "min": min_freq, "mean": mean_freq}
-
-    # Find threads of interest via thread_cluster_df
-    threads_of_interest = []
-    for _, row in thread_cluster_df.iterrows():
-        threads_of_interest.append((row["process_name"], row["thread_name"]))
-    filt_thread_df = thread_df[
-        thread_df.set_index(["process_name", "thread_name"]).index.isin(
-            threads_of_interest
-        )
-    ]
-    filt_thread_df = filt_thread_df.reset_index()
-
-    def _get_cluster(cpu):
-        for key in cluster_map:
-            if cpu in cluster_map[key]:
-                return key
-
-    data = []
-    for _, row in filt_thread_df.iterrows():
-        frequency = _summarize_freq_dict(
-            _find_slice_freq(row["cpu"], row["ts"], row["ts_end"])
-        )
-        if not frequency["exist"]:
+        cpu_mask = filt["cpu"].values == cpu
+        if not cpu_mask.any():
             continue
-        energy, power = _find_slice_energy_and_power(
-            row["cpu"], row["ts"], row["ts_end"]
-        )
-        final_name = f"{row['process_name']}:{row['thread_name']}"
-        data.append(
-            [
-                final_name,
-                row["dur"],
-                energy,
-                power,
-                frequency["max"],
-                _get_cluster(row["cpu"]),
-            ]
-        )
-    slice_nrg_pwr_df = pd.DataFrame(
-        columns=["name", "dur", "energy", "power", "freq", "cluster"], data=data
+
+        indices = np.where(cpu_mask)[0]
+        q_ts = filt.loc[indices, "ts"].values
+        q_ts_end = filt.loc[indices, "ts_end"].values
+
+        # Energy: overlap thread slices with this CPU's power column
+        cpu_col = f"cpu_{cpu}"
+        if cpu_col in cpu_power_df.columns:
+            energy = _overlap_weighted_sum(
+                q_ts,
+                q_ts_end,
+                pw_ts,
+                pw_ts_end,
+                cpu_power_df[cpu_col].values.astype(np.float64),
+            )
+            energy_arr[indices] = energy
+
+        # Max frequency: overlap thread slices with this CPU's freq data
+        cpu_freq = freq_clean[freq_clean["cpu"] == cpu].sort_values("ts")
+        if not cpu_freq.empty:
+            mf = _overlap_max(
+                q_ts,
+                q_ts_end,
+                cpu_freq["ts"].values,
+                cpu_freq["ts_end"].values,
+                cpu_freq["value"].values.astype(np.float64),
+            )
+            max_freq_arr[indices] = mf
+
+    # Drop slices with no frequency data (mirrors original behaviour where
+    # _summarize_freq_dict returned {"exist": False})
+    valid = ~np.isnan(max_freq_arr)
+    filt_valid = filt[valid].reset_index(drop=True)
+    energy_valid = energy_arr[valid]
+    max_freq_valid = max_freq_arr[valid]
+    dur_valid = filt_valid["dur"].values.astype(np.float64)
+
+    power_valid = np.where(dur_valid > 0, energy_valid / dur_valid, 0.0)
+    names = filt_valid["process_name"].values + ":" + filt_valid["thread_name"].values
+    clusters = np.array(
+        [cpu_to_cluster[c] for c in filt_valid["cpu"].values], dtype=object
     )
-    return slice_nrg_pwr_df
+
+    return pd.DataFrame(
+        {
+            "name": names,
+            "dur": dur_valid,
+            "energy": energy_valid,
+            "power": power_valid,
+            "freq": max_freq_valid,
+            "cluster": clusters,
+        }
+    )
 
 
 def _compute_thread_energy_summary(
