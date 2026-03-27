@@ -72,7 +72,12 @@ def _select_top_threads(df, num_threads, show_sum_of_other_threads, label_col="T
     if show_sum_of_other_threads:
         df_rest = df.tail(df.shape[0] - num_threads)
         rest_sum = df_rest.sum()
-        rest_sum[label_col] = "Sum Of Other Threads"
+        rest_label = (
+            "Sum Of Other Processes"
+            if label_col == "Process"
+            else "Sum Of Other Threads"
+        )
+        rest_sum[label_col] = rest_label
         return pd.concat(
             [df_top, rest_sum.to_frame().T],
             axis=0,
@@ -891,16 +896,18 @@ def create_thread_summary_graph(
     savepath=None,
     print_values=False,  # Prints raw values above each bar
     hide_plot=False,
+    per_process=False,
 ):
     """
-    Create a figure showing threads in descending order based on their duration.
-    The figure also shows the time spent on each cluster for each thread.
+    Create a figure showing threads (or processes) in descending order based on their duration.
+    The figure also shows the time spent on each cluster for each thread/process.
 
     :df_threads:  The pandas dataframe with the data to plot.
                   Get this from pyfetto.perfetto_parser.complex.get_thread_time_and_cluster_residency_bounded!
+                  For per-process view, first pass through aggregate_threads_by_process().
     :cluster_map: A dict describing which cpus correspond to which cluster.
-    :num_threads: The number of threads to plot. If None, all threads will be plotted.
-    :show_sum_of_other_threads: If True and num_threads is set, the rest of the threads will be summed up and plotted together.
+    :num_threads: The number of threads/processes to plot. If None, all will be plotted.
+    :show_sum_of_other_threads: If True and num_threads is set, the rest will be summed up and plotted together.
     :landscape : If False, the figure will be vertical.
     :thread_censor_details: A list of rules (dict) for censoring threads details in the graph.
         Example:
@@ -917,7 +924,7 @@ def create_thread_summary_graph(
             Only the thread_search_string will be replaced with the substitute_string.
     :thread_label_scale_factor: The scale factor to adjust the size of the thread labels.
     :time_lim: The limit on the Duration axis.
-    :title: The display title of the figure. Defaults to "Thread Summary" if not provided.
+    :title: The display title of the figure. Defaults to "Thread Summary" (or "Process Summary") if not provided.
     :filename: Custom filename (without extension) for the saved file.
                If not provided, derived from title.
     :narrow: If True, the figure will be narrow.
@@ -928,6 +935,7 @@ def create_thread_summary_graph(
                If string is empty, the chart will not be saved.
     :print_values: This prints the raw value above each of the bars.
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
+    :per_process: If True, label bars by process name only (use with aggregate_threads_by_process output).
     """
     # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
@@ -943,7 +951,8 @@ def create_thread_summary_graph(
     if darkmode:
         uxs.set_darkmode()
 
-    column_names_to_keep = ["Thread"]
+    label_kind = "Process" if per_process else "Thread"
+    column_names_to_keep = [label_kind]
 
     NON_CLUSTER_COLS = {
         "process_name",
@@ -966,30 +975,36 @@ def create_thread_summary_graph(
         )
         df_threads.drop(columns=[cluster], inplace=True)
 
-    # Combine process and thread names into single column
-    df_threads["Thread"] = df_threads["process_name"] + ":" + df_threads["thread_name"]
+    if per_process:
+        df_threads[label_kind] = df_threads["process_name"]
+    else:
+        df_threads[label_kind] = (
+            df_threads["process_name"] + ":" + df_threads["thread_name"]
+        )
 
     time_label = "Duration (s)"
     time_lim_s = time_lim / 1000.0 if time_lim else None
 
-    # Limit number of threads shown
-    df_threads = _select_top_threads(df_threads, num_threads, show_sum_of_other_threads)
+    # Limit number of threads/processes shown
+    df_threads = _select_top_threads(
+        df_threads, num_threads, show_sum_of_other_threads, label_col=label_kind
+    )
 
-    # Update threads labels
+    # Update thread/process labels
     if len(thread_censor_details) != 0:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
             logging.warning(
                 "Provided thread_censor_details is incomplete, ignoring broken rules"
             )
-        df_threads = censor_thread_df(df_threads, "Thread", thread_censor_details)
+        df_threads = censor_thread_df(df_threads, label_kind, thread_censor_details)
 
     # Remove all unused columns
     df_threads.drop(
         df_threads.columns.difference(column_names_to_keep), axis=1, inplace=True
     )
 
-    df_threads = df_threads.set_index(["Thread"])
+    df_threads = df_threads.set_index([label_kind])
 
     thread_figsize_scale_factor = 0.8
     figsize_thread_axis = thread_figsize_scale_factor * df_threads.shape[0]
@@ -1004,8 +1019,9 @@ def create_thread_summary_graph(
     title_font_size = 35
     label_font_size = 24
 
+    default_title = "Process Summary" if per_process else "Thread Summary"
     display_title, save_filename = _resolve_title_and_filename(
-        title, filename, "Thread Summary"
+        title, filename, default_title
     )
 
     fig = plt.figure()
@@ -1043,7 +1059,7 @@ def create_thread_summary_graph(
                     fontsize=value_label_font_size - 4,
                 )
 
-        ax.set_xlabel(xlabel="Thread", fontdict={"fontsize": label_font_size})
+        ax.set_xlabel(xlabel=label_kind, fontdict={"fontsize": label_font_size})
         ax.tick_params(
             axis="x", which="major", labelsize=thread_label_font_size, labelrotation=60
         )
@@ -1082,7 +1098,7 @@ def create_thread_summary_graph(
 
         ax.set_xlabel(time_label, fontdict={"fontsize": label_font_size})
         ax.tick_params(axis="x", which="major", labelsize=value_label_font_size)
-        ax.set_ylabel("Thread", fontdict={"fontsize": label_font_size})
+        ax.set_ylabel(label_kind, fontdict={"fontsize": label_font_size})
         if time_lim_s:
             ax.set_xlim(0, time_lim_s)
         _apply_seconds_on_duration_axis(ax, "x", time_lim_s)
@@ -1097,7 +1113,8 @@ def create_thread_summary_graph(
 
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, f"thread_summary-{save_filename}.png")
+        prefix = "process_summary" if per_process else "thread_summary"
+        savename = os.path.join(savepath, f"{prefix}-{save_filename}.png")
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 

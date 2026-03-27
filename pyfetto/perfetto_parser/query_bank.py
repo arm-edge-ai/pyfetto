@@ -127,6 +127,12 @@ android_logs = "SELECT * FROM android_logs"
 
 machine_build_fingerprint = "SELECT android_build_fingerprint FROM machine"
 
+kernel_thread_pids = (
+    "SELECT p.pid FROM process p "
+    "INNER JOIN process parent ON p.parent_upid = parent.upid "
+    "WHERE parent.pid = 2"
+)
+
 cpu_cluster_info = "SELECT cluster_id, cpu, processor FROM cpu"
 
 cpu_available_freq_by_cluster = (
