@@ -38,29 +38,23 @@ def _handle_plot_display(hide_plot):
     """Handle plot display logic based on user preference and thread context."""
     import threading
 
-    # Check if we're in a notebook environment
     def is_notebook():
         try:
-            # Check for IPython/Jupyter environment
             from IPython import get_ipython
 
             return get_ipython() is not None
         except ImportError:
             return False
 
-    # Check if we're in the main thread
     is_main_thread = threading.current_thread() is threading.main_thread()
     in_notebook = is_notebook()
 
     if is_main_thread or in_notebook:
-        # Main thread or notebook: Use hide_plot as specified by user
         effective_hide_plot = hide_plot
     else:
-        # Not main thread and not notebook: Force hide plots and notify user
-        print("ℹ️ Hiding plots due to non-interactive shell (worker thread)")
+        print("Hiding plots due to non-interactive shell (worker thread)")
         effective_hide_plot = True
 
-    # Set Agg backend if hiding plots
     if effective_hide_plot:
         mpl.use("Agg")
 
@@ -280,7 +274,6 @@ def create_freq_and_idle_graph(
             f"freq_units should be 'GHz' or 'MHz' but got {freq_units} - the default, GHz, will be used for this OPP Residency chart."
         )
 
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
     if activity_breakdown is None or activity_breakdown.empty:
@@ -361,7 +354,6 @@ def create_freq_and_idle_graph(
     total_cols = sum(ratios)
     for cluster_idx in range(nclusters):
         total_cols += bar_to_freq_gap + colorbar_cols  # gap + freq colorbar
-        # Add idle colorbar columns if needed (check if any cluster has idle data)
         if show_idle:
             total_cols += freq_to_idle_gap + colorbar_cols  # gap + idle colorbar
 
@@ -384,7 +376,6 @@ def create_freq_and_idle_graph(
             ratios[cluster] + bar_to_freq_gap
         )  # Move past bar area and bar-to-freq gap
 
-        # Store colorbar column positions for later use
         freq_colorbar_col = col
         col += colorbar_cols
 
@@ -393,7 +384,6 @@ def create_freq_and_idle_graph(
             idle_colorbar_col = col
             col += colorbar_cols
 
-        # Add gap to next cluster (except for rightmost cluster)
         if cluster < nclusters - 1:
             col += gap_to_next_cluster
 
@@ -465,7 +455,7 @@ def create_freq_and_idle_graph(
                 idle_range
             ):  # if the idle range is provided, else we infer based on the data
                 idle_min, idle_max = idle_range
-                # ignore 0 vals until we sort that out
+                # TODO: handle zero-frequency values
                 data_idle_min = int(min(idle_data.index))
                 data_idle_max = int(max(idle_data.index))
                 if data_idle_min < idle_min:
@@ -524,7 +514,6 @@ def create_freq_and_idle_graph(
         if has_unknown_freq:
             unknown_freq_data = unknown_freq_data.T
 
-        # Zero out data for offline CPUs (they will show dashed outline instead)
         if offline_cpus:
             for cpu_label in freq_data.index:
                 cpu_id = int(str(cpu_label).replace("CPU", "").replace("cpu", ""))
@@ -541,10 +530,8 @@ def create_freq_and_idle_graph(
         uxs.ylim = 1.0
         uxs.fontaxes = 10
 
-        # Plot freq data first
         freq_data.div(100.0).plot.bar(stacked=True, ax=ax, width=0.7, color=opp_palette)
 
-        # Plot idle data directly above freq data with a different color palette
         if show_idle and not idle_data.empty:
             n_idle_states = len(idle_states)
             lightest_color = 0  # Higher number = darker lightest color
@@ -559,17 +546,11 @@ def create_freq_and_idle_graph(
                 state: color for state, color in zip(idle_states, idle_palette)
             }
 
-            # Get the height where freq_data ends at each position
             freq_heights = freq_data.div(100.0).sum(axis=1)
-
-            # Calculate cumulative heights for idle states
             cumulative_idle_height = freq_heights.copy()
             bar_width = 0.250
             for state in idle_data.columns:
-                # Ensure state_data is a Series or 1D array
                 state_data = idle_data[state].div(100.0)
-
-                # Find the corresponding color for this state
                 state_color = data_idle_cm[state]
 
                 state_data.plot.bar(
@@ -580,9 +561,7 @@ def create_freq_and_idle_graph(
                     color=state_color,
                 )
 
-                # Update cumulative height for next iteration
                 cumulative_idle_height = cumulative_idle_height + state_data
-            # Now idle_heights contains the data for each idle state
 
         # Plot suspend data on top of idle (or freq if idle not shown)
         if show_suspend and suspend_data.empty:
@@ -631,9 +610,7 @@ def create_freq_and_idle_graph(
                 patch.set_linewidth(0)
         # Overlay offline indicators on specific CPUs
         if offline_cpus:
-            cpu_labels = (
-                freq_data.index.tolist()
-            )  # CPU identifiers from transposed data
+            cpu_labels = freq_data.index.tolist()
             for i, cpu_label in enumerate(cpu_labels):
                 # Extract CPU number from label (e.g., "7" or "CPU7" -> 7)
                 cpu_id = int(str(cpu_label).replace("CPU", "").replace("cpu", ""))
@@ -847,7 +824,6 @@ def create_cluster_parallelism_graph(
     :print_percentages: This prints percentage values above each of the bars.
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
     """
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
     if df_parallelism.empty:
@@ -1041,7 +1017,6 @@ def create_thread_summary_graph(
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
     :per_process: If True, label bars by process name only (use with aggregate_threads_by_process output).
     """
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
     if df_threads.empty:
@@ -1089,12 +1064,10 @@ def create_thread_summary_graph(
     time_label = "Duration (s)"
     time_lim_s = time_lim / 1000.0 if time_lim else None
 
-    # Limit number of threads/processes shown
     df_threads = _select_top_threads(
         df_threads, num_threads, show_sum_of_other_threads, label_col=label_kind
     )
 
-    # Update thread/process labels
     if len(thread_censor_details) != 0:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
@@ -1103,7 +1076,6 @@ def create_thread_summary_graph(
             )
         df_threads = censor_thread_df(df_threads, label_kind, thread_censor_details)
 
-    # Remove all unused columns
     df_threads.drop(
         df_threads.columns.difference(column_names_to_keep), axis=1, inplace=True
     )
@@ -1279,13 +1251,10 @@ def create_thread_freq_summary_graph(
                If string is empty, the chart will not be saved.
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
     """
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
-    # Copy dataframe
     df_input = df_thread.copy()
 
-    # Check for bad dataframe
     if df_input.empty:
         logging.error("Provided df_thread does not contain any information")
         return
@@ -1817,7 +1786,6 @@ def create_thread_summary_comparison_graph(
     :filename: (default: "comparison") Custom filename (without extension) for the saved file.
     :hide_plot: (Optional) If False (default), display plot interactively. If True, only save to file.
     """
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
     if df_comparison.empty:
@@ -1881,12 +1849,10 @@ def create_thread_summary_comparison_graph(
                     df_comparison[f"{cluster}{RUNTIME_MS}{trace_name}"] / 1000
                 )
 
-    # Limit number of threads shown
     df_comparison = _select_top_threads(
         df_comparison, num_threads, show_sum_of_other_threads
     )
 
-    # Update threads labels
     if len(thread_censor_details) != 0:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
@@ -1895,7 +1861,6 @@ def create_thread_summary_comparison_graph(
             )
         df_comparison = censor_thread_df(df_comparison, "Thread", thread_censor_details)
 
-    # Remove all unused columns
     df_comparison.drop(
         df_comparison.columns.difference(column_names_to_keep), axis=1, inplace=True
     )
@@ -1999,18 +1964,15 @@ def create_freq_and_idle_comparison_graph(
         for trace_name_col in trace_name_cols
     ]
 
-    # Ensure STR_VALUE exists (if upstream already created it, we keep it)
     if STR_VALUE not in comparison_breakdown.columns:
         comparison_breakdown[STR_VALUE] = None
 
-    # Create / overwrite labels in a single-DF-native way (no splitting to dict/dfs)
     idle_indices = comparison_breakdown[NAME] == CPU_IDLE
     unknown_freq_indices = ~idle_indices & (
         comparison_breakdown[VALUE].astype(float) == UNKNOWN_FREQ_VALUE
     )
     active_indices = ~idle_indices & ~unknown_freq_indices
 
-    # creating a separate column for labelling idle states and frequencies in GHz
     freq_ghz = comparison_breakdown.loc[active_indices, VALUE].astype(float) / 1_000_000
     comparison_breakdown.loc[active_indices, STR_VALUE] = freq_ghz.map(
         lambda val: f"{val:.2f}"
@@ -2023,8 +1985,6 @@ def create_freq_and_idle_comparison_graph(
     )
     comparison_breakdown.loc[unknown_freq_indices, STR_VALUE] = "Unknown"
 
-    # sorting according to frequency values, ascending to have max runtime at top
-    # (sort within each cpu_id; using a stable sort helps keep any ties deterministic)
     comparison_breakdown.sort_values(
         by=[CPU_ID, VALUE], inplace=True, ascending=True, kind="mergesort"
     )
@@ -2032,7 +1992,6 @@ def create_freq_and_idle_comparison_graph(
 
     time_label = "Duration (s)"
 
-    # creating a dict of labels (kept because helper expects it; this is derived from the single DF)
     freq_labels_dict = {}
     for group in groups:
         freq_labels_dict[group] = comparison_breakdown.loc[
@@ -2155,7 +2114,6 @@ def _create_comparison_chart_helper(
     :save_filename: (default: "comparison_savefile") The name of the file (without extension) being saved.
     :hide_plot: (Optional) If False (default), display plot interactively. If True, only save to file.
     """
-    # separate_category_plotting is False by default and currently is only passed in as True from create_freq_and_idle_comparison_graph to create a freq/idle residency comparison chart
     if separate_category_plotting:
         if freq_comparison_df is None or value_tick_labels_dict is None:
             logging.error(
@@ -2163,8 +2121,6 @@ def _create_comparison_chart_helper(
             )
 
         max_value_length = 0
-        # for category, df in freq_comparison_df.items():
-        #     max_value_length = max(max_value_length, len(df))
         for category in categories:
             df = freq_comparison_df[freq_comparison_df["cpu_id"] == category]
             max_value_length = max(max_value_length, len(df))
@@ -2185,7 +2141,6 @@ def _create_comparison_chart_helper(
 
     n_plots = len(categories)
 
-    # number of clusters plus space for labels
     figsize_time_axis = figsize_time_axis * (n_plots + 1)
 
     fig, axs = plt.subplots(
@@ -2890,8 +2845,6 @@ def create_throughput_heatmap_graph(
     ax2.legend(
         handles=legend_elem, bbox_to_anchor=(1.11, 0.75), title="CPU # / Cluster"
     )
-    # ax2.legend(handles=legend_elem, title="CPU # / Cluster")
-
     # Utilization heatmap plot
     ax3.pcolor(
         throughput_max_throughput_perc_data.transpose(), cmap="viridis", edgecolor="w"
