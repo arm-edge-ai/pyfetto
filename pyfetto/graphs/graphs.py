@@ -169,6 +169,7 @@ def create_freq_and_idle_graph(
     freq_ranges=[],
     idle_range=[],
     show_idle=False,
+    show_suspend=False,
     per_cluster=False,
     title="",
     filename=None,
@@ -191,6 +192,7 @@ def create_freq_and_idle_graph(
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
                   If not given, this is inferred from the data.
     :show_idle: If True, the figure will show idle states.
+    :show_suspend: If True, the figure will show suspend states as yellow bars stacked on top of idle.
     :idle_range: A list with min and max idle states for all clusters e.g. idle_range = (1,3)
                 If not given, this is inferred from the data.
                 If more idle states are present in the data than specified in the idle_range, the idle_range will be adjusted to include the min and max idle states from the data.
@@ -341,6 +343,7 @@ def create_freq_and_idle_graph(
 
         freq_data = tmp[tmp["type"] == "cpufreq"].drop("type", axis=1)
         idle_data = tmp[tmp["type"] == "cpuidle"].drop("type", axis=1)
+        suspend_data = tmp[tmp["type"] == "suspend"].drop("type", axis=1)
 
         uxs.fontfig = font_size["supplot_title"]
         uxs.fontlabel = font_size["cluster_label"]
@@ -444,9 +447,10 @@ def create_freq_and_idle_graph(
 
         freq_data = freq_data.sort_index()
 
-        # Transpose both datasets
+        # Transpose all datasets
         freq_data = freq_data.T
         idle_data = idle_data.T
+        suspend_data = suspend_data.T
 
         # Zero out data for offline CPUs (they will show dashed outline instead)
         if offline_cpus:
@@ -456,6 +460,8 @@ def create_freq_and_idle_graph(
                     freq_data.loc[cpu_label] = 0
                     if cpu_label in idle_data.index:
                         idle_data.loc[cpu_label] = 0
+                    if cpu_label in suspend_data.index:
+                        suspend_data.loc[cpu_label] = 0
 
         uxs.showdata = None
         uxs.set_global_style()
@@ -505,6 +511,24 @@ def create_freq_and_idle_graph(
                 # Update cumulative height for next iteration
                 cumulative_idle_height = cumulative_idle_height + state_data
             # Now idle_heights contains the data for each idle state
+
+        # Plot suspend data on top of idle (or freq if idle not shown)
+        if show_suspend and not suspend_data.empty:
+            suspend_color = uxstyler.COL_YELLOW.primary
+            if show_idle and not idle_data.empty:
+                suspend_bottom = cumulative_idle_height.copy()
+            else:
+                suspend_bottom = freq_data.div(100.0).sum(axis=1)
+
+            suspend_total = suspend_data.sum(axis=1).div(100.0)
+            suspend_total.plot.bar(
+                stacked=True,
+                ax=ax,
+                width=0.250,
+                bottom=suspend_bottom.values,
+                color=suspend_color,
+                label="suspend",
+            )
 
         # Overlay offline indicators on specific CPUs
         if offline_cpus:
