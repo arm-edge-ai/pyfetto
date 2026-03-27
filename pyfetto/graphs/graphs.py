@@ -195,6 +195,9 @@ def _preferred_duration_step(span_s: float, nbins: int = 7) -> float:
         if step >= max_step:
             return step
 
+    logging.warning("Unexpected fallback in _preferred_duration_step; using raw step")
+    return max_step
+
 
 def _format_ghz(freq_mhz: float) -> str:
     ghz = freq_mhz / 1000.0
