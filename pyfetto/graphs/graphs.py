@@ -117,14 +117,14 @@ def _seconds_formatter_for_duration_span(
     span_s: float, step_s: float | None = None
 ) -> FuncFormatter:
     if step_s is not None and step_s > 0:
+        max_decimals = 7
         decimals = max(0, int(-math.floor(math.log10(step_s))))
-        if decimals > 6:
+        if decimals > max_decimals:
             logging.error(
-                "Current implementation of this chart does not support traces shorter than 0.0004 ms. You can raise the value of 'decimals' in _seconds_formatter_for_duration_span to allow shorter traces.",
-                step_s,
+                "This chart currently does not support trace spans shorter than 400ns. To support this trace, set 'max_decimals' to %s in _seconds_formatter_for_duration_span.",
                 decimals,
             )
-            decimals = 6
+            decimals = max_decimals
     elif span_s >= 100:
         decimals = 0
     elif span_s >= 10:
@@ -172,20 +172,28 @@ def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
 
 
 def _preferred_duration_step(span_s: float, nbins: int = 7) -> float:
-    if span_s <= 0:
+    if span_s < 0:
+        logging.warning(
+            "Duration axis span is negative (%s); using absolute value",
+            span_s,
+        )
+        span_s = abs(span_s)
+
+    if not math.isfinite(span_s) or span_s == 0:
+        logging.error(
+            "Duration axis span is non-finite or non-positive (%s); defaulting to 1s step",
+            span_s,
+        )
         return 1.0
 
     max_step = span_s / nbins
     base_steps = [1, 2, 5, 10]
 
     decade = 10 ** math.floor(math.log10(max_step))
-    for scale in (decade, decade * 10, decade * 100):
-        for base in base_steps:
-            step = base * scale
-            if step >= max_step:
-                return step
-
-    return base_steps[-1] * decade
+    for base in base_steps:
+        step = base * decade
+        if step >= max_step:
+            return step
 
 
 def _format_ghz(freq_mhz: float) -> str:
