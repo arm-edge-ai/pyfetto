@@ -13,6 +13,11 @@ import pandas as pd
 import pytest
 
 import pyfetto.perfetto_parser.complex as complex_module
+from pyfetto.perfetto_parser.idle_freq import (
+    UNKNOWN_FREQ_VALUE,
+    _compute_per_cpu_breakdown,
+    prepare_activity_breakdown_for_cores,
+)
 
 BACK_FROM_IDLE_VALUE = 4294967295.0
 
@@ -176,7 +181,9 @@ def get_unknown_freq_perc(activity_df: pd.DataFrame) -> float:
     breakdown = complex_module.get_activity_breakdown(activity_df)
     if breakdown.empty:
         return 0.0
-    unknown = breakdown[(breakdown["name"] == "cpufreq") & (breakdown["value"] == -1)]
+    unknown = breakdown[
+        (breakdown["name"] == "cpufreq") & (breakdown["value"] == UNKNOWN_FREQ_VALUE)
+    ]
     if unknown.empty:
         return 0.0
     total = breakdown.dur_s.sum()
@@ -247,3 +254,50 @@ def test_activity_has_valid_structure(
     assert "value" in activity.columns
     assert "dur" in activity.columns
     assert (activity["dur"] >= 0).all()
+
+
+class TestUnknownFreqPreserved:
+    """Verify unknown freq (-1) flows through the breakdown pipeline."""
+
+    def _get_breakdown(self, raw_trace, cpu_id=0):
+        """Run the full _compute_per_cpu_breakdown for a single-CPU trace."""
+        ts_start = int(raw_trace["ts"].min())
+        ts_end = int(raw_trace["ts"].max())
+        return _compute_per_cpu_breakdown(raw_trace, [cpu_id], ts_start, ts_end)
+
+    def test_unknown_freq_preserved_in_breakdown(self):
+        """back_freq_idle scenario produces unknown freq rows in breakdown."""
+        result = self._get_breakdown(DATA_BACK_FREQ_IDLE)
+        unknown = result[
+            (result["name"] == "cpufreq") & (result["value"] == UNKNOWN_FREQ_VALUE)
+        ]
+        assert not unknown.empty, "Unknown freq rows should be preserved"
+
+    def test_no_unknown_when_freq_known(self):
+        """freq_idle_back has no unknown freq -- still no -1 rows."""
+        result = self._get_breakdown(DATA_FREQ_IDLE_BACK)
+        unknown = result[
+            (result["name"] == "cpufreq") & (result["value"] == UNKNOWN_FREQ_VALUE)
+        ]
+        assert unknown.empty, "Should have no unknown freq rows"
+
+    def test_breakdown_durations_sum_correctly(self):
+        """Total duration (known + unknown) should match the trace window."""
+        raw = DATA_BACK_FREQ_IDLE
+        ts_start = int(raw["ts"].min())
+        ts_end = int(raw["ts"].max())
+        result = self._get_breakdown(raw)
+        total_dur = result["dur_s"].sum()
+        expected_dur = (ts_end - ts_start) / 1e9
+        assert total_dur == pytest.approx(expected_dur, rel=1e-6)
+
+    def test_prepare_activity_breakdown_percentages_sum_to_100(self):
+        """Each CPU column should sum to 100% when unknown freq is included."""
+        result = self._get_breakdown(DATA_BACK_FREQ_IDLE)
+        result["cpu_id"] = 0
+        pivoted = prepare_activity_breakdown_for_cores(result, {"cluster0": [0]})
+        if pivoted.empty:
+            pytest.skip("Empty pivoted result")
+        cpu_cols = pivoted.select_dtypes(include="number").columns
+        for col in cpu_cols:
+            assert pivoted[col].sum() == pytest.approx(100.0, abs=0.01)
