@@ -9,6 +9,7 @@ import numpy as np
 import matplotlib as mpl
 
 
+import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap
 from matplotlib import gridspec
@@ -513,6 +514,10 @@ def create_freq_and_idle_graph(
             # Now idle_heights contains the data for each idle state
 
         # Plot suspend data on top of idle (or freq if idle not shown)
+        if show_suspend and suspend_data.empty:
+            logging.warning(
+                "show_suspend=True but no suspend data found for cluster %s", c
+            )
         if show_suspend and not suspend_data.empty:
             suspend_color = uxstyler.COL_YELLOW.primary
             if show_idle and not idle_data.empty:
@@ -674,6 +679,22 @@ def create_freq_and_idle_graph(
         x=0.07,
         fontsize=font_size["y_label"],
     )
+
+    if show_suspend:
+        suspend_patch = mpatches.Patch(
+            color=uxstyler.COL_YELLOW.primary, label="suspend"
+        )
+        fig.legend(
+            handles=[suspend_patch],
+            loc="upper right",
+            bbox_to_anchor=(0.83, 0.96),
+            fontsize=font_size["freq_y_label"],
+            framealpha=0.8,
+            edgecolor="0.8",
+            borderpad=0.3,
+            handlelength=1.2,
+            labelcolor="white" if darkmode else "black",
+        )
 
     if not hide_plot:
         plt.show()
