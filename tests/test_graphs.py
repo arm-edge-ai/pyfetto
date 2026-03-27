@@ -140,7 +140,6 @@ def freq_ranges(per_cpu_breakdown):
         ("narrow", {"narrow": True}),
         ("mhz", {"freq_units": "mhz"}),
         ("show_idle", {"show_idle": True}),
-        ("show_suspend", {"show_idle": True, "show_suspend": True}),
         ("transparent", {"transparent": True}),
     ],
 )
@@ -173,7 +172,6 @@ def test_freq_and_idle_graph_per_core(
         ("defaults", {}),
         ("darkmode", {"darkmode": True}),
         ("show_idle", {"show_idle": True}),
-        ("show_suspend", {"show_idle": True, "show_suspend": True}),
     ],
 )
 def test_freq_and_idle_graph_per_cluster(
@@ -200,6 +198,76 @@ def test_freq_and_idle_graph_per_cluster(
     )
 
     expected = subdir / f"freqclusters-{filename}.png"
+    assert expected.exists(), f"Graph not saved to {expected}"
+
+
+# ---------------------------------------------------------------------------
+# Freq and Idle Graph — Suspend (synthetic data)
+# ---------------------------------------------------------------------------
+
+# No test traces contain suspend events, so these use synthetic data.
+# TODO: replace with real trace data once a suspend trace is available.
+
+SUSPEND_CLUSTER_MAP = {
+    "Cortex-A55": [0, 1, 2, 3],
+    "Cortex-A78": [4, 5],
+    "Cortex-X1": [6, 7],
+}
+SUSPEND_FREQ_RANGES = [(1200, 1800), (2000, 2400), (2500, 3000)]
+
+
+def _make_suspend_data():
+    """Build synthetic per-cpu freq+idle+suspend data."""
+    freqs = {
+        0: [1800000, 1200000],
+        1: [1800000, 1200000],
+        2: [1800000, 1200000],
+        3: [1800000, 1200000],
+        4: [2400000, 2000000],
+        5: [2400000, 2000000],
+        6: [3000000, 2500000],
+        7: [3000000, 2500000],
+    }
+    rows = []
+    for cpu in range(8):
+        for freq in freqs[cpu]:
+            rows.append({"name": "cpufreq", "value": freq, "dur_s": 5.0, "cpu_id": cpu})
+        rows.append({"name": "cpuidle", "value": 1, "dur_s": 1.5, "cpu_id": cpu})
+        rows.append({"name": "cpuidle", "value": 2, "dur_s": 0.8, "cpu_id": cpu})
+        rows.append({"name": "suspend", "value": 0, "dur_s": 2.0, "cpu_id": cpu})
+    return pd.DataFrame(rows)
+
+
+@pytest.mark.parametrize(
+    ("test_id", "kwargs"),
+    [
+        ("suspend_default", {"show_idle": True, "show_suspend": True}),
+        (
+            "suspend_darkmode",
+            {"show_idle": True, "show_suspend": True, "darkmode": True},
+        ),
+        ("suspend_no_idle", {"show_idle": False, "show_suspend": True}),
+    ],
+)
+def test_freq_and_idle_graph_suspend(graph_output_dir, test_id, kwargs):
+    subdir = graph_output_dir / "freq_idle"
+    subdir.mkdir(exist_ok=True)
+
+    data = _make_suspend_data()
+    filename = f"freq_idle__per_core__{test_id}"
+    create_freq_and_idle_graph(
+        data,
+        cluster_map=SUSPEND_CLUSTER_MAP,
+        freq_ranges=SUSPEND_FREQ_RANGES,
+        per_cluster=False,
+        title=f"Freq/Idle per core [{test_id}]",
+        filename=filename,
+        savepath=str(subdir),
+        hide_plot=True,
+        **kwargs,
+    )
+
+    expected = subdir / f"freqcores-{filename}.png"
     assert expected.exists(), f"Graph not saved to {expected}"
 
 

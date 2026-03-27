@@ -687,8 +687,8 @@ def create_freq_and_idle_graph(
         fig.legend(
             handles=[suspend_patch],
             loc="upper right",
-            bbox_to_anchor=(0.83, 0.96),
-            fontsize=font_size["freq_y_label"],
+            bbox_to_anchor=(0.83, 0.94),
+            fontsize=font_size["freq_x_label"],
             framealpha=0.8,
             edgecolor="0.8",
             borderpad=0.3,
