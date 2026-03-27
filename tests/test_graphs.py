@@ -140,6 +140,7 @@ def freq_ranges(per_cpu_breakdown):
         ("narrow", {"narrow": True}),
         ("mhz", {"freq_units": "mhz"}),
         ("show_idle", {"show_idle": True}),
+        ("show_suspend", {"show_idle": True, "show_suspend": True}),
         ("transparent", {"transparent": True}),
     ],
 )
@@ -172,6 +173,7 @@ def test_freq_and_idle_graph_per_core(
         ("defaults", {}),
         ("darkmode", {"darkmode": True}),
         ("show_idle", {"show_idle": True}),
+        ("show_suspend", {"show_idle": True, "show_suspend": True}),
     ],
 )
 def test_freq_and_idle_graph_per_cluster(
