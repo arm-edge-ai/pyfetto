@@ -159,7 +159,7 @@ def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
         )
         span_s = 1
 
-    step_s = _enforce_nice_numbers(span_s, nbins=7)
+    step_s = _preferred_duration_step(span_s, nbins=7)
     formatter = _seconds_formatter_for_duration_span(span_s, step_s)
     locator = MultipleLocator(step_s)
 
@@ -171,7 +171,7 @@ def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
         ax.yaxis.set_major_locator(locator)
 
 
-def _enforce_nice_numbers(span_s: float, nbins: int = 7) -> float:
+def _preferred_duration_step(span_s: float, nbins: int = 7) -> float:
     if span_s < 0:
         logging.warning(
             "Duration axis span is negative (%s); using absolute value",
