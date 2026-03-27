@@ -120,9 +120,10 @@ def _seconds_formatter_for_duration_span(
         max_decimals = 7
         decimals = max(0, int(-math.floor(math.log10(step_s))))
         if decimals > max_decimals:
-            logging.error(
-                "This chart currently does not support trace spans shorter than 400ns. To support this trace, set 'max_decimals' to %s in _seconds_formatter_for_duration_span.",
-                decimals,
+            # If this triggers, increase max_decimals to support shorter trace spans.
+            logging.warning(
+                "This chart currently does not support trace spans shorter than 400ns; "
+                "tick labels may appear duplicated.",
             )
             decimals = max_decimals
     elif span_s >= 100:
