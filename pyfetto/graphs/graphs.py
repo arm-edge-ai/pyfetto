@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 
 import logging
+import math
 import os
 import pandas as pd
 import numpy as np
@@ -12,7 +13,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap
 from matplotlib import gridspec
-from matplotlib.ticker import FuncFormatter, MaxNLocator
+from matplotlib.ticker import FuncFormatter, MultipleLocator
 from pyfetto.graphs import uxstyler
 from pathlib import Path
 import seaborn as sns
@@ -112,8 +113,20 @@ def _resolve_title_and_filename(title: str, filename: str, default_title: str) -
     return display_title, save_filename
 
 
-def _seconds_formatter_for_duration_span(span_s: float) -> FuncFormatter:
-    if span_s >= 100:
+def _seconds_formatter_for_duration_span(
+    span_s: float, step_s: float | None = None
+) -> FuncFormatter:
+    if step_s is not None and step_s > 0:
+        max_decimals = 7
+        decimals = max(0, int(-math.floor(math.log10(step_s))))
+        if decimals > max_decimals:
+            # If this triggers, increase max_decimals to support shorter trace spans.
+            logging.warning(
+                "This chart currently does not support trace spans shorter than 400ns; "
+                "tick labels may appear duplicated.",
+            )
+            decimals = max_decimals
+    elif span_s >= 100:
         decimals = 0
     elif span_s >= 10:
         decimals = 1
@@ -147,8 +160,9 @@ def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
         )
         span_s = 1
 
-    formatter = _seconds_formatter_for_duration_span(span_s)
-    locator = MaxNLocator(nbins=6, prune=None)
+    step_s = _preferred_duration_step(span_s, nbins=7)
+    formatter = _seconds_formatter_for_duration_span(span_s, step_s)
+    locator = MultipleLocator(step_s)
 
     if axis == "x":
         ax.xaxis.set_major_formatter(formatter)
@@ -156,6 +170,34 @@ def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
     else:
         ax.yaxis.set_major_formatter(formatter)
         ax.yaxis.set_major_locator(locator)
+
+
+def _preferred_duration_step(span_s: float, nbins: int = 7) -> float:
+    if span_s < 0:
+        logging.warning(
+            "Duration axis span is negative (%s); using absolute value",
+            span_s,
+        )
+        span_s = abs(span_s)
+
+    if not math.isfinite(span_s) or span_s == 0:
+        logging.error(
+            "Duration axis span is non-finite or non-positive (%s); defaulting to 1s step",
+            span_s,
+        )
+        return 1.0
+
+    max_step = span_s / nbins
+    base_steps = [1, 2, 5, 10]
+
+    decade = 10 ** math.floor(math.log10(max_step))
+    for base in base_steps:
+        step = base * decade
+        if step >= max_step:
+            return step
+
+    logging.warning("Unexpected fallback in _preferred_duration_step; using raw step")
+    return max_step
 
 
 def _format_ghz(freq_mhz: float) -> str:
