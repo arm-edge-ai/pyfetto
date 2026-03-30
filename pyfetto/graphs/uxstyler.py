@@ -496,7 +496,6 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
                 xlabels, rotation=self.xrot, fontsize=self.fontaxes, ha=ha, va="top"
             )
         ax.set_xlabel(self.xlabel, fontsize=self.fontlabel)
-        # If gapxlabel is set, then fix the xlabel position
         if self.gapxlabel:
             x, y = ax.xaxis.get_label().get_position()
             ax.xaxis.set_label_coords(x, y - self.gapxlabel)
@@ -521,7 +520,6 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             ylabels, rotation=self.yrot, fontsize=self.fontaxes, ha="right", va=va
         )
         ax.set_ylabel(self.ylabel, fontsize=self.fontlabel)
-        # If gapylabel is set, then fix the ylabel position
         if self.gapylabel:
             x, y = ax.yaxis.get_label().get_position()
             ax.yaxis.set_label_coords(x - self.gapylabel, y)
@@ -639,7 +637,6 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
 
         # Plot the labels and lines
         labels = _process_labels(ax)
-        # Remove existing labels
         ax.set_xticklabels("")
         self.gapxlabel *= len(labels)
         self.gaplegend += self.gapxlabel
@@ -808,7 +805,6 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         Returns:
             (str): 'horizontal' or `rotation` if threshold is met
         """
-        # Find the longest single line string amongst the label list
         longestlength = len(
             max([max(label.split("\n"), key=len) for label in labels], key=len)
         )
