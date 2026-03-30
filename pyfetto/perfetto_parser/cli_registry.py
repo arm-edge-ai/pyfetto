@@ -93,7 +93,7 @@ def cli_function(func: Callable) -> Callable:
     sig = inspect.signature(func)
     try:
         hints = typing.get_type_hints(func)
-    except Exception:
+    except (NameError, AttributeError, TypeError):
         hints = {}
 
     params: list[CliParam] = []

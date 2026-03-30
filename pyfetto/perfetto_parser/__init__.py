@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+import logging
+
 __all__ = [
     "run_query",
     "complex",
@@ -29,7 +31,7 @@ def __getattr__(name):
                         globals()[func_name] = func
                         __all__.append(func_name)
         except Exception:
-            pass
+            logging.debug("Failed to load parser plugins", exc_info=True)
         if name in globals():
             return globals()[name]
     raise AttributeError(f"module 'pyfetto.perfetto_parser' has no attribute {name!r}")

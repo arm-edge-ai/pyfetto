@@ -176,7 +176,7 @@ def _build_function_kwargs(
         # Fallback for plugin functions without _cli_meta.
         try:
             hints = typing.get_type_hints(func)
-        except Exception:
+        except (NameError, AttributeError, TypeError):
             hints = {}
         for name, param in sig.parameters.items():
             if name in _INTERNAL_PARAMS or name in kwargs:
