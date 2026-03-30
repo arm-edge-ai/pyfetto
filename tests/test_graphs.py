@@ -66,6 +66,7 @@ def _derive_freq_ranges(breakdown_df: pd.DataFrame, cluster_map: dict) -> list:
             cpu_to_cluster[cpu] = cluster_name
 
     freq_data = breakdown_df[breakdown_df["name"] == "cpufreq"].copy()
+    freq_data = freq_data[freq_data["value"] > 0]  # exclude unknown freq
     freq_data["cluster"] = freq_data["cpu_id"].map(cpu_to_cluster)
     freq_data["freq_mhz"] = freq_data["value"] / 1000
 
@@ -141,6 +142,8 @@ def freq_ranges(per_cpu_breakdown):
         ("mhz", {"freq_units": "mhz"}),
         ("show_idle", {"show_idle": True}),
         ("transparent", {"transparent": True}),
+        ("unknown_freq", {"show_unknown_freq": True}),
+        ("unknown_freq_idle", {"show_unknown_freq": True, "show_idle": True}),
     ],
 )
 def test_freq_and_idle_graph_per_core(
@@ -405,6 +408,7 @@ def test_process_summary_graph(graph_output_dir, test_id, kwargs):
             "top5_with_others",
             {"num_threads": 5, "show_sum_of_other_threads": True},
         ),
+        ("unknown_freq", {"show_unknown_freq": True}),
     ],
 )
 def test_thread_freq_summary_graph(graph_output_dir, freq_ranges, test_id, kwargs):

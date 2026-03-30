@@ -19,6 +19,10 @@ from pyfetto.perfetto_parser.utils import (
 )
 from pyfetto.perfetto_parser.cli_registry import cli_function
 
+# Sentinel value assigned by the state machine when CPU frequency is indeterminate
+# (e.g. trace starts mid-execution, or back-from-idle with no prior freq event).
+UNKNOWN_FREQ_VALUE = -1.0
+
 
 # ---------------------------------------------------------------------------
 # --- Transform (pure DataFrame logic) ---
@@ -177,7 +181,13 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
 
     # If first event appears after ts_start, insert unknown frequency at ts_start
     if ts_start is not None and len(ts) > 0 and ts[0] > ts_start:
-        activity_df.loc[len(activity_df)] = [ts_start, "cpufreq", cpu_id, -1.0, True]
+        activity_df.loc[len(activity_df)] = [
+            ts_start,
+            "cpufreq",
+            cpu_id,
+            UNKNOWN_FREQ_VALUE,
+            True,
+        ]
         activity_df.sort_values("ts", inplace=True, ignore_index=True)
 
         keep = activity_df["keep_this_row"].to_numpy(dtype=bool, copy=True)
@@ -217,7 +227,11 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
                     same_idle_state_transition_warnings += 1
 
                 name[i] = "cpufreq"
-                value[i] = -1.0 if last_seen_freq is None else float(last_seen_freq)
+                value[i] = (
+                    UNKNOWN_FREQ_VALUE
+                    if last_seen_freq is None
+                    else float(last_seen_freq)
+                )
                 currently_idle = False
             else:
                 if (
@@ -623,8 +637,10 @@ def _compute_per_cpu_breakdown(raw_trace, cpus_present, ts_start, ts_end):
         if df_cpu is None or df_cpu.empty:
             continue
 
-        # Report percentage spent on unknown frequency
-        unknown_freq_df = df_cpu[(df_cpu.name == "cpufreq") & (df_cpu.value == -1.0)]
+        # Report percentage spent on unknown frequency (kept for diagnostics)
+        unknown_freq_df = df_cpu[
+            (df_cpu.name == "cpufreq") & (df_cpu.value == UNKNOWN_FREQ_VALUE)
+        ]
         if not unknown_freq_df.empty:
             unknown_freq_dur = float(unknown_freq_df.iloc[0].dur_s)
             total_dur = float(df_cpu.dur_s.sum())
@@ -635,13 +651,6 @@ def _compute_per_cpu_breakdown(raw_trace, cpus_present, ts_start, ts_end):
                         cpu_id, unknown_perc
                     )
                 )
-
-        # Drop unknown frequency entries
-        df_cpu = df_cpu[
-            (df_cpu.name == "suspend")
-            | (df_cpu.name == "cpuidle")
-            | ((df_cpu.name == "cpufreq") & (df_cpu.value != -1.0))
-        ].reset_index(drop=True)
 
         # accumulate
         cpu_activity_dfs.append(df_cpu)

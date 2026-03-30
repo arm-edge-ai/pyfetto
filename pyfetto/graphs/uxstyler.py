@@ -57,6 +57,11 @@ COL_LINES = "0.85"
 COL_TEXT_DARKMODE = "0.95"
 COL_LINES_DARKMODE = "0.35"
 
+# Unknown-frequency styling (indeterminate CPU freq periods)
+UNKNOWN_FREQ_COLOUR = "white"
+UNKNOWN_FREQ_HATCH = "//////"
+UNKNOWN_FREQ_EDGE = "black"
+
 
 def palette_mod(ncolors, begincolor=None, endcolor=None):
     """

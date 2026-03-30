@@ -20,10 +20,18 @@ from pathlib import Path
 import seaborn as sns
 import warnings
 
-from pyfetto.graphs.uxstyler import UxStyler
+from pyfetto.graphs.uxstyler import (
+    UNKNOWN_FREQ_COLOUR,
+    UNKNOWN_FREQ_EDGE,
+    UNKNOWN_FREQ_HATCH,
+    UxStyler,
+)
 from pyfetto.graphs.censor import validate_rules, clean_rules, censor_thread_df
 from pyfetto.perfetto_parser.utils import update_cluster_map
-from pyfetto.perfetto_parser.idle_freq import prepare_activity_breakdown_for_cores
+from pyfetto.perfetto_parser.idle_freq import (
+    UNKNOWN_FREQ_VALUE,
+    prepare_activity_breakdown_for_cores,
+)
 
 
 def _handle_plot_display(hide_plot):
@@ -218,6 +226,7 @@ def create_freq_and_idle_graph(
     idle_range=[],
     show_idle=False,
     show_suspend=False,
+    show_unknown_freq=False,
     per_cluster=False,
     title="",
     filename=None,
@@ -241,6 +250,7 @@ def create_freq_and_idle_graph(
                   If not given, this is inferred from the data.
     :show_idle: If True, the figure will show idle states.
     :show_suspend: If True, the figure will show suspend states as yellow bars stacked on top of idle.
+    :show_unknown_freq: If True, the figure will show unknown frequency periods as hatched bars stacked on top of suspend/idle.
     :idle_range: A list with min and max idle states for all clusters e.g. idle_range = (1,3)
                 If not given, this is inferred from the data.
                 If more idle states are present in the data than specified in the idle_range, the idle_range will be adjusted to include the min and max idle states from the data.
@@ -362,6 +372,7 @@ def create_freq_and_idle_graph(
     gs = gridspec.GridSpec(1, total_cols, wspace=0.0)
 
     col = 0
+    any_unknown_freq = False
     for cluster, c in enumerate(df.columns.get_level_values(0).unique()):
         uxs = UxStyler()
         if darkmode:
@@ -393,23 +404,35 @@ def create_freq_and_idle_graph(
         idle_data = tmp[tmp["type"] == "cpuidle"].drop("type", axis=1)
         suspend_data = tmp[tmp["type"] == "suspend"].drop("type", axis=1)
 
+        has_unknown_freq = (
+            show_unknown_freq
+            and not freq_data.empty
+            and UNKNOWN_FREQ_VALUE in freq_data.index
+        )
+        if has_unknown_freq:
+            any_unknown_freq = True
+            unknown_freq_data = freq_data.loc[[UNKNOWN_FREQ_VALUE]]
+            freq_data = freq_data.drop(UNKNOWN_FREQ_VALUE)
+        else:
+            unknown_freq_data = None
+
         uxs.fontfig = font_size["supplot_title"]
         uxs.fontlabel = font_size["cluster_label"]
         uxs.fontaxes = font_size["xtick_label"]
 
-        # sort out frequency ranges
+        # sort out frequency ranges (excluding unknown -1 state)
         freq_min = None
         freq_max = None
+        known_freqs = [x for x in freq_data.index if x > 0]
         if freq_ranges and (cluster + 1) <= len(freq_ranges):
             freq_min, freq_max = (
                 int(freq_ranges[cluster][0]),
                 int(freq_ranges[cluster][1]),
             )
             # Validate data against range only if freq_data is not empty (offline cores have no data)
-            if not freq_data.empty and any(x != 0 for x in freq_data.index):
-                # ignore 0 vals until we sort that out
-                data_freq_min = int(min(x for x in freq_data.index if x != 0) / 1000)
-                data_freq_max = int(max(freq_data.index) / 1000)
+            if not freq_data.empty and known_freqs:
+                data_freq_min = int(min(known_freqs) / 1000)
+                data_freq_max = int(max(known_freqs) / 1000)
 
                 if data_freq_min < freq_min:
                     warnings.warn(
@@ -426,13 +449,12 @@ def create_freq_and_idle_graph(
                 The graph might not represent the true frequency ranges of the device."
                 % cluster
             )
-            if freq_data.empty or not any(x != 0 for x in freq_data.index):
+            if freq_data.empty or not known_freqs:
                 freq_min = 0
                 freq_max = 1
             else:
-                # ignore 0 vals until we sort that out
-                freq_min = int(min(x for x in freq_data.index if x != 0) / 1000)
-                freq_max = int(max(freq_data.index) / 1000)
+                freq_min = int(min(known_freqs) / 1000)
+                freq_max = int(max(known_freqs) / 1000)
                 # Change freq_min if there is only one freq in tmp
                 if freq_min == freq_max:
                     freq_min = 0
@@ -495,10 +517,12 @@ def create_freq_and_idle_graph(
 
         freq_data = freq_data.sort_index()
 
-        # Transpose all datasets
+        # Transpose all datasets (unknown freq kept separate for overlay)
         freq_data = freq_data.T
         idle_data = idle_data.T
         suspend_data = suspend_data.T
+        if has_unknown_freq:
+            unknown_freq_data = unknown_freq_data.T
 
         # Zero out data for offline CPUs (they will show dashed outline instead)
         if offline_cpus:
@@ -582,6 +606,29 @@ def create_freq_and_idle_graph(
                 label="suspend",
             )
 
+        # Plot unknown freq on top of everything (same width as idle/suspend)
+        if has_unknown_freq:
+            # Determine bottom: stack on top of the highest existing layer
+            if show_suspend and not suspend_data.empty:
+                unknown_bottom = suspend_bottom + suspend_total
+            elif show_idle and not idle_data.empty:
+                unknown_bottom = cumulative_idle_height.copy()
+            else:
+                unknown_bottom = freq_data.div(100.0).sum(axis=1)
+
+            unknown_total = unknown_freq_data.sum(axis=1).div(100.0)
+            unknown_total.plot.bar(
+                stacked=True,
+                ax=ax,
+                width=0.250,
+                bottom=unknown_bottom.values,
+                color="white",
+            )
+            for patch in ax.containers[-1]:
+                patch.set_facecolor(UNKNOWN_FREQ_COLOUR)
+                patch.set_hatch(UNKNOWN_FREQ_HATCH)
+                patch.set_edgecolor(UNKNOWN_FREQ_EDGE)
+                patch.set_linewidth(0)
         # Overlay offline indicators on specific CPUs
         if offline_cpus:
             cpu_labels = (
@@ -727,14 +774,26 @@ def create_freq_and_idle_graph(
         fontsize=font_size["y_label"],
     )
 
+    state_legend_patches = []
     if show_suspend:
-        suspend_patch = mpatches.Patch(
-            color=uxstyler.COL_YELLOW.primary, label="suspend"
+        state_legend_patches.append(
+            mpatches.Patch(color=uxstyler.COL_YELLOW.primary, label="Suspend")
         )
+    if any_unknown_freq:
+        state_legend_patches.append(
+            mpl.patches.Patch(
+                facecolor=UNKNOWN_FREQ_COLOUR,
+                hatch=UNKNOWN_FREQ_HATCH,
+                edgecolor="grey",
+                label="Unknown freq",
+            )
+        )
+    if state_legend_patches:
         fig.legend(
-            handles=[suspend_patch],
+            handles=state_legend_patches,
             loc="upper right",
             bbox_to_anchor=(0.83, 0.94),
+            ncol=len(state_legend_patches),
             fontsize=font_size["freq_x_label"],
             framealpha=0.8,
             edgecolor="0.8",
@@ -1169,6 +1228,7 @@ def create_thread_freq_summary_graph(
     freq_ranges: list,
     num_threads=None,
     show_sum_of_other_threads=False,
+    show_unknown_freq=False,
     landscape=True,
     thread_censor_details=[],
     thread_label_scale_factor=1.0,
@@ -1191,6 +1251,7 @@ def create_thread_freq_summary_graph(
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
     :num_threads: The number of threads to plot. If None, all threads will be plotted.
     :show_sum_of_other_threads: If True and num_threads is set, the rest of the threads will be summed up and plotted together.
+    :show_unknown_freq: If True, unknown frequency periods are shown as hatched segments at the top of each cluster section.
     :landscape: If False, the figure will be vertical.
     :thread_censor_details: A list of rules (dict) for censoring threads details in the graph.
         Example:
@@ -1229,26 +1290,21 @@ def create_thread_freq_summary_graph(
         logging.error("Provided df_thread does not contain any information")
         return
 
-    # Check and filter for unknown frequencies
-    UNKNOWN_VALUE = -1
+    # Report unknown frequencies (kept for diagnostics, no longer filtered)
     active_dur = sum(df_input["dur_ms"])
-    unknown_active_dur = sum(df_input[df_input["freq"] == UNKNOWN_VALUE]["dur_ms"])
+    unknown_active_dur = sum(df_input[df_input["freq"] == UNKNOWN_FREQ_VALUE]["dur_ms"])
     unknown_perc = unknown_active_dur / active_dur * 100.0
     if unknown_perc == 100.0:
-        logging.error("Provided df_thread contains only unknown frquencies")
+        logging.error("Provided df_thread contains only unknown frequencies")
         return
     elif unknown_perc > 0.0:
-        logging.warning(
-            f"Active time with unknown frequency ({unknown_perc:.2f}%) ignored"
-        )
-        df_no_unknowns = df_input[df_input["freq"] != UNKNOWN_VALUE]
+        logging.warning(f"Active time with unknown frequency: {unknown_perc:.2f}%")
     elif unknown_perc < 0.0:
         logging.error(
             "Impossible condition, unknown time percentage calculated is not valid"
         )
         return
-    else:
-        df_no_unknowns = df_input
+    df_all_threads = df_input
 
     # Choose number of threads and make rest-of rows
     SUM_OF_OTHER_THREADS_PROCESS_NAME = "Sum Of Other Threads"
@@ -1283,13 +1339,13 @@ def create_thread_freq_summary_graph(
     idx_dur_filtered = t_df_thread_dur.set_index(
         ["process_name", "thread_name", "tid", "pid", "utid"]
     ).index
-    t_idx_no_unknowns = df_no_unknowns.set_index(
+    t_idx_all_threads = df_all_threads.set_index(
         ["process_name", "thread_name", "tid", "pid", "utid"]
     ).index
-    df_num_filtered = df_no_unknowns[t_idx_no_unknowns.isin(idx_dur_filtered)]
+    df_num_filtered = df_all_threads[t_idx_all_threads.isin(idx_dur_filtered)]
 
     if show_sum_of_other_threads:
-        t_df_rest = df_no_unknowns[~t_idx_no_unknowns.isin(idx_dur_filtered)]
+        t_df_rest = df_all_threads[~t_idx_all_threads.isin(idx_dur_filtered)]
         t_df_rest = (
             t_df_rest[["cluster", "freq", "dur_ms"]].groupby(["cluster", "freq"]).sum()
         )
@@ -1374,7 +1430,14 @@ def create_thread_freq_summary_graph(
         t_dfcols_all_freq_iter = ["thread", "cluster", "freq", "dur_s"]
         t_dfdata_all_freq_iter = []
         for cluster_name, freqs in zip(cluster_map.keys(), cluster_freqs):
-            for freq in freqs:
+            # Sort known freqs first, unknown last (so unknown gets top of cumsum)
+            if show_unknown_freq:
+                sorted_freqs = [f for f in freqs if f != UNKNOWN_FREQ_VALUE] + [
+                    f for f in freqs if f == UNKNOWN_FREQ_VALUE
+                ]
+            else:
+                sorted_freqs = [f for f in freqs if f != UNKNOWN_FREQ_VALUE]
+            for freq in sorted_freqs:
                 t_df_freq_iter = t_df_thread_iter[
                     (t_df_thread_iter["cluster"] == cluster_name)
                     & (t_df_thread_iter["freq"] == freq)
@@ -1461,6 +1524,8 @@ def create_thread_freq_summary_graph(
     CMAP_FLOOR = 0.25  # minimum colormap position to avoid near-white segments
 
     def select_color(val, max_, min_, cmap):
+        if val == UNKNOWN_FREQ_VALUE:
+            return UNKNOWN_FREQ_COLOUR
         if max_ == min_:
             return cmap(1.0)
         norm = (val - min_) / (max_ - min_)
@@ -1480,9 +1545,13 @@ def create_thread_freq_summary_graph(
     else:
         fig, ax = plt.subplots(figsize=(thread_axis_width, time_axis_width))
 
-    # Plot stacked bar chart
-    for _cluster, _freqs, _cmap, _freq_ranges in zip(
-        r_cluster_seq, r_cluster_freqs, r_cluster_colormap, r_freq_ranges
+    # Plot stacked bar chart (cumsum-based overlapping bars, plotted largest first)
+    for _cluster, _freqs, _cmap, _freq_ranges, _col in zip(
+        r_cluster_seq,
+        r_cluster_freqs,
+        r_cluster_colormap,
+        r_freq_ranges,
+        list(reversed(cb_col)),
     ):
         if _freq_ranges is None:
             range_min, range_max = (0, 0)
@@ -1492,9 +1561,46 @@ def create_thread_freq_summary_graph(
             except (TypeError, ValueError):
                 range_min, range_max = (0, 0)
 
+        # Unknown freq first (largest cumsum = tallest bar, acts as background)
+        if UNKNOWN_FREQ_VALUE in _freqs:
+            pdf = df_plot[
+                (df_plot["cluster"] == _cluster)
+                & (df_plot["freq"] == UNKNOWN_FREQ_VALUE)
+            ].reset_index()
+            if not landscape:
+                sns.barplot(
+                    ax=ax,
+                    x=pdf["dur_cum_s"],
+                    y=pdf.index,
+                    color=UNKNOWN_FREQ_COLOUR,
+                    linewidth=0,
+                    width=0.75,
+                    saturation=1,
+                    orient="h",
+                )
+            else:
+                sns.barplot(
+                    ax=ax,
+                    y=pdf["dur_cum_s"],
+                    x=pdf.index,
+                    color=UNKNOWN_FREQ_COLOUR,
+                    linewidth=0,
+                    width=0.75,
+                    saturation=1,
+                    orient="v",
+                )
+            for patch in ax.containers[-1]:
+                patch.set_facecolor(UNKNOWN_FREQ_COLOUR)
+                patch.set_hatch(UNKNOWN_FREQ_HATCH)
+                patch.set_edgecolor(_col)
+
+        # Known freqs painted on top (ascending cumsum, each covers the previous)
         for _freq in _freqs:
-            pdf = df_plot[(df_plot["cluster"] == _cluster) & (df_plot["freq"] == _freq)]
-            pdf.reset_index(inplace=True)
+            if _freq == UNKNOWN_FREQ_VALUE:
+                continue
+            pdf = df_plot[
+                (df_plot["cluster"] == _cluster) & (df_plot["freq"] == _freq)
+            ].reset_index()
             if not landscape:
                 sns.barplot(
                     ax=ax,
@@ -1538,7 +1644,9 @@ def create_thread_freq_summary_graph(
     for cluster, present_freqs, range_freqs in zip(
         cluster_seq, cluster_freqs, freq_ranges
     ):
-        freq_list = [*present_freqs, *range_freqs]
+        # Exclude unknown freq (-1) from colorbar range
+        known_present = [f for f in present_freqs if f != UNKNOWN_FREQ_VALUE]
+        freq_list = [*known_present, *range_freqs]
         freq_list = [
             round(f * FREQ_DISP_FACTOR, FREQ_ROUNDING_FACTOR) for f in freq_list
         ]
@@ -1596,6 +1704,16 @@ def create_thread_freq_summary_graph(
     for _cluster, _col in zip(cluster_seq, cb_col):
         _patch = mpl.patches.Patch(facecolor=_col, label=_cluster)
         legend_list.append(_patch)
+
+    if show_unknown_freq and unknown_perc > 0.0:
+        legend_list.append(
+            mpl.patches.Patch(
+                facecolor=UNKNOWN_FREQ_COLOUR,
+                hatch=UNKNOWN_FREQ_HATCH,
+                edgecolor="grey",
+                label="Unknown freq",
+            )
+        )
 
     if not landscape:
         legend = ax.legend(handles=legend_list, fontsize="small")
@@ -1887,7 +2005,10 @@ def create_freq_and_idle_comparison_graph(
 
     # Create / overwrite labels in a single-DF-native way (no splitting to dict/dfs)
     idle_indices = comparison_breakdown[NAME] == CPU_IDLE
-    active_indices = ~idle_indices
+    unknown_freq_indices = ~idle_indices & (
+        comparison_breakdown[VALUE].astype(float) == UNKNOWN_FREQ_VALUE
+    )
+    active_indices = ~idle_indices & ~unknown_freq_indices
 
     # creating a separate column for labelling idle states and frequencies in GHz
     freq_ghz = comparison_breakdown.loc[active_indices, VALUE].astype(float) / 1_000_000
@@ -1900,6 +2021,7 @@ def create_freq_and_idle_comparison_graph(
         .astype(int)
         .map(lambda val: f"Idle State {val}")
     )
+    comparison_breakdown.loc[unknown_freq_indices, STR_VALUE] = "Unknown"
 
     # sorting according to frequency values, ascending to have max runtime at top
     # (sort within each cpu_id; using a stable sort helps keep any ties deterministic)
