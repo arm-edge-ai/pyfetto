@@ -429,6 +429,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         """
         if self.showdata:
             limit = ax.get_ylim() if not self.ylim else self.ylim
+            # Get the upper limit only
             if isinstance(limit, (tuple, list)):
                 limit = limit[1]
             limit = int(limit)
@@ -481,6 +482,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             # If xtype is not set, no labels will be drawn
             xlabels = []
             if self.xtype:
+                # Change formatting of x tick labels based on xtype
                 xlabels = UxStyler._label_formatter(
                     ax.xaxis, ax.get_xticks, ax.get_xticklabels, self.xtype
                 )
@@ -504,6 +506,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         # If xtype is not set, no labels will be drawn
         ylabels = []
         if self.ytype:
+            # Change formatting of y tick labels based on ytype
             ylabels = UxStyler._label_formatter(
                 ax.yaxis, ax.get_yticks, ax.get_yticklabels, self.ytype
             )

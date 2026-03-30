@@ -549,6 +549,7 @@ def create_freq_and_idle_graph(
                 state: color for state, color in zip(idle_states, idle_palette)
             }
 
+            # Get the height where freq_data ends at each position
             freq_heights = freq_data.div(100.0).sum(axis=1)
             cumulative_idle_height = freq_heights.copy()
             bar_width = 0.250
@@ -1988,6 +1989,8 @@ def create_freq_and_idle_comparison_graph(
     )
     comparison_breakdown.loc[unknown_freq_indices, STR_VALUE] = "Unknown"
 
+    # sorting according to frequency values, ascending to have max runtime at top
+    # (sort within each cpu_id; using a stable sort helps keep any ties deterministic)
     comparison_breakdown.sort_values(
         by=[CPU_ID, VALUE], inplace=True, ascending=True, kind="mergesort"
     )
@@ -1995,6 +1998,7 @@ def create_freq_and_idle_comparison_graph(
 
     time_label = "Duration (s)"
 
+    # creating a dict of labels (kept because helper expects it; this is derived from the single DF)
     freq_labels_dict = {}
     for group in groups:
         freq_labels_dict[group] = comparison_breakdown.loc[
@@ -2117,6 +2121,7 @@ def _create_comparison_chart_helper(
     :save_filename: (default: "comparison_savefile") The name of the file (without extension) being saved.
     :hide_plot: (Optional) If False (default), display plot interactively. If True, only save to file.
     """
+    # separate_category_plotting is False by default and currently is only passed in as True from create_freq_and_idle_comparison_graph to create a freq/idle residency comparison chart
     if separate_category_plotting:
         if freq_comparison_df is None or value_tick_labels_dict is None:
             logging.error(
@@ -2144,6 +2149,7 @@ def _create_comparison_chart_helper(
 
     n_plots = len(categories)
 
+    # number of clusters plus space for labels
     figsize_time_axis = figsize_time_axis * (n_plots + 1)
 
     fig, axs = plt.subplots(
