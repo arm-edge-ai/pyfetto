@@ -2,6 +2,8 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+import logging
+
 from pyfetto.graphs.graphs import (
     create_freq_and_idle_graph,
     create_cluster_parallelism_graph,
@@ -40,7 +42,7 @@ def __getattr__(name):
                         globals()[func_name] = func
                         __all__.append(func_name)
         except Exception:
-            pass
+            logging.debug("Failed to load graph plugins", exc_info=True)
         if name in globals():
             return globals()[name]
     raise AttributeError(f"module 'pyfetto.graphs' has no attribute {name!r}")

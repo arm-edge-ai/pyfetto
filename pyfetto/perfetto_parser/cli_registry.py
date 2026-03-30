@@ -62,9 +62,7 @@ class CliMeta:
     params: tuple[CliParam, ...] = field(default_factory=tuple)
 
 
-# ------------------------------------------------------------------
 # Helpers
-# ------------------------------------------------------------------
 
 
 def _unwrap_optional(hint):
@@ -82,9 +80,7 @@ def _is_dataframe_hint(hint) -> bool:
     return _unwrap_optional(hint) is pd.DataFrame
 
 
-# ------------------------------------------------------------------
 # Decorator
-# ------------------------------------------------------------------
 
 
 def cli_function(func: Callable) -> Callable:
@@ -93,7 +89,7 @@ def cli_function(func: Callable) -> Callable:
     sig = inspect.signature(func)
     try:
         hints = typing.get_type_hints(func)
-    except Exception:
+    except (NameError, AttributeError, TypeError):
         hints = {}
 
     params: list[CliParam] = []

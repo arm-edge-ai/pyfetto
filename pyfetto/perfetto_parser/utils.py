@@ -15,9 +15,7 @@ import pyfetto.perfetto_parser.query_bank as qb
 BACK_FROM_IDLE_VALUE = 4294967295
 
 
-# ---------------------------------------------------------------------------
-# --- Shared helpers ---
-# ---------------------------------------------------------------------------
+# Shared helpers
 
 
 def update_cluster_map(cluster_map: dict, present_cpus=[], present_clusters=[]):
@@ -125,9 +123,7 @@ def get_present_cpus(
     return []
 
 
-# ---------------------------------------------------------------------------
-# --- Extracted shared patterns ---
-# ---------------------------------------------------------------------------
+# Extracted shared patterns
 
 
 def resolve_timestamps(

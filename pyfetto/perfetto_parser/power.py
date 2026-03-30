@@ -26,9 +26,7 @@ from pyfetto.perfetto_parser.cli_registry import cli_function
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# --- Ingest (calls query_runner) ---
-# ---------------------------------------------------------------------------
+# Ingest (calls query_runner)
 
 
 def _fetch_counter_track_names(trace_filename, trace_processor=None):
@@ -125,9 +123,7 @@ def _overlap_max(query_ts, query_ts_end, ref_ts, ref_ts_end, ref_values):
     return result
 
 
-# ---------------------------------------------------------------------------
-# --- Transform (pure DataFrame logic) ---
-# ---------------------------------------------------------------------------
+# Transform (pure DataFrame logic)
 
 
 def intervaltree_build(
@@ -140,7 +136,7 @@ def intervaltree_build(
     """
     cols = set(interval_df.columns.values)
     if not ("ts" in cols and "ts_end" in cols):
-        print(interval_df)
+        logging.debug("interval_df missing ts/ts_end columns:\n%s", interval_df)
     assert "ts" in cols and "ts_end" in cols, (
         "given interval_df does not contain both ts and ts_end columns"
     )
@@ -481,7 +477,7 @@ def _compute_thread_energy_summary(
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :returns: DataFrame with columns thread, energy, cluster.
     """
-    # 02. summarize data
+    # 02. summarise data
     slice_nrg_pwr_df.reset_index(drop=True, inplace=True)
     threads = list(set(slice_nrg_pwr_df["name"]))
     threads.sort(
@@ -513,9 +509,7 @@ def _compute_thread_energy_summary(
     return nrg_summary_df
 
 
-# ---------------------------------------------------------------------------
-# --- Public API ---
-# ---------------------------------------------------------------------------
+# Public API
 
 
 @cli_function

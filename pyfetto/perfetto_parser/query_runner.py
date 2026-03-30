@@ -107,13 +107,13 @@ def run_query_using_tp_python_api(
 
 
 def _normalize_null_strings(df: pd.DataFrame) -> pd.DataFrame:
-    """Normalize NULL representations and coerce numeric columns.
+    """Normalise NULL representations and coerce numeric columns.
 
     The CLI subprocess backend emits SQL NULLs as the literal string
-    ``[NULL]``.  The Python API's ``as_pandas_dataframe()`` serializes
+    ``[NULL]``.  The Python API's ``as_pandas_dataframe()`` serialises
     ``None`` as the string ``"None"`` rather than a proper NoneType,
     which leaves columns as ``object`` dtype and causes truthy checks
-    to misbehave.  This helper normalizes both cases so that every
+    to misbehave.  This helper normalises both cases so that every
     backend produces identical DataFrames with proper ``NaN`` and
     numeric dtypes.
     """
@@ -266,7 +266,7 @@ def run_query_using_cli_subprocess(
 
     with tempfile.TemporaryDirectory() as tempdir:
         query_fname = f"{tempdir}/query"
-        with open(query_fname, "w") as fh:
+        with open(query_fname, "w", encoding="utf-8") as fh:
             fh.write(query_string)
 
         cmd = [binary, "-q", query_fname, trace_filename]
@@ -305,7 +305,7 @@ def run_query_using_cli_subprocess(
                 on_bad_lines=on_bad_lines,
             )
         except pd.errors.ParserError as exc:
-            print("ERROR: Pandas returned ParserError, dumping to .bad_data")
+            logging.error("Pandas returned ParserError, dumping to .bad_data")
             with open(".bad_data", "wb") as fh:
                 fh.write(stdout)
             raise exc

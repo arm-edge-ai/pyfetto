@@ -2,8 +2,7 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-from __future__ import print_function
-
+import logging
 import re
 import collections
 from itertools import groupby
@@ -13,7 +12,6 @@ import matplotlib.ticker as tkr
 import seaborn as sns
 
 
-### Figure Globals ###
 FIG_HEIGHT_FULL = 4.47
 FIG_HEIGHT_SHORT = 3.94
 FIG_WIDTH_FULL = 12.23
@@ -27,7 +25,6 @@ FIG_DPI_BIG = 150
 FIG_DPI_SMALL = 72
 
 
-### Colour Globals ###
 ColRange = collections.namedtuple("ColRange", "primary dark light")
 COL_ARM = ColRange("#0091bd", "#005771", "#00c2fd")
 COL_BLUE = ColRange("#002b49", "#001c41", "#0052bc")
@@ -65,18 +62,18 @@ UNKNOWN_FREQ_EDGE = "black"
 
 def palette_mod(ncolors, begincolor=None, endcolor=None):
     """
-    Creates a new palette containing all colors from the default palette, but
+    Creates a new palette containing all colours from the default palette, but
     with begincolor and/or endcolor moved to the start and end respectively.
     Useful for charts where you want the first and/or last element to be
-    specific colors, e.g. COL_GREY.primary to be moved to the start,
+    specific colours, e.g. COL_GREY.primary to be moved to the start,
     or COL_BLACK to be added to the end, etc.
 
     Args:
-        ncols (int): The number of colors this palette should contain
-        begincolor (string): A color to insert at the start of the palette
+        ncols (int): The number of colours this palette should contain
+        begincolor (string): A colour to insert at the start of the palette
                               If it exists in the palette, it is moved instead.
                               If this is set to None, it is ignored.
-        endcolor (string): A color to append at the end of the palette
+        endcolor (string): A colour to append at the end of the palette
                             If it exists in the palette, it is moved instead.
                             If this is set to None, it is ignored.
     """
@@ -97,7 +94,7 @@ def palette_mod(ncolors, begincolor=None, endcolor=None):
     return newpalette
 
 
-class UxStyler(object):  # pylint: disable=too-many-instance-attributes
+class UxStyler:  # pylint: disable=too-many-instance-attributes
     """
     Stylise matplotlib type charts to conform to the Arm Powerpoint Templates.
 
@@ -105,16 +102,16 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         figdpi (int): DPI of the figure
         figsize (tuple(int, int)): Tuple of (width, height) of the figure
         figscale (float): A scaling factor to be applied to figsize
-        edgecolor (str): Edge color value - "1.0" is WHITE, "0.0" is BLACK
-        gridcolor (str): Grid color value - "1.0" is WHITE, "0.0" is BLACK
-        labelcolor (str): Labels color value - "1.0" is WHITE, "0.0" is BLACK
-        textcolor (str): Text color value - "1.0" is WHITE, "0.0" is BLACK
-        xtickcolor (str): X tick color value - "1.0" is WHITE, "0.0" is BLACK
-        ytickcolor (str): Y tick color value - "1.0" is WHITE, "0.0" is BLACK
-        col_little (str): LITTLE cluster color value - "1.0" is WHITE, "0.0" is BLACK
-        col_mid (str): mid cluster color value - "1.0" is WHITE, "0.0" is BLACK
-        col_big (str): big cluster color value - "1.0" is WHITE, "0.0" is BLACK
-        col_elp (str): elp cluster color value - "1.0" is WHITE, "0.0" is BLACK
+        edgecolor (str): Edge colour value - "1.0" is WHITE, "0.0" is BLACK
+        gridcolor (str): Grid colour value - "1.0" is WHITE, "0.0" is BLACK
+        labelcolor (str): Labels colour value - "1.0" is WHITE, "0.0" is BLACK
+        textcolor (str): Text colour value - "1.0" is WHITE, "0.0" is BLACK
+        xtickcolor (str): X tick colour value - "1.0" is WHITE, "0.0" is BLACK
+        ytickcolor (str): Y tick colour value - "1.0" is WHITE, "0.0" is BLACK
+        col_little (str): LITTLE cluster colour value - "1.0" is WHITE, "0.0" is BLACK
+        col_mid (str): mid cluster colour value - "1.0" is WHITE, "0.0" is BLACK
+        col_big (str): big cluster colour value - "1.0" is WHITE, "0.0" is BLACK
+        col_elp (str): elp cluster colour value - "1.0" is WHITE, "0.0" is BLACK
         fontfig (int): The font size for the figure super title
         fonttitle (int): The font size for the chart title
         fontlabel (int): The font size for the labels
@@ -170,7 +167,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         gapvalues (float, optional): The gap to add to the data values
         legendtitle (str, optional): The legend title
         legendncols (int): Number of columns (items) to show on a single row
-                           Default is the number of unique colors
+                           Default is the number of unique colours
         legendmap (dict, optional): A dictionary for relabelling legend labels
                                     Key is the existing label to rename,
                                     Value is the new label.
@@ -186,7 +183,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         self.figsize = FIG_DEFAULT
         self.figscale = 1.0
 
-        # Figure colors
+        # Figure colours
         self._darkmode = False
         self.edgecolor = COL_LINES
         self.gridcolor = COL_LINES
@@ -265,7 +262,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
 
     def set_global_style(self):
         """
-        Set the colors and font of all charts globally.
+        Set the colours and font of all charts globally.
 
         This is called on initialisation of the class and affects matplotlib
         globally by utilising the seaborn module.
@@ -289,7 +286,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             rc["font.family"] = self.font
         sns.set_style("whitegrid", rc)
         sns.set_palette(self.palette, len(self.palette))
-        # Legend colors are not propagated by seaborn's set_style, so
+        # Legend colours are not propagated by seaborn's set_style, so
         # set them directly on matplotlib rcParams.
         bg = "black" if self._darkmode else "white"
         edge = "white" if self._darkmode else "black"
@@ -302,7 +299,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         document with dark background.
 
         Args:
-            darkmode (bool): If True, set darkmode colors
+            darkmode (bool): If True, set darkmode colours
         """
         self._darkmode = darkmode
         if darkmode:
@@ -323,7 +320,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
 
     def apply_darkmode_background(self, fig, axes=None, legend=None):
         """
-        Set figure, axes, and legend background colors based on darkmode state.
+        Set figure, axes, and legend background colours based on darkmode state.
 
         Call this after creating the figure and all axes/legends. In darkmode,
         backgrounds are set to black and legend edges to white. In light mode,
@@ -407,7 +404,6 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             axis = "x" if self.xtype else "y"
         else:
             return
-        # Set ticks accordingly
         if self.xmajor:
             ax.xaxis.set_major_locator(tkr.MultipleLocator(self.xmajor))
         if self.ymajor:
@@ -433,7 +429,6 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             ax (matplotlib.axes.Axes): The chart to apply the data labels to
         """
         if self.showdata:
-            # Get the y axis limit(s)
             limit = ax.get_ylim() if not self.ylim else self.ylim
             # Get the upper limit only
             if isinstance(limit, (tuple, list)):
@@ -492,9 +487,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
                 xlabels = UxStyler._label_formatter(
                     ax.xaxis, ax.get_xticks, ax.get_xticklabels, self.xtype
                 )
-                # Format the labels to look nice if using multiindex labels
                 xlabels = UxStyler._multiindex_formatter(xlabels)
-                # Rotate
                 if self.xrot is None:
                     self.xrot = UxStyler._label_rotation(xlabels)
             # Setup the ticks and labels
@@ -506,7 +499,6 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
                 xlabels, rotation=self.xrot, fontsize=self.fontaxes, ha=ha, va="top"
             )
         ax.set_xlabel(self.xlabel, fontsize=self.fontlabel)
-        # If gapxlabel is set, then fix the xlabel position
         if self.gapxlabel:
             x, y = ax.xaxis.get_label().get_position()
             ax.xaxis.set_label_coords(x, y - self.gapxlabel)
@@ -519,9 +511,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             ylabels = UxStyler._label_formatter(
                 ax.yaxis, ax.get_yticks, ax.get_yticklabels, self.ytype
             )
-            # Format the labels to look nice if using multiindex labels
             ylabels = UxStyler._multiindex_formatter(ylabels)
-            # Rotate
             if self.yrot is None:
                 self.yrot = UxStyler._label_rotation(ylabels)
         # Setup the ticks and labels
@@ -534,7 +524,6 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             ylabels, rotation=self.yrot, fontsize=self.fontaxes, ha="right", va=va
         )
         ax.set_ylabel(self.ylabel, fontsize=self.fontlabel)
-        # If gapylabel is set, then fix the ylabel position
         if self.gapylabel:
             x, y = ax.yaxis.get_label().get_position()
             ax.yaxis.set_label_coords(x - self.gapylabel, y)
@@ -652,7 +641,6 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
 
         # Plot the labels and lines
         labels = _process_labels(ax)
-        # Remove existing labels
         ax.set_xticklabels("")
         self.gapxlabel *= len(labels)
         self.gaplegend += self.gapxlabel
@@ -700,7 +688,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             self.title = title
         # Both x and y labels must be set
         if self.xlabel is None or self.ylabel is None:
-            print("Missing x and/or y labels!")
+            logging.warning("Missing x and/or y labels")
             return
         # Format Functions
         # Hide the lines E.g. around the bars with barcharts
@@ -821,7 +809,6 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         Returns:
             (str): 'horizontal' or `rotation` if threshold is met
         """
-        # Find the longest single line string amongst the label list
         longestlength = len(
             max([max(label.split("\n"), key=len) for label in labels], key=len)
         )

@@ -25,9 +25,7 @@ from tests.visual_diff import (
 )
 
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _create_png(path: Path, color: tuple = (255, 0, 0), size: tuple = (100, 100)):
@@ -37,9 +35,7 @@ def _create_png(path: Path, color: tuple = (255, 0, 0), size: tuple = (100, 100)
     img.save(path)
 
 
-# ---------------------------------------------------------------------------
 # discover_image_pairs
-# ---------------------------------------------------------------------------
 
 
 class TestDiscoverImagePairs:
@@ -107,9 +103,7 @@ class TestDiscoverImagePairs:
         assert pairs[0].relative_path == "cat1/sub/img.png"
 
 
-# ---------------------------------------------------------------------------
 # run_deterministic_diff
-# ---------------------------------------------------------------------------
 
 
 class TestRunDeterministicDiff:
@@ -168,9 +162,7 @@ class TestRunDeterministicDiff:
         assert len(report.changed) == 0
 
 
-# ---------------------------------------------------------------------------
 # _parse_verdict
-# ---------------------------------------------------------------------------
 
 
 class TestParseVerdict:
@@ -183,10 +175,10 @@ class TestParseVerdict:
 
     def test_unexplained(self):
         verdict, explanation = _parse_verdict(
-            "VERDICT: UNEXPLAINED\nThe color shift is not in the diff."
+            "VERDICT: UNEXPLAINED\nThe colour shift is not in the diff."
         )
         assert verdict == "UNEXPLAINED"
-        assert "color shift" in explanation
+        assert "colour shift" in explanation
 
     def test_case_insensitive(self):
         verdict, _ = _parse_verdict("Verdict: explained\nLooks fine.")
@@ -213,9 +205,7 @@ class TestParseVerdict:
         assert "axis" in explanation
 
 
-# ---------------------------------------------------------------------------
 # format_report
-# ---------------------------------------------------------------------------
 
 
 class TestFormatReport:
@@ -263,9 +253,7 @@ class TestFormatReport:
         assert "BRANCH ONLY" in text
 
 
-# ---------------------------------------------------------------------------
 # review_with_openai (mocked)
-# ---------------------------------------------------------------------------
 
 
 class TestReviewWithOpenai:
@@ -364,9 +352,7 @@ class TestReviewWithOpenai:
         assert mock_client.chat.completions.create.call_count == 2
 
 
-# ---------------------------------------------------------------------------
 # main (integration-level) with AI
-# ---------------------------------------------------------------------------
 
 
 class TestMainWithAi:
@@ -429,9 +415,7 @@ class TestMainWithAi:
         assert exit_code == 1
 
 
-# ---------------------------------------------------------------------------
 # main (integration-level)
-# ---------------------------------------------------------------------------
 
 
 class TestMain:

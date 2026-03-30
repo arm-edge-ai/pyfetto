@@ -4,7 +4,6 @@
 
 import logging
 import math
-import os
 import pandas as pd
 import numpy as np
 import matplotlib as mpl
@@ -38,26 +37,21 @@ def _handle_plot_display(hide_plot):
     """Handle plot display logic based on user preference and thread context."""
     import threading
 
-    # Check if we're in a notebook environment
     def is_notebook():
         try:
-            # Check for IPython/Jupyter environment
             from IPython import get_ipython
 
             return get_ipython() is not None
         except ImportError:
             return False
 
-    # Check if we're in the main thread
     is_main_thread = threading.current_thread() is threading.main_thread()
     in_notebook = is_notebook()
 
     if is_main_thread or in_notebook:
-        # Main thread or notebook: Use hide_plot as specified by user
         effective_hide_plot = hide_plot
     else:
-        # Not main thread and not notebook: Force hide plots and notify user
-        print("ℹ️ Hiding plots due to non-interactive shell (worker thread)")
+        logging.info("Hiding plots due to non-interactive shell (worker thread)")
         effective_hide_plot = True
 
     # Set Agg backend if hiding plots
@@ -280,7 +274,6 @@ def create_freq_and_idle_graph(
             f"freq_units should be 'GHz' or 'MHz' but got {freq_units} - the default, GHz, will be used for this OPP Residency chart."
         )
 
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
     if activity_breakdown is None or activity_breakdown.empty:
@@ -361,7 +354,6 @@ def create_freq_and_idle_graph(
     total_cols = sum(ratios)
     for cluster_idx in range(nclusters):
         total_cols += bar_to_freq_gap + colorbar_cols  # gap + freq colorbar
-        # Add idle colorbar columns if needed (check if any cluster has idle data)
         if show_idle:
             total_cols += freq_to_idle_gap + colorbar_cols  # gap + idle colorbar
 
@@ -384,7 +376,6 @@ def create_freq_and_idle_graph(
             ratios[cluster] + bar_to_freq_gap
         )  # Move past bar area and bar-to-freq gap
 
-        # Store colorbar column positions for later use
         freq_colorbar_col = col
         col += colorbar_cols
 
@@ -465,7 +456,7 @@ def create_freq_and_idle_graph(
                 idle_range
             ):  # if the idle range is provided, else we infer based on the data
                 idle_min, idle_max = idle_range
-                # ignore 0 vals until we sort that out
+                # TODO: handle zero-frequency values
                 data_idle_min = int(min(idle_data.index))
                 data_idle_max = int(max(idle_data.index))
                 if data_idle_min < idle_min:
@@ -499,7 +490,7 @@ def create_freq_and_idle_graph(
         min_color = full_palette[0]
         max_color = full_palette[-1]
 
-        # Round to nearest 1000 as otherwise color selection does not work
+        # Round to nearest 1000 as otherwise colour selection does not work
         myticks = [round(num, -3) for num in freq_data.index.tolist()]
         opp_palette = [
             color
@@ -524,7 +515,6 @@ def create_freq_and_idle_graph(
         if has_unknown_freq:
             unknown_freq_data = unknown_freq_data.T
 
-        # Zero out data for offline CPUs (they will show dashed outline instead)
         if offline_cpus:
             for cpu_label in freq_data.index:
                 cpu_id = int(str(cpu_label).replace("CPU", "").replace("cpu", ""))
@@ -541,10 +531,9 @@ def create_freq_and_idle_graph(
         uxs.ylim = 1.0
         uxs.fontaxes = 10
 
-        # Plot freq data first
         freq_data.div(100.0).plot.bar(stacked=True, ax=ax, width=0.7, color=opp_palette)
 
-        # Plot idle data directly above freq data with a different color palette
+        # Plot idle data directly above freq data with a different colour palette
         if show_idle and not idle_data.empty:
             n_idle_states = len(idle_states)
             lightest_color = 0  # Higher number = darker lightest color
@@ -561,15 +550,10 @@ def create_freq_and_idle_graph(
 
             # Get the height where freq_data ends at each position
             freq_heights = freq_data.div(100.0).sum(axis=1)
-
-            # Calculate cumulative heights for idle states
             cumulative_idle_height = freq_heights.copy()
             bar_width = 0.250
             for state in idle_data.columns:
-                # Ensure state_data is a Series or 1D array
                 state_data = idle_data[state].div(100.0)
-
-                # Find the corresponding color for this state
                 state_color = data_idle_cm[state]
 
                 state_data.plot.bar(
@@ -580,9 +564,7 @@ def create_freq_and_idle_graph(
                     color=state_color,
                 )
 
-                # Update cumulative height for next iteration
                 cumulative_idle_height = cumulative_idle_height + state_data
-            # Now idle_heights contains the data for each idle state
 
         # Plot suspend data on top of idle (or freq if idle not shown)
         if show_suspend and suspend_data.empty:
@@ -631,9 +613,7 @@ def create_freq_and_idle_graph(
                 patch.set_linewidth(0)
         # Overlay offline indicators on specific CPUs
         if offline_cpus:
-            cpu_labels = (
-                freq_data.index.tolist()
-            )  # CPU identifiers from transposed data
+            cpu_labels = freq_data.index.tolist()
             for i, cpu_label in enumerate(cpu_labels):
                 # Extract CPU number from label (e.g., "7" or "CPU7" -> 7)
                 cpu_id = int(str(cpu_label).replace("CPU", "").replace("cpu", ""))
@@ -689,7 +669,7 @@ def create_freq_and_idle_graph(
                 for i in range(num_labels)
             ]
 
-        # Use the full palette here, so the colors are evenly spaced out.
+        # Use the full palette here, so the colours are evenly spaced out.
         ax_freq_cbar = fig.add_subplot(
             gs[0, freq_colorbar_col : freq_colorbar_col + colorbar_cols]
         )
@@ -808,9 +788,9 @@ def create_freq_and_idle_graph(
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
         if per_cluster:
-            savename = os.path.join(savepath, f"freqclusters-{save_filename}.png")
+            savename = Path(savepath) / f"freqclusters-{save_filename}.png"
         else:
-            savename = os.path.join(savepath, f"freqcores-{save_filename}.png")
+            savename = Path(savepath) / f"freqcores-{save_filename}.png"
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -847,7 +827,6 @@ def create_cluster_parallelism_graph(
     :print_percentages: This prints percentage values above each of the bars.
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
     """
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
     if df_parallelism.empty:
@@ -979,7 +958,7 @@ def create_cluster_parallelism_graph(
 
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, f"parallelism-{save_filename}.png")
+        savename = Path(savepath) / f"parallelism-{save_filename}.png"
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -1041,7 +1020,6 @@ def create_thread_summary_graph(
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
     :per_process: If True, label bars by process name only (use with aggregate_threads_by_process output).
     """
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
     if df_threads.empty:
@@ -1089,12 +1067,10 @@ def create_thread_summary_graph(
     time_label = "Duration (s)"
     time_lim_s = time_lim / 1000.0 if time_lim else None
 
-    # Limit number of threads/processes shown
     df_threads = _select_top_threads(
         df_threads, num_threads, show_sum_of_other_threads, label_col=label_kind
     )
 
-    # Update thread/process labels
     if len(thread_censor_details) != 0:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
@@ -1103,7 +1079,6 @@ def create_thread_summary_graph(
             )
         df_threads = censor_thread_df(df_threads, label_kind, thread_censor_details)
 
-    # Remove all unused columns
     df_threads.drop(
         df_threads.columns.difference(column_names_to_keep), axis=1, inplace=True
     )
@@ -1218,7 +1193,7 @@ def create_thread_summary_graph(
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
         prefix = "process_summary" if per_process else "thread_summary"
-        savename = os.path.join(savepath, f"{prefix}-{save_filename}.png")
+        savename = Path(savepath) / f"{prefix}-{save_filename}.png"
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -1279,13 +1254,10 @@ def create_thread_freq_summary_graph(
                If string is empty, the chart will not be saved.
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
     """
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
-    # Copy dataframe
     df_input = df_thread.copy()
 
-    # Check for bad dataframe
     if df_input.empty:
         logging.error("Provided df_thread does not contain any information")
         return
@@ -1473,7 +1445,7 @@ def create_thread_freq_summary_graph(
 
     # Prep info for plotting, includes:
     # 1. Make cluster sequence and frequencies
-    # 2. Make color schemes and colorbars
+    # 2. Make colour schemes and colorbars
     PLOT_CLUSTER_NUMBER = [2, 3, 4]
 
     cluster_seq = [key for key in cluster_map.keys()]
@@ -1749,7 +1721,7 @@ def create_thread_freq_summary_graph(
         plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, f"thread_freq-{save_filename}.png")
+        savename = Path(savepath) / f"thread_freq-{save_filename}.png"
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -1817,7 +1789,6 @@ def create_thread_summary_comparison_graph(
     :filename: (default: "comparison") Custom filename (without extension) for the saved file.
     :hide_plot: (Optional) If False (default), display plot interactively. If True, only save to file.
     """
-    # Handle plot display logic
     hide_plot = _handle_plot_display(hide_plot)
 
     if df_comparison.empty:
@@ -1881,12 +1852,10 @@ def create_thread_summary_comparison_graph(
                     df_comparison[f"{cluster}{RUNTIME_MS}{trace_name}"] / 1000
                 )
 
-    # Limit number of threads shown
     df_comparison = _select_top_threads(
         df_comparison, num_threads, show_sum_of_other_threads
     )
 
-    # Update threads labels
     if len(thread_censor_details) != 0:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
@@ -1895,7 +1864,6 @@ def create_thread_summary_comparison_graph(
             )
         df_comparison = censor_thread_df(df_comparison, "Thread", thread_censor_details)
 
-    # Remove all unused columns
     df_comparison.drop(
         df_comparison.columns.difference(column_names_to_keep), axis=1, inplace=True
     )
@@ -1999,18 +1967,15 @@ def create_freq_and_idle_comparison_graph(
         for trace_name_col in trace_name_cols
     ]
 
-    # Ensure STR_VALUE exists (if upstream already created it, we keep it)
     if STR_VALUE not in comparison_breakdown.columns:
         comparison_breakdown[STR_VALUE] = None
 
-    # Create / overwrite labels in a single-DF-native way (no splitting to dict/dfs)
     idle_indices = comparison_breakdown[NAME] == CPU_IDLE
     unknown_freq_indices = ~idle_indices & (
         comparison_breakdown[VALUE].astype(float) == UNKNOWN_FREQ_VALUE
     )
     active_indices = ~idle_indices & ~unknown_freq_indices
 
-    # creating a separate column for labelling idle states and frequencies in GHz
     freq_ghz = comparison_breakdown.loc[active_indices, VALUE].astype(float) / 1_000_000
     comparison_breakdown.loc[active_indices, STR_VALUE] = freq_ghz.map(
         lambda val: f"{val:.2f}"
@@ -2163,8 +2128,6 @@ def _create_comparison_chart_helper(
             )
 
         max_value_length = 0
-        # for category, df in freq_comparison_df.items():
-        #     max_value_length = max(max_value_length, len(df))
         for category in categories:
             df = freq_comparison_df[freq_comparison_df["cpu_id"] == category]
             max_value_length = max(max_value_length, len(df))
@@ -2346,7 +2309,7 @@ def _create_comparison_chart_helper(
             if time_lim:
                 ax.set_ylim(0, time_lim)
 
-        # grid lines set to light gray
+        # grid lines set to light grey
         ax.set_zorder(3)
         ax.grid(visible=True, color="0.8")
 
@@ -2370,7 +2333,7 @@ def _create_comparison_chart_helper(
 
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, f"{save_filename}.png")
+        savename = Path(savepath) / f"{save_filename}.png"
         fig.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
     if not hide_plot:
@@ -2420,7 +2383,7 @@ def create_utility_heatmap_graph(
     :cluster_capacity_map: A dict describing the utility capacity of each cluster. Example: |{"A55": 158, ...}|.
     :cluster_map: A dict describing which CPUs correspond to which cluster.
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
-    :cpu_color_map: Optional dict describing the color each CPU is represented in, in hex format.
+    :cpu_color_map: Optional dict describing the colour each CPU is represented in, in hex format.
     :title: The suptitle of the figure.
     :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
@@ -2470,13 +2433,13 @@ def create_utility_heatmap_graph(
         ]
     )
 
-    # Prep colors and info for per-cpu-related plots
-    # Color selection logic
-    # 1. Assign each color to a cluster.
+    # Prep colours and info for per-cpu-related plots
+    # Colour selection logic
+    # 1. Assign each colour to a cluster.
     #    a. 4 clusters: blue (littles), orange (low-mids), yellow (high-mids), green (elp).
     #    b. 3 clusters: blue (littles), orange (mids), green (elp).
     #    c. 2 clusters: blue (littles), orange (mids).
-    # 2. Assign desaturated colors to CPUs from big numbers down to smaller numbers.
+    # 2. Assign desaturated colours to CPUs from big numbers down to smaller numbers.
 
     BLUE_DESAT_TRANSIENT = ["#0091bd", "#65accd", "#9cc7de", "#cee3ee"]
     ORANGE_DESAT_TRANSIENT = ["#ff6a00", "#ff924f", "#ffb789", "#ffdbc3"]
@@ -2485,21 +2448,21 @@ def create_utility_heatmap_graph(
 
     if cpu_color_map is None:
         cpu_color_map = {}
-        # Check if we can accomodate set of cpus with color
+        # Check if we can accommodate set of cpus with colour
         if 1 <= len(cluster_map) and len(cluster_map) <= 4:
             for cluster in cluster_map:
                 if 4 < len(cluster_map[cluster]):
                     raise Exception(
-                        f"This cluster ({cluster}) has more than 4 CPUS so colors cannot be selected \
-                                     automatically. Please provide your own color mapping via cpu_color_map."
+                        f"This cluster ({cluster}) has more than 4 CPUS so colours cannot be selected \
+                                     automatically. Please provide your own colour mapping via cpu_color_map."
                     )
         else:
             raise Exception(
-                "Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
-                            selected automatically. Please provide your own color mapping via cpu_color_map."
+                "Current cluster_map specifies a platform with more than 4 clusters so colours cannot be \
+                            selected automatically. Please provide your own colour mapping via cpu_color_map."
             )
 
-        # Otherwise we can automatically select colors
+        # Otherwise we can automatically select colours
         cpu_cluster_name_map = {}
         cluster_color_seq = []
         if len(cluster_seq) == 2:
@@ -2690,7 +2653,7 @@ def create_utility_heatmap_graph(
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, "cpuutil-{}.png".format(title))
+        savename = Path(savepath) / f"cpuutil-{title}.png"
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -2715,7 +2678,7 @@ def create_throughput_heatmap_graph(
     :cpu_throughput_max_dict: A dict describing the max recorded throughput of each cpu. Get this from |pyfetto.perfetto_parser.complex.get_cpu_throughput_max_dict|.
     :cluster_map: A dict describing which CPUs correspond to which cluster.
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
-    :cpu_color_map: Optional dict describing the color each CPU is represented in, in hex format.
+    :cpu_color_map: Optional dict describing the colour each CPU is represented in, in hex format.
     :title: The suptitle of the figure.
     :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
@@ -2763,13 +2726,13 @@ def create_throughput_heatmap_graph(
         ]
     )
 
-    # Prep colors and info for per-cpu-related plots
-    # Color selection logic
-    # 1. Assign each color to a cluster.
+    # Prep colours and info for per-cpu-related plots
+    # Colour selection logic
+    # 1. Assign each colour to a cluster.
     #    a. 4 clusters: blue (littles), orange (low-mids), yellow (high-mids), green (elp).
     #    b. 3 clusters: blue (littles), orange (mids), green (elp).
     #    c. 2 clusters: blue (littles), orange (mids).
-    # 2. Assign desaturated colors to CPUs from big numbers down to smaller numbers.
+    # 2. Assign desaturated colours to CPUs from big numbers down to smaller numbers.
 
     BLUE_DESAT_TRANSIENT = ["#0091bd", "#65accd", "#9cc7de", "#cee3ee"]
     ORANGE_DESAT_TRANSIENT = ["#ff6a00", "#ff924f", "#ffb789", "#ffdbc3"]
@@ -2778,21 +2741,21 @@ def create_throughput_heatmap_graph(
 
     if cpu_color_map is None:
         cpu_color_map = {}
-        # Check if we can accomodate set of cpus with color
+        # Check if we can accommodate set of cpus with colour
         if 1 <= len(cluster_map) and len(cluster_map) <= 4:
             for cluster in cluster_map:
                 if 4 < len(cluster_map[cluster]):
                     raise Exception(
-                        f"This cluster ({cluster}) has more than 4 CPUS so colors cannot be selected \
-                                     automatically. Please provide your own color mapping via cpu_color_map."
+                        f"This cluster ({cluster}) has more than 4 CPUS so colours cannot be selected \
+                                     automatically. Please provide your own colour mapping via cpu_color_map."
                     )
         else:
             raise Exception(
-                "Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
-                            selected automatically. Please provide your own color mapping via cpu_color_map."
+                "Current cluster_map specifies a platform with more than 4 clusters so colours cannot be \
+                            selected automatically. Please provide your own colour mapping via cpu_color_map."
             )
 
-        # Otherwise we can automatically select colors
+        # Otherwise we can automatically select colours
         cpu_cluster_name_map = {}
         cluster_color_seq = []
         if len(cluster_seq) == 2:
@@ -2890,8 +2853,6 @@ def create_throughput_heatmap_graph(
     ax2.legend(
         handles=legend_elem, bbox_to_anchor=(1.11, 0.75), title="CPU # / Cluster"
     )
-    # ax2.legend(handles=legend_elem, title="CPU # / Cluster")
-
     # Utilization heatmap plot
     ax3.pcolor(
         throughput_max_throughput_perc_data.transpose(), cmap="viridis", edgecolor="w"
@@ -2990,5 +2951,5 @@ def create_throughput_heatmap_graph(
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, "cputput-{}.png".format(title))
+        savename = Path(savepath) / f"cputput-{title}.png"
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
