@@ -153,7 +153,7 @@ def _build_function_kwargs(
 
             if cli_param.auto_resolve:
                 if cluster_map_json:
-                    with open(cluster_map_json) as f:
+                    with open(cluster_map_json, encoding="utf-8") as f:
                         kwargs[name] = json.load(f)
                 elif name in user_args:
                     kwargs[name] = json.loads(user_args.pop(name))
@@ -206,7 +206,7 @@ def _output_result(result, output_path: str | None):
     else:
         text = json.dumps(result, indent=2, default=str)
         if output_path:
-            with open(output_path, "w") as f:
+            with open(output_path, "w", encoding="utf-8") as f:
                 f.write(text)
         else:
             print(text)
@@ -286,22 +286,16 @@ def query(
         raise typer.Exit(code=1)
 
     if confluence_table:
-        output_location = output
-        to_file = output_location is not None
-
-        if to_file:
-            output_location = open(output_location, "w")
-        else:
-            output_location = StringIO()
-
-        output_location.write("||" + "||".join(df.columns) + "||\n")
+        buf = StringIO()
+        buf.write("||" + "||".join(df.columns) + "||\n")
         for _, row in df.iterrows():
-            output_location.write("|" + "|".join([str(x) for x in row]) + "|\n")
+            buf.write("|" + "|".join([str(x) for x in row]) + "|\n")
 
-        if to_file:
-            output_location.close()
+        if output is not None:
+            with open(output, "w", encoding="utf-8") as f:
+                f.write(buf.getvalue())
         else:
-            print(output_location.getvalue())
+            print(buf.getvalue())
     else:
         output_location = output
         if output_location is None:

@@ -266,7 +266,7 @@ def run_query_using_cli_subprocess(
 
     with tempfile.TemporaryDirectory() as tempdir:
         query_fname = f"{tempdir}/query"
-        with open(query_fname, "w") as fh:
+        with open(query_fname, "w", encoding="utf-8") as fh:
             fh.write(query_string)
 
         cmd = [binary, "-q", query_fname, trace_filename]
