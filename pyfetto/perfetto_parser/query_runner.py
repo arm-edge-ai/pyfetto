@@ -107,13 +107,13 @@ def run_query_using_tp_python_api(
 
 
 def _normalize_null_strings(df: pd.DataFrame) -> pd.DataFrame:
-    """Normalize NULL representations and coerce numeric columns.
+    """Normalise NULL representations and coerce numeric columns.
 
     The CLI subprocess backend emits SQL NULLs as the literal string
-    ``[NULL]``.  The Python API's ``as_pandas_dataframe()`` serializes
+    ``[NULL]``.  The Python API's ``as_pandas_dataframe()`` serialises
     ``None`` as the string ``"None"`` rather than a proper NoneType,
     which leaves columns as ``object`` dtype and causes truthy checks
-    to misbehave.  This helper normalizes both cases so that every
+    to misbehave.  This helper normalises both cases so that every
     backend produces identical DataFrames with proper ``NaN`` and
     numeric dtypes.
     """

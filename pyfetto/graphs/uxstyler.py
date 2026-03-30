@@ -65,18 +65,18 @@ UNKNOWN_FREQ_EDGE = "black"
 
 def palette_mod(ncolors, begincolor=None, endcolor=None):
     """
-    Creates a new palette containing all colors from the default palette, but
+    Creates a new palette containing all colours from the default palette, but
     with begincolor and/or endcolor moved to the start and end respectively.
     Useful for charts where you want the first and/or last element to be
-    specific colors, e.g. COL_GREY.primary to be moved to the start,
+    specific colours, e.g. COL_GREY.primary to be moved to the start,
     or COL_BLACK to be added to the end, etc.
 
     Args:
-        ncols (int): The number of colors this palette should contain
-        begincolor (string): A color to insert at the start of the palette
+        ncols (int): The number of colours this palette should contain
+        begincolor (string): A colour to insert at the start of the palette
                               If it exists in the palette, it is moved instead.
                               If this is set to None, it is ignored.
-        endcolor (string): A color to append at the end of the palette
+        endcolor (string): A colour to append at the end of the palette
                             If it exists in the palette, it is moved instead.
                             If this is set to None, it is ignored.
     """
@@ -105,16 +105,16 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         figdpi (int): DPI of the figure
         figsize (tuple(int, int)): Tuple of (width, height) of the figure
         figscale (float): A scaling factor to be applied to figsize
-        edgecolor (str): Edge color value - "1.0" is WHITE, "0.0" is BLACK
-        gridcolor (str): Grid color value - "1.0" is WHITE, "0.0" is BLACK
-        labelcolor (str): Labels color value - "1.0" is WHITE, "0.0" is BLACK
-        textcolor (str): Text color value - "1.0" is WHITE, "0.0" is BLACK
-        xtickcolor (str): X tick color value - "1.0" is WHITE, "0.0" is BLACK
-        ytickcolor (str): Y tick color value - "1.0" is WHITE, "0.0" is BLACK
-        col_little (str): LITTLE cluster color value - "1.0" is WHITE, "0.0" is BLACK
-        col_mid (str): mid cluster color value - "1.0" is WHITE, "0.0" is BLACK
-        col_big (str): big cluster color value - "1.0" is WHITE, "0.0" is BLACK
-        col_elp (str): elp cluster color value - "1.0" is WHITE, "0.0" is BLACK
+        edgecolor (str): Edge colour value - "1.0" is WHITE, "0.0" is BLACK
+        gridcolor (str): Grid colour value - "1.0" is WHITE, "0.0" is BLACK
+        labelcolor (str): Labels colour value - "1.0" is WHITE, "0.0" is BLACK
+        textcolor (str): Text colour value - "1.0" is WHITE, "0.0" is BLACK
+        xtickcolor (str): X tick colour value - "1.0" is WHITE, "0.0" is BLACK
+        ytickcolor (str): Y tick colour value - "1.0" is WHITE, "0.0" is BLACK
+        col_little (str): LITTLE cluster colour value - "1.0" is WHITE, "0.0" is BLACK
+        col_mid (str): mid cluster colour value - "1.0" is WHITE, "0.0" is BLACK
+        col_big (str): big cluster colour value - "1.0" is WHITE, "0.0" is BLACK
+        col_elp (str): elp cluster colour value - "1.0" is WHITE, "0.0" is BLACK
         fontfig (int): The font size for the figure super title
         fonttitle (int): The font size for the chart title
         fontlabel (int): The font size for the labels
@@ -170,7 +170,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         gapvalues (float, optional): The gap to add to the data values
         legendtitle (str, optional): The legend title
         legendncols (int): Number of columns (items) to show on a single row
-                           Default is the number of unique colors
+                           Default is the number of unique colours
         legendmap (dict, optional): A dictionary for relabelling legend labels
                                     Key is the existing label to rename,
                                     Value is the new label.
@@ -186,7 +186,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         self.figsize = FIG_DEFAULT
         self.figscale = 1.0
 
-        # Figure colors
+        # Figure colours
         self._darkmode = False
         self.edgecolor = COL_LINES
         self.gridcolor = COL_LINES
@@ -265,7 +265,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
 
     def set_global_style(self):
         """
-        Set the colors and font of all charts globally.
+        Set the colours and font of all charts globally.
 
         This is called on initialisation of the class and affects matplotlib
         globally by utilising the seaborn module.
@@ -289,7 +289,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             rc["font.family"] = self.font
         sns.set_style("whitegrid", rc)
         sns.set_palette(self.palette, len(self.palette))
-        # Legend colors are not propagated by seaborn's set_style, so
+        # Legend colours are not propagated by seaborn's set_style, so
         # set them directly on matplotlib rcParams.
         bg = "black" if self._darkmode else "white"
         edge = "white" if self._darkmode else "black"
@@ -302,7 +302,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         document with dark background.
 
         Args:
-            darkmode (bool): If True, set darkmode colors
+            darkmode (bool): If True, set darkmode colours
         """
         self._darkmode = darkmode
         if darkmode:
@@ -323,7 +323,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
 
     def apply_darkmode_background(self, fig, axes=None, legend=None):
         """
-        Set figure, axes, and legend background colors based on darkmode state.
+        Set figure, axes, and legend background colours based on darkmode state.
 
         Call this after creating the figure and all axes/legends. In darkmode,
         backgrounds are set to black and legend edges to white. In light mode,

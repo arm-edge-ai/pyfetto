@@ -293,7 +293,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
       dur_ms: float64, the time spent in this state in milliseconds.
     """
 
-    # Index thread and frequency info together and summarize per-CPU,
+    # Index thread and frequency info together and summarise per-CPU,
     # then combine.
     cpu_summaries = []
     for cpu in present_cpus:

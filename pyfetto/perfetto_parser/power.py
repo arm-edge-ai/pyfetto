@@ -481,7 +481,7 @@ def _compute_thread_energy_summary(
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :returns: DataFrame with columns thread, energy, cluster.
     """
-    # 02. summarize data
+    # 02. summarise data
     slice_nrg_pwr_df.reset_index(drop=True, inplace=True)
     threads = list(set(slice_nrg_pwr_df["name"]))
     threads.sort(

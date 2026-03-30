@@ -489,7 +489,7 @@ def create_freq_and_idle_graph(
         min_color = full_palette[0]
         max_color = full_palette[-1]
 
-        # Round to nearest 1000 as otherwise color selection does not work
+        # Round to nearest 1000 as otherwise colour selection does not work
         myticks = [round(num, -3) for num in freq_data.index.tolist()]
         opp_palette = [
             color
@@ -666,7 +666,7 @@ def create_freq_and_idle_graph(
                 for i in range(num_labels)
             ]
 
-        # Use the full palette here, so the colors are evenly spaced out.
+        # Use the full palette here, so the colours are evenly spaced out.
         ax_freq_cbar = fig.add_subplot(
             gs[0, freq_colorbar_col : freq_colorbar_col + colorbar_cols]
         )
@@ -1442,7 +1442,7 @@ def create_thread_freq_summary_graph(
 
     # Prep info for plotting, includes:
     # 1. Make cluster sequence and frequencies
-    # 2. Make color schemes and colorbars
+    # 2. Make colour schemes and colorbars
     PLOT_CLUSTER_NUMBER = [2, 3, 4]
 
     cluster_seq = [key for key in cluster_map.keys()]
@@ -2301,7 +2301,7 @@ def _create_comparison_chart_helper(
             if time_lim:
                 ax.set_ylim(0, time_lim)
 
-        # grid lines set to light gray
+        # grid lines set to light grey
         ax.set_zorder(3)
         ax.grid(visible=True, color="0.8")
 
@@ -2375,7 +2375,7 @@ def create_utility_heatmap_graph(
     :cluster_capacity_map: A dict describing the utility capacity of each cluster. Example: |{"A55": 158, ...}|.
     :cluster_map: A dict describing which CPUs correspond to which cluster.
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
-    :cpu_color_map: Optional dict describing the color each CPU is represented in, in hex format.
+    :cpu_color_map: Optional dict describing the colour each CPU is represented in, in hex format.
     :title: The suptitle of the figure.
     :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
@@ -2425,13 +2425,13 @@ def create_utility_heatmap_graph(
         ]
     )
 
-    # Prep colors and info for per-cpu-related plots
-    # Color selection logic
-    # 1. Assign each color to a cluster.
+    # Prep colours and info for per-cpu-related plots
+    # Colour selection logic
+    # 1. Assign each colour to a cluster.
     #    a. 4 clusters: blue (littles), orange (low-mids), yellow (high-mids), green (elp).
     #    b. 3 clusters: blue (littles), orange (mids), green (elp).
     #    c. 2 clusters: blue (littles), orange (mids).
-    # 2. Assign desaturated colors to CPUs from big numbers down to smaller numbers.
+    # 2. Assign desaturated colours to CPUs from big numbers down to smaller numbers.
 
     BLUE_DESAT_TRANSIENT = ["#0091bd", "#65accd", "#9cc7de", "#cee3ee"]
     ORANGE_DESAT_TRANSIENT = ["#ff6a00", "#ff924f", "#ffb789", "#ffdbc3"]
@@ -2440,21 +2440,21 @@ def create_utility_heatmap_graph(
 
     if cpu_color_map is None:
         cpu_color_map = {}
-        # Check if we can accomodate set of cpus with color
+        # Check if we can accommodate set of cpus with colour
         if 1 <= len(cluster_map) and len(cluster_map) <= 4:
             for cluster in cluster_map:
                 if 4 < len(cluster_map[cluster]):
                     raise Exception(
-                        f"This cluster ({cluster}) has more than 4 CPUS so colors cannot be selected \
-                                     automatically. Please provide your own color mapping via cpu_color_map."
+                        f"This cluster ({cluster}) has more than 4 CPUS so colours cannot be selected \
+                                     automatically. Please provide your own colour mapping via cpu_color_map."
                     )
         else:
             raise Exception(
-                "Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
-                            selected automatically. Please provide your own color mapping via cpu_color_map."
+                "Current cluster_map specifies a platform with more than 4 clusters so colours cannot be \
+                            selected automatically. Please provide your own colour mapping via cpu_color_map."
             )
 
-        # Otherwise we can automatically select colors
+        # Otherwise we can automatically select colours
         cpu_cluster_name_map = {}
         cluster_color_seq = []
         if len(cluster_seq) == 2:
@@ -2670,7 +2670,7 @@ def create_throughput_heatmap_graph(
     :cpu_throughput_max_dict: A dict describing the max recorded throughput of each cpu. Get this from |pyfetto.perfetto_parser.complex.get_cpu_throughput_max_dict|.
     :cluster_map: A dict describing which CPUs correspond to which cluster.
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
-    :cpu_color_map: Optional dict describing the color each CPU is represented in, in hex format.
+    :cpu_color_map: Optional dict describing the colour each CPU is represented in, in hex format.
     :title: The suptitle of the figure.
     :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
@@ -2718,13 +2718,13 @@ def create_throughput_heatmap_graph(
         ]
     )
 
-    # Prep colors and info for per-cpu-related plots
-    # Color selection logic
-    # 1. Assign each color to a cluster.
+    # Prep colours and info for per-cpu-related plots
+    # Colour selection logic
+    # 1. Assign each colour to a cluster.
     #    a. 4 clusters: blue (littles), orange (low-mids), yellow (high-mids), green (elp).
     #    b. 3 clusters: blue (littles), orange (mids), green (elp).
     #    c. 2 clusters: blue (littles), orange (mids).
-    # 2. Assign desaturated colors to CPUs from big numbers down to smaller numbers.
+    # 2. Assign desaturated colours to CPUs from big numbers down to smaller numbers.
 
     BLUE_DESAT_TRANSIENT = ["#0091bd", "#65accd", "#9cc7de", "#cee3ee"]
     ORANGE_DESAT_TRANSIENT = ["#ff6a00", "#ff924f", "#ffb789", "#ffdbc3"]
@@ -2733,21 +2733,21 @@ def create_throughput_heatmap_graph(
 
     if cpu_color_map is None:
         cpu_color_map = {}
-        # Check if we can accomodate set of cpus with color
+        # Check if we can accommodate set of cpus with colour
         if 1 <= len(cluster_map) and len(cluster_map) <= 4:
             for cluster in cluster_map:
                 if 4 < len(cluster_map[cluster]):
                     raise Exception(
-                        f"This cluster ({cluster}) has more than 4 CPUS so colors cannot be selected \
-                                     automatically. Please provide your own color mapping via cpu_color_map."
+                        f"This cluster ({cluster}) has more than 4 CPUS so colours cannot be selected \
+                                     automatically. Please provide your own colour mapping via cpu_color_map."
                     )
         else:
             raise Exception(
-                "Current cluster_map specifies a platform with more than 4 clusters so colors cannot be \
-                            selected automatically. Please provide your own color mapping via cpu_color_map."
+                "Current cluster_map specifies a platform with more than 4 clusters so colours cannot be \
+                            selected automatically. Please provide your own colour mapping via cpu_color_map."
             )
 
-        # Otherwise we can automatically select colors
+        # Otherwise we can automatically select colours
         cpu_cluster_name_map = {}
         cluster_color_seq = []
         if len(cluster_seq) == 2:

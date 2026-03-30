@@ -183,10 +183,10 @@ class TestParseVerdict:
 
     def test_unexplained(self):
         verdict, explanation = _parse_verdict(
-            "VERDICT: UNEXPLAINED\nThe color shift is not in the diff."
+            "VERDICT: UNEXPLAINED\nThe colour shift is not in the diff."
         )
         assert verdict == "UNEXPLAINED"
-        assert "color shift" in explanation
+        assert "colour shift" in explanation
 
     def test_case_insensitive(self):
         verdict, _ = _parse_verdict("Verdict: explained\nLooks fine.")
