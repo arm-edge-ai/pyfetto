@@ -47,9 +47,7 @@ CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
 CLUSTER_CAPACITY_MAP = {"A520": 158, "A720": 420, "X4": 580}
 
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _load_pickle(name: str):
@@ -96,9 +94,7 @@ def _get_branch_name() -> str:
         return "unknown"
 
 
-# ---------------------------------------------------------------------------
 # Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="session")
@@ -128,9 +124,7 @@ def freq_ranges(per_cpu_breakdown):
     return _derive_freq_ranges(per_cpu_breakdown, CLUSTER_MAP)
 
 
-# ---------------------------------------------------------------------------
 # Freq and Idle Graph
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -204,9 +198,7 @@ def test_freq_and_idle_graph_per_cluster(
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
-# ---------------------------------------------------------------------------
-# Freq and Idle Graph — Suspend (synthetic data)
-# ---------------------------------------------------------------------------
+# Freq and Idle Graph -- Suspend (synthetic data)
 
 # No test traces contain suspend events, so these use synthetic data.
 # TODO: replace with real trace data once a suspend trace is available.
@@ -274,9 +266,7 @@ def test_freq_and_idle_graph_suspend(graph_output_dir, test_id, kwargs):
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
-# ---------------------------------------------------------------------------
 # Cluster Parallelism Graph
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -310,9 +300,7 @@ def test_cluster_parallelism_graph(graph_output_dir, test_id, kwargs):
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
-# ---------------------------------------------------------------------------
 # Thread Summary Graph
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -350,9 +338,7 @@ def test_thread_summary_graph(graph_output_dir, test_id, kwargs):
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
-# ---------------------------------------------------------------------------
 # Process Summary Graph (per_process=True)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -392,9 +378,7 @@ def test_process_summary_graph(graph_output_dir, test_id, kwargs):
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
-# ---------------------------------------------------------------------------
 # Thread Freq Summary Graph
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -433,9 +417,7 @@ def test_thread_freq_summary_graph(graph_output_dir, freq_ranges, test_id, kwarg
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
-# ---------------------------------------------------------------------------
 # Utility Heatmap Graph
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -465,9 +447,7 @@ def test_utility_heatmap_graph(graph_output_dir, freq_ranges, test_id, kwargs):
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
-# ---------------------------------------------------------------------------
 # Throughput Heatmap Graph
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -498,9 +478,7 @@ def test_throughput_heatmap_graph(graph_output_dir, freq_ranges, test_id, kwargs
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
-# ---------------------------------------------------------------------------
 # Thread Summary Comparison Graph
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -536,9 +514,7 @@ def test_thread_summary_comparison_graph(graph_output_dir, test_id, kwargs):
     assert pngs, f"No PNGs generated for {test_id}"
 
 
-# ---------------------------------------------------------------------------
 # Freq and Idle Comparison Graph
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -572,9 +548,7 @@ def test_freq_and_idle_comparison_graph(graph_output_dir, test_id, kwargs):
     assert pngs, f"No PNGs generated for {test_id}"
 
 
-# ---------------------------------------------------------------------------
 # Plugin Graph Functions (smoke test)
-# ---------------------------------------------------------------------------
 
 
 def test_plugin_graph_functions(graph_output_dir):

@@ -19,9 +19,7 @@ from pyfetto.perfetto_parser.utils import (
 from pyfetto.perfetto_parser.cli_registry import cli_function
 
 
-# ---------------------------------------------------------------------------
-# --- Ingest (calls query_runner) ---
-# ---------------------------------------------------------------------------
+# Ingest (calls query_runner)
 
 
 def _fetch_sched_switch_error(trace_filename, trace_processor=None):
@@ -52,9 +50,7 @@ def fetch_kernel_thread_pids(trace_filename, trace_processor=None) -> set[int]:
     return set(df["pid"].tolist()) if not df.empty else set()
 
 
-# ---------------------------------------------------------------------------
-# --- Transform (pure DataFrame logic) ---
-# ---------------------------------------------------------------------------
+# Transform (pure DataFrame logic)
 
 
 def _transform_thread_activity(sched, ts_start, ts_end):
@@ -350,15 +346,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         df.loc[:, "cluster"] = get_cluster(cluster_map, cpu)
         df.loc[freq["ts"], "freq"] = freq["value"].values
 
-        # Write thread samples
-        # For example if we want the following pattern where "+" is start of a thread slice and "-" is its end:
-        # +.....+.......-
-        # First add the "-":
-        #       -       -
-        # Then add the "+":
-        # +     +       -
-        # Finally after pandas.DataFrame.ffill we will have:
-        # +.....+.......-
+        # Write thread slice start/end markers, then ffill to reconstruct active ranges
         df.loc[
             thread["ts_end"], ["process_name", "thread_name", "tid", "pid", "utid"]
         ] = "-"
@@ -596,9 +584,7 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
     return compare_df
 
 
-# ---------------------------------------------------------------------------
-# --- Public API ---
-# ---------------------------------------------------------------------------
+# Public API
 
 
 @cli_function

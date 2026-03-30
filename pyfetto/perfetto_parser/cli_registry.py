@@ -62,9 +62,7 @@ class CliMeta:
     params: tuple[CliParam, ...] = field(default_factory=tuple)
 
 
-# ------------------------------------------------------------------
 # Helpers
-# ------------------------------------------------------------------
 
 
 def _unwrap_optional(hint):
@@ -82,9 +80,7 @@ def _is_dataframe_hint(hint) -> bool:
     return _unwrap_optional(hint) is pd.DataFrame
 
 
-# ------------------------------------------------------------------
 # Decorator
-# ------------------------------------------------------------------
 
 
 def cli_function(func: Callable) -> Callable:

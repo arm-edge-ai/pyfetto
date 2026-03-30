@@ -26,9 +26,7 @@ from pyfetto.perfetto_parser.cli_registry import cli_function
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# --- Ingest (calls query_runner) ---
-# ---------------------------------------------------------------------------
+# Ingest (calls query_runner)
 
 
 def _fetch_counter_track_names(trace_filename, trace_processor=None):
@@ -125,9 +123,7 @@ def _overlap_max(query_ts, query_ts_end, ref_ts, ref_ts_end, ref_values):
     return result
 
 
-# ---------------------------------------------------------------------------
-# --- Transform (pure DataFrame logic) ---
-# ---------------------------------------------------------------------------
+# Transform (pure DataFrame logic)
 
 
 def intervaltree_build(
@@ -513,9 +509,7 @@ def _compute_thread_energy_summary(
     return nrg_summary_df
 
 
-# ---------------------------------------------------------------------------
-# --- Public API ---
-# ---------------------------------------------------------------------------
+# Public API
 
 
 @cli_function

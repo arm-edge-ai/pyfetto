@@ -2,9 +2,7 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-# ---------------------------------------------------------------------------
 # Simple queries (no parameters)
-# ---------------------------------------------------------------------------
 
 start_ts = "SELECT start_ts FROM trace_bounds"
 end_ts = "SELECT end_ts FROM trace_bounds"
@@ -159,9 +157,7 @@ wattson_estimates = (
 )
 
 
-# ---------------------------------------------------------------------------
 # Parameterized queries (require arguments)
-# ---------------------------------------------------------------------------
 
 
 def thread_cpu_runtime_ms_bounded(start: int, end: int) -> str:

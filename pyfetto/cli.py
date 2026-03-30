@@ -91,9 +91,7 @@ def _get_all_analysis_functions() -> dict[str, callable]:
     return funcs
 
 
-# ---------------------------------------------------------------------------
 # Argument building for analysis functions
-# ---------------------------------------------------------------------------
 
 
 def _unwrap_optional(hint):
@@ -212,9 +210,7 @@ def _output_result(result, output_path: str | None):
             print(text)
 
 
-# ---------------------------------------------------------------------------
 # Commands
-# ---------------------------------------------------------------------------
 
 
 @app.command()
