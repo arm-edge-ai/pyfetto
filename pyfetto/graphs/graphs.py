@@ -4,7 +4,6 @@
 
 import logging
 import math
-import os
 import pandas as pd
 import numpy as np
 import matplotlib as mpl
@@ -789,9 +788,9 @@ def create_freq_and_idle_graph(
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
         if per_cluster:
-            savename = os.path.join(savepath, f"freqclusters-{save_filename}.png")
+            savename = Path(savepath) / f"freqclusters-{save_filename}.png"
         else:
-            savename = os.path.join(savepath, f"freqcores-{save_filename}.png")
+            savename = Path(savepath) / f"freqcores-{save_filename}.png"
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -959,7 +958,7 @@ def create_cluster_parallelism_graph(
 
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, f"parallelism-{save_filename}.png")
+        savename = Path(savepath) / f"parallelism-{save_filename}.png"
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -1194,7 +1193,7 @@ def create_thread_summary_graph(
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
         prefix = "process_summary" if per_process else "thread_summary"
-        savename = os.path.join(savepath, f"{prefix}-{save_filename}.png")
+        savename = Path(savepath) / f"{prefix}-{save_filename}.png"
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -1722,7 +1721,7 @@ def create_thread_freq_summary_graph(
         plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, f"thread_freq-{save_filename}.png")
+        savename = Path(savepath) / f"thread_freq-{save_filename}.png"
         ax.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -2334,7 +2333,7 @@ def _create_comparison_chart_helper(
 
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, f"{save_filename}.png")
+        savename = Path(savepath) / f"{save_filename}.png"
         fig.figure.savefig(savename, bbox_inches="tight", transparent=transparent)
 
     if not hide_plot:
@@ -2654,7 +2653,7 @@ def create_utility_heatmap_graph(
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, "cpuutil-{}.png".format(title))
+        savename = Path(savepath) / f"cpuutil-{title}.png"
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -2952,5 +2951,5 @@ def create_throughput_heatmap_graph(
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = os.path.join(savepath, "cputput-{}.png".format(title))
+        savename = Path(savepath) / f"cputput-{title}.png"
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
