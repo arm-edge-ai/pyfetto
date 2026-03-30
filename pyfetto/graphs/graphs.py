@@ -55,6 +55,7 @@ def _handle_plot_display(hide_plot):
         print("Hiding plots due to non-interactive shell (worker thread)")
         effective_hide_plot = True
 
+    # Set Agg backend if hiding plots
     if effective_hide_plot:
         mpl.use("Agg")
 
@@ -384,6 +385,7 @@ def create_freq_and_idle_graph(
             idle_colorbar_col = col
             col += colorbar_cols
 
+        # Add gap to next cluster (except for rightmost cluster)
         if cluster < nclusters - 1:
             col += gap_to_next_cluster
 
@@ -532,6 +534,7 @@ def create_freq_and_idle_graph(
 
         freq_data.div(100.0).plot.bar(stacked=True, ax=ax, width=0.7, color=opp_palette)
 
+        # Plot idle data directly above freq data with a different colour palette
         if show_idle and not idle_data.empty:
             n_idle_states = len(idle_states)
             lightest_color = 0  # Higher number = darker lightest color
