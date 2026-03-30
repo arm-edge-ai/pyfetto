@@ -305,7 +305,7 @@ def run_query_using_cli_subprocess(
                 on_bad_lines=on_bad_lines,
             )
         except pd.errors.ParserError as exc:
-            print("ERROR: Pandas returned ParserError, dumping to .bad_data")
+            logging.error("Pandas returned ParserError, dumping to .bad_data")
             with open(".bad_data", "wb") as fh:
                 fh.write(stdout)
             raise exc

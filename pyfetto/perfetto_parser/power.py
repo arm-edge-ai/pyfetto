@@ -140,7 +140,7 @@ def intervaltree_build(
     """
     cols = set(interval_df.columns.values)
     if not ("ts" in cols and "ts_end" in cols):
-        print(interval_df)
+        logging.debug("interval_df missing ts/ts_end columns:\n%s", interval_df)
     assert "ts" in cols and "ts_end" in cols, (
         "given interval_df does not contain both ts and ts_end columns"
     )

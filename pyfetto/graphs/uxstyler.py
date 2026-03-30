@@ -2,6 +2,7 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+import logging
 import re
 import collections
 from itertools import groupby
@@ -687,7 +688,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             self.title = title
         # Both x and y labels must be set
         if self.xlabel is None or self.ylabel is None:
-            print("Missing x and/or y labels!")
+            logging.warning("Missing x and/or y labels")
             return
         # Format Functions
         # Hide the lines E.g. around the bars with barcharts

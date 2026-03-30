@@ -52,7 +52,7 @@ def _handle_plot_display(hide_plot):
     if is_main_thread or in_notebook:
         effective_hide_plot = hide_plot
     else:
-        print("Hiding plots due to non-interactive shell (worker thread)")
+        logging.info("Hiding plots due to non-interactive shell (worker thread)")
         effective_hide_plot = True
 
     # Set Agg backend if hiding plots
