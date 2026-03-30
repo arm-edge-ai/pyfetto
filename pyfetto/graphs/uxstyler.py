@@ -2,8 +2,6 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-from __future__ import print_function
-
 import re
 import collections
 from itertools import groupby
@@ -13,7 +11,6 @@ import matplotlib.ticker as tkr
 import seaborn as sns
 
 
-### Figure Globals ###
 FIG_HEIGHT_FULL = 4.47
 FIG_HEIGHT_SHORT = 3.94
 FIG_WIDTH_FULL = 12.23
@@ -27,7 +24,6 @@ FIG_DPI_BIG = 150
 FIG_DPI_SMALL = 72
 
 
-### Colour Globals ###
 ColRange = collections.namedtuple("ColRange", "primary dark light")
 COL_ARM = ColRange("#0091bd", "#005771", "#00c2fd")
 COL_BLUE = ColRange("#002b49", "#001c41", "#0052bc")
@@ -97,7 +93,7 @@ def palette_mod(ncolors, begincolor=None, endcolor=None):
     return newpalette
 
 
-class UxStyler(object):  # pylint: disable=too-many-instance-attributes
+class UxStyler:  # pylint: disable=too-many-instance-attributes
     """
     Stylise matplotlib type charts to conform to the Arm Powerpoint Templates.
 
@@ -407,7 +403,6 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             axis = "x" if self.xtype else "y"
         else:
             return
-        # Set ticks accordingly
         if self.xmajor:
             ax.xaxis.set_major_locator(tkr.MultipleLocator(self.xmajor))
         if self.ymajor:
@@ -433,9 +428,7 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             ax (matplotlib.axes.Axes): The chart to apply the data labels to
         """
         if self.showdata:
-            # Get the y axis limit(s)
             limit = ax.get_ylim() if not self.ylim else self.ylim
-            # Get the upper limit only
             if isinstance(limit, (tuple, list)):
                 limit = limit[1]
             limit = int(limit)
@@ -488,13 +481,10 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
             # If xtype is not set, no labels will be drawn
             xlabels = []
             if self.xtype:
-                # Change formatting of x tick labels based on xtype
                 xlabels = UxStyler._label_formatter(
                     ax.xaxis, ax.get_xticks, ax.get_xticklabels, self.xtype
                 )
-                # Format the labels to look nice if using multiindex labels
                 xlabels = UxStyler._multiindex_formatter(xlabels)
-                # Rotate
                 if self.xrot is None:
                     self.xrot = UxStyler._label_rotation(xlabels)
             # Setup the ticks and labels
@@ -515,13 +505,10 @@ class UxStyler(object):  # pylint: disable=too-many-instance-attributes
         # If xtype is not set, no labels will be drawn
         ylabels = []
         if self.ytype:
-            # Change formatting of y tick labels based on ytype
             ylabels = UxStyler._label_formatter(
                 ax.yaxis, ax.get_yticks, ax.get_yticklabels, self.ytype
             )
-            # Format the labels to look nice if using multiindex labels
             ylabels = UxStyler._multiindex_formatter(ylabels)
-            # Rotate
             if self.yrot is None:
                 self.yrot = UxStyler._label_rotation(ylabels)
         # Setup the ticks and labels
