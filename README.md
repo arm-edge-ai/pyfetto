@@ -83,7 +83,7 @@ graphs.create_thread_summary_graph(
 
 #### Graph gallery
 
-Screenshots below show a few outputs (thread residency, OPP residency, concurrency, etc.). The notebook documents the function that produces each chart, when to use it, and the relevant parameters—including IPC-specific helpers and comparison dashboards.
+Screenshots below show a few outputs (thread residency, OPP residency, concurrency, etc.). The notebook documents the function that produces each chart, when to use it, and the relevant parameters.
 
 <img src="images/concurrency_charts.png" width="900px"/>
 
