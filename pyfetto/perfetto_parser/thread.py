@@ -4,6 +4,7 @@
 
 import logging
 
+import numpy as np
 import pandas as pd
 
 from perfetto.trace_processor import TraceProcessor
@@ -299,48 +300,148 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
       dur_ms: float64, the time spent in this state in milliseconds.
     """
 
-    # Index thread and frequency info together and summarise per-CPU,
-    # then combine.
-    cpu_summaries = []
+    UNKNOWN_FREQ_KHZ = -1.0 * 1e3  # sentinel for unknown frequency in kHz
+
+    # Pre-extract columns as numpy arrays (avoids repeated DataFrame filtering)
+    rt_cpu = raw_thread["cpu"].to_numpy()
+    rt_ts = raw_thread["ts"].to_numpy(dtype=np.int64)
+    rt_ts_end = raw_thread["ts_end"].to_numpy(dtype=np.int64)
+    rt_utid = raw_thread["utid"].to_numpy(dtype=np.int64)
+
+    rf_cpu = raw_freq["cpu"].to_numpy()
+    rf_ts = raw_freq["ts"].to_numpy(dtype=np.int64)
+    rf_value = raw_freq["value"].to_numpy(dtype=np.float64)
+
+    # Build a utid -> (process_name, thread_name, tid, pid) lookup table.
+    # utid uniquely identifies a thread in Perfetto, so we use it as a cheap
+    # integer groupby key and resolve the string columns only once at the end.
+    utid_lookup = (
+        raw_thread[["utid", "process_name", "thread_name", "tid", "pid"]]
+        .drop_duplicates(subset="utid")
+        .set_index("utid")
+    )
+
+    # Map cluster names to integers for the numeric groupby
+    cluster_names = sorted(cluster_map.keys())
+    cluster_to_int = {name: i for i, name in enumerate(cluster_names)}
+
+    # Accumulate per-CPU results as numeric arrays: (utid, cluster_int, freq, dur)
+    cpu_results = []
+
     for cpu in present_cpus:
-        # Filter for this CPU
-        thread = raw_thread[raw_thread["cpu"] == cpu].copy()
-        freq = raw_freq[raw_freq["cpu"] == cpu].copy()
+        # Filter per-CPU with boolean masks (replaces DataFrame .copy())
+        t_mask = rt_cpu == cpu
+        thread_ts = rt_ts[t_mask]
+        thread_ts_end = rt_ts_end[t_mask]
+        thread_utid = rt_utid[t_mask]
 
-        # Deduplicate frequency events that share the same timestamp on
-        # this CPU (can happen around suspend/resume or counter snapshots).
-        # Keep the last value which reflects the final state at that instant.
-        if not freq["ts"].is_unique:
-            logging.warning(
-                "CPU %d: duplicate frequency timestamps found, deduplicating (keeping last)",
-                cpu,
-            )
-            freq = freq.drop_duplicates(subset=["ts"], keep="last")
+        f_mask = rf_cpu == cpu
+        freq_ts = rf_ts[f_mask]
+        freq_value = rf_value[f_mask]
 
-        # Check component sampling index are unique so union-ed index does not have duplicate timestamps
-        assert thread["ts"].is_unique, (
+        # Deduplicate frequency events at the same timestamp (keep last)
+        if len(freq_ts) > 0:
+            unique_mask = np.ones(len(freq_ts), dtype=bool)
+            unique_mask[:-1] = freq_ts[:-1] != freq_ts[1:]
+            if not np.all(unique_mask):
+                logging.warning(
+                    "CPU %d: duplicate frequency timestamps found, "
+                    "deduplicating (keeping last)",
+                    cpu,
+                )
+                freq_ts = freq_ts[unique_mask]
+                freq_value = freq_value[unique_mask]
+
+        assert len(thread_ts) == len(np.unique(thread_ts)), (
             "Overlapping thread slices ts found in thread_activity"
         )
-        assert thread["ts_end"].is_unique, (
+        assert len(thread_ts_end) == len(np.unique(thread_ts_end)), (
             "Overlapping thread slice ts_end found in thread_activity"
         )
 
-        # Create common sampling index and include start and end
-        idx = pd.Index([])
-        idx = idx.union(thread["ts"], sort=True)
-        idx = idx.union(thread["ts_end"], sort=True)
-        idx = idx.union(freq["ts"], sort=True)
-        idx = idx.union([ts_start], sort=True)
-        idx = idx.union([ts_end], sort=True)
-        idx = idx.sort_values(ascending=True)
+        # Build sorted, deduplicated common timestamp array.
+        # All inputs are already sorted, so stable sort (timsort) merges
+        # pre-sorted runs in O(n) rather than O(n log n).
+        all_ts = np.concatenate(
+            [
+                thread_ts,
+                thread_ts_end,
+                freq_ts,
+                np.array([ts_start, ts_end], dtype=np.int64),
+            ]
+        )
+        all_ts.sort(kind="stable")
+        dedup_mask = np.empty(len(all_ts), dtype=bool)
+        dedup_mask[0] = True
+        dedup_mask[1:] = all_ts[1:] != all_ts[:-1]
+        common_ts = all_ts[dedup_mask]
+        n = len(common_ts)
 
-        # Check common sampling index is correct
-        assert idx.is_unique, "Common sampling index is not unique"
-        assert idx.is_monotonic_increasing, "Common sampling index is not sorted"
+        # Map thread identity via searchsorted (replaces .loc[] writes + ffill)
+        thread_idx = np.searchsorted(thread_ts, common_ts, side="right") - 1
+        valid_thread = thread_idx >= 0
+        if len(thread_ts) > 0:
+            safe_idx = np.maximum(thread_idx, 0)
+            valid_thread &= common_ts < thread_ts_end[safe_idx]
 
-        # Create dataframe
-        df = pd.DataFrame(
-            index=idx,
+        # Map frequency via searchsorted (replaces freq .loc[] + ffill)
+        freq_idx = np.searchsorted(freq_ts, common_ts, side="right") - 1
+        valid_freq = freq_idx >= 0
+
+        out_freq = np.full(n, UNKNOWN_FREQ_KHZ, dtype=np.float64)
+        if np.any(valid_freq):
+            out_freq[valid_freq] = freq_value[freq_idx[valid_freq]]
+
+        cluster_int = cluster_to_int[get_cluster(cluster_map, cpu)]
+
+        # Vectorised duration (replaces shift(-1) on DataFrame)
+        dur = np.empty(n, dtype=np.int64)
+        if n > 1:
+            dur[:-1] = common_ts[1:] - common_ts[:-1]
+        dur[-1] = 0
+
+        # Keep rows within bounds, with an active thread, and positive duration
+        keep = (
+            (common_ts >= ts_start) & (common_ts <= ts_end) & valid_thread & (dur > 0)
+        )
+        n_keep = int(np.sum(keep))
+
+        if n_keep > 0:
+            kept_dur = dur[keep]
+            kept_freq = out_freq[keep]
+
+            # Warn about unknown frequencies
+            total_dur = kept_dur.sum()
+            unknown_dur = kept_dur[kept_freq == UNKNOWN_FREQ_KHZ].sum()
+            if unknown_dur > 0 and total_dur > 0:
+                logging.warning(
+                    "CPU%d: Frequency is unknown for %.2f%% of CPU time",
+                    cpu,
+                    unknown_dur / total_dur * 100,
+                )
+                logging.warning(
+                    "CPU%d: Provide frequency at the start of trace to avoid this",
+                    cpu,
+                )
+
+            # Store only numeric columns: (utid, cluster_int, freq, dur).
+            # String columns are resolved once on the small grouped result.
+            kept_utid = thread_utid[thread_idx[keep]]
+
+            cpu_results.append(
+                (
+                    kept_utid,
+                    np.full(n_keep, cluster_int, dtype=np.int8),
+                    kept_freq,
+                    kept_dur,
+                )
+            )
+
+    # Build one DataFrame from all CPU results with numeric-only columns,
+    # then groupby on (utid, cluster_int, freq) — much faster than grouping
+    # on 7 mixed object/numeric columns.
+    if not cpu_results:
+        all_cpu_summary = pd.DataFrame(
             columns=[
                 "process_name",
                 "thread_name",
@@ -349,71 +450,54 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 "utid",
                 "cluster",
                 "freq",
-            ],
+                "dur",
+            ]
         )
-        df.index.name = "ts"
-
-        df.loc[:, "cluster"] = get_cluster(cluster_map, cpu)
-        df.loc[freq["ts"], "freq"] = freq["value"].values
-
-        # Write thread slice start/end markers, then ffill to reconstruct active ranges
-        df.loc[
-            thread["ts_end"], ["process_name", "thread_name", "tid", "pid", "utid"]
-        ] = "-"
-        df.loc[thread["ts"], ["process_name", "thread_name", "tid", "pid", "utid"]] = (
-            thread[["process_name", "thread_name", "tid", "pid", "utid"]].values
+    else:
+        agg_df = pd.DataFrame(
+            {
+                "utid": np.concatenate([r[0] for r in cpu_results]),
+                "cluster_int": np.concatenate([r[1] for r in cpu_results]),
+                "freq": np.concatenate([r[2] for r in cpu_results]),
+                "dur": np.concatenate([r[3] for r in cpu_results]),
+            }
+        )
+        agg_df = (
+            agg_df.groupby(["utid", "cluster_int", "freq"], sort=False)["dur"]
+            .sum()
+            .reset_index()
         )
 
-        # Fill using last valid sample
-        df = df.ffill(axis=0)
-
-        # Find duration in between timestamps
-        df["dur"] = df.index.values
-        df["dur"] = df["dur"].shift(-1) - df["dur"]
-
-        # Replace missing thread info with "-"
-        df.loc[:, "process_name"] = df["process_name"].fillna("-")
-        df.loc[:, "thread_name"] = df["thread_name"].fillna("-")
-        df.loc[:, "tid"] = df["tid"].fillna("-")
-        df.loc[:, "pid"] = df["pid"].fillna("-")
-        df.loc[:, "utid"] = df["utid"].fillna("-")
-
-        # Truncate with ts_start and ts_end
-        df = df[(ts_start <= df.index) & (df.index <= ts_end)]
-
-        # Replace missing frequency info with unknown value
-        UNKNOWN_VALUE = -1
-        df.loc[:, "freq"] = df["freq"].fillna(
-            UNKNOWN_VALUE * 1e3
-        )  # time 1e3 for the divide from kHz to MHz later
-
-        # Tally all slices
-        summary = df.groupby(
-            ["process_name", "thread_name", "tid", "pid", "utid", "cluster", "freq"]
-        ).sum()
-        summary = summary.reset_index()
-        summary = summary[summary["process_name"] != "-"]
-
-        # Warn about unknown frequencies
-        total_dur = summary["dur"].sum()
-        unknown_freq_dur = summary[summary["freq"] == "Unknown"]["dur"].sum()
-        if unknown_freq_dur > 0:
-            logging.warning(
-                f"CPU{cpu}: Frequency is unknown for {unknown_freq_dur / total_dur * 100:.2f}% of CPU time"
+        # Resolve string columns from the utid lookup table
+        int_to_cluster = {i: name for name, i in cluster_to_int.items()}
+        agg_df["cluster"] = agg_df["cluster_int"].map(int_to_cluster)
+        agg_df = agg_df.join(utid_lookup, on="utid")
+        all_cpu_summary = (
+            agg_df[
+                [
+                    "process_name",
+                    "thread_name",
+                    "tid",
+                    "pid",
+                    "utid",
+                    "cluster",
+                    "freq",
+                    "dur",
+                ]
+            ]
+            .sort_values(
+                [
+                    "process_name",
+                    "thread_name",
+                    "tid",
+                    "pid",
+                    "utid",
+                    "cluster",
+                    "freq",
+                ],
             )
-            logging.warning(
-                f"CPU{cpu}: Provide frequency at the start of trace to avoid this"
-            )
-
-        cpu_summaries.append(summary)
-
-    all_cpu_summary = pd.concat(cpu_summaries, ignore_index=True)
-
-    # Tally for whole CPU
-    all_cpu_summary = all_cpu_summary.groupby(
-        ["process_name", "thread_name", "tid", "pid", "utid", "cluster", "freq"]
-    ).sum()
-    all_cpu_summary = all_cpu_summary.reset_index()
+            .reset_index(drop=True)
+        )
 
     # Filter threads based on perc_threshold
     bound_time = ts_end - ts_start
@@ -437,9 +521,9 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     all_cpu_summary = all_cpu_summary[all_thread_idx.isin(key_thread_idx)]
     all_cpu_summary = all_cpu_summary.reset_index(drop=True)
 
-    # Format units
-    all_cpu_summary.loc[:, "freq"] = all_cpu_summary["freq"] / 1e3  # kHz to MHz
-    all_cpu_summary.loc[:, "dur"] = all_cpu_summary["dur"] / 1e6  # ns to ms
+    # Format units (column assignment allows int64 -> float64 promotion)
+    all_cpu_summary["freq"] = all_cpu_summary["freq"] / 1e3  # kHz to MHz
+    all_cpu_summary["dur"] = all_cpu_summary["dur"] / 1e6  # ns to ms
 
     # Format types
     all_cpu_summary = all_cpu_summary.astype(
@@ -453,7 +537,6 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
             "freq": "float",
             "dur": "float",
         },
-        copy=True,
     )
     all_cpu_summary = all_cpu_summary.rename(columns={"dur": "dur_ms"})
 
