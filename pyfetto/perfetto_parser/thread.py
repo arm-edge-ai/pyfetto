@@ -14,6 +14,7 @@ from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
     fetch_cpufreq_counter,
+    resolve_timestamps,
     update_cluster_map,
 )
 from pyfetto.perfetto_parser.cli_registry import cli_function
@@ -29,11 +30,20 @@ def _fetch_sched_switch_error(trace_filename, trace_processor=None):
     )
 
 
-def _fetch_sched_thread_activity(trace_filename, trace_processor=None):
-    """Fetch raw scheduling thread activity."""
-    return run_query(
-        trace_filename, qb.sched_thread_activity, trace_processor=trace_processor
-    )
+def _fetch_sched_thread_activity(
+    trace_filename, trace_processor=None, ts_start=None, ts_end=None
+):
+    """Fetch raw scheduling thread activity, optionally bounded to [ts_start, ts_end].
+
+    When both bounds are provided the SQL query uses an overlap filter,
+    returning only slices that intersect the window.  When either is None the
+    full trace is returned.
+    """
+    if ts_start is not None and ts_end is not None:
+        query = qb.sched_thread_activity_bounded(ts_start, ts_end)
+    else:
+        query = qb.sched_thread_activity
+    return run_query(trace_filename, query, trace_processor=trace_processor)
 
 
 def fetch_kernel_thread_pids(trace_filename, trace_processor=None) -> set[int]:
@@ -591,7 +601,9 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
 def get_thread_activity_bounded(
     trace_filename: str, ts_start=None, ts_end=None, trace_processor=None
 ) -> pd.DataFrame:
-    sched = _fetch_sched_thread_activity(trace_filename, trace_processor)
+    sched = _fetch_sched_thread_activity(
+        trace_filename, trace_processor, ts_start=ts_start, ts_end=ts_end
+    )
     return _transform_thread_activity(sched, ts_start, ts_end)
 
 
@@ -777,6 +789,15 @@ def get_thread_time_and_freq_cluster_residency_bounded(
       freq: float64, the frequency this thread ran on in MHz,
       dur_ms: float64, the time spent in this state in milliseconds.
     """
+    # When bounds are provided, resolve any missing one and use bounded SQL
+    # queries. When both are None, fetch unbounded and derive bounds from the
+    # data (preserving original behaviour).
+    caller_provided_bounds = ts_start is not None or ts_end is not None
+    if caller_provided_bounds:
+        ts_start, ts_end = resolve_timestamps(
+            trace_filename, ts_start, ts_end, trace_processor
+        )
+
     # Query for thread info
     if thread_activity is not None:
         raw_thread = thread_activity.copy()
@@ -785,8 +806,13 @@ def get_thread_time_and_freq_cluster_residency_bounded(
             trace_filename, ts_start, ts_end, trace_processor=trace_processor
         )
 
-    # Query for frequency info
-    raw_freq = fetch_cpufreq_counter(trace_filename, trace_processor)
+    # Query for frequency info — use bounded query only when bounds were given
+    raw_freq = fetch_cpufreq_counter(
+        trace_filename,
+        trace_processor,
+        ts_start=ts_start if caller_provided_bounds else None,
+        ts_end=ts_end if caller_provided_bounds else None,
+    )
     if raw_freq.empty and initial_freqs is None:
         logging.error(
             "No frequency information is present for this trace and initial_freqs was not provided either"
@@ -810,7 +836,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     # expensive full ftrace_event scan
     present_cpus = sorted(set(raw_freq["cpu"]))
 
-    # Find starting and ending timestamp
+    # Derive bounds from data when caller didn't provide them
     if ts_start is None:
         ts_start = min(raw_thread["ts"].min(), raw_freq["ts"].min())
     if ts_end is None:

@@ -277,7 +277,10 @@ def get_cluster_utilisation_timeline_bounded(
         query_sql = qb.sched_switch_ftrace
     else:
         ftr_event = "cpu_idle"
-        query_sql = qb.cpuidle_counter_with_name
+        if ts_start is not None and ts_end is not None:
+            query_sql = qb.cpuidle_counter_with_name_bounded(ts_start, ts_end)
+        else:
+            query_sql = qb.cpuidle_counter_with_name
 
     sched = run_query(trace_filename, query_sql, trace_processor=trace_processor)
     if sched.empty:

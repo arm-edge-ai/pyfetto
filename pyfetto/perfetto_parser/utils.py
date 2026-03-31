@@ -142,28 +142,72 @@ def resolve_timestamps(
     return ts_start, ts_end
 
 
-def fetch_cpufreq_counter(trace_filename, trace_processor=None):
-    """Fetch CPU frequency counter events."""
-    return run_query(
-        trace_filename, qb.cpufreq_counter, trace_processor=trace_processor
-    )
+def fetch_cpufreq_counter(
+    trace_filename, trace_processor=None, ts_start=None, ts_end=None
+):
+    """Fetch CPU frequency counter events, optionally bounded to [ts_start, ts_end].
+
+    When both ts_start and ts_end are provided, the SQL query filters at the
+    database level and includes the last event per CPU before ts_start for
+    state initialisation.  When either is None the full trace is returned.
+
+    :trace_filename: Path to a perfetto trace.
+    :trace_processor: Optional TraceProcessor instance.
+    :ts_start: Optional start timestamp in nanoseconds.
+    :ts_end: Optional end timestamp in nanoseconds.
+    """
+    if ts_start is not None and ts_end is not None:
+        query = qb.cpufreq_counter_bounded(ts_start, ts_end)
+    else:
+        query = qb.cpufreq_counter
+    return run_query(trace_filename, query, trace_processor=trace_processor)
 
 
-def fetch_cpuidle_counter(trace_filename, trace_processor=None):
-    """Fetch CPU idle counter events."""
-    return run_query(
-        trace_filename, qb.cpuidle_counter, trace_processor=trace_processor
-    )
+def fetch_cpuidle_counter(
+    trace_filename, trace_processor=None, ts_start=None, ts_end=None
+):
+    """Fetch CPU idle counter events, optionally bounded to [ts_start, ts_end].
+
+    When both ts_start and ts_end are provided, the SQL query filters at the
+    database level and includes the last event per CPU before ts_start for
+    state initialisation.  When either is None the full trace is returned.
+
+    :trace_filename: Path to a perfetto trace.
+    :trace_processor: Optional TraceProcessor instance.
+    :ts_start: Optional start timestamp in nanoseconds.
+    :ts_end: Optional end timestamp in nanoseconds.
+    """
+    if ts_start is not None and ts_end is not None:
+        query = qb.cpuidle_counter_bounded(ts_start, ts_end)
+    else:
+        query = qb.cpuidle_counter
+    return run_query(trace_filename, query, trace_processor=trace_processor)
 
 
-def fetch_cpufreq_and_cpuidle_counters(trace_filename, trace_processor=None):
+def fetch_cpufreq_and_cpuidle_counters(
+    trace_filename, trace_processor=None, ts_start=None, ts_end=None
+):
     """Fetch both cpufreq and cpuidle counter events in a single query.
 
     Returns (cpufreq_df, cpuidle_df) tuple with columns ts, cpu, value each.
+
+    When both ts_start and ts_end are provided, the SQL query filters at the
+    database level and includes the last event per CPU per counter type before
+    ts_start for state initialisation.  When either is None the full trace is
+    returned.
+
+    :trace_filename: Path to a perfetto trace.
+    :trace_processor: Optional TraceProcessor instance.
+    :ts_start: Optional start timestamp in nanoseconds.
+    :ts_end: Optional end timestamp in nanoseconds.
     """
+    if ts_start is not None and ts_end is not None:
+        query = qb.cpuidle_and_cpufreq_counter_bounded(ts_start, ts_end)
+    else:
+        query = qb.cpuidle_and_cpufreq_counter
     combined = run_query(
         trace_filename,
-        qb.cpuidle_and_cpufreq_counter,
+        query,
         trace_processor=trace_processor,
     )
     cpufreq_df = combined.loc[combined["name"] == "cpufreq", ["ts", "cpu", "value"]]
