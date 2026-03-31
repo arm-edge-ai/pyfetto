@@ -32,9 +32,17 @@ def _get_pmu_samples(
 
 # Returns the sampled frequency of each cpu, at a certain timestamp
 def _get_freq_samples(
-    trace_filename: str, trace_processor: TraceProcessor | None = None
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start=None,
+    ts_end=None,
 ):
-    df = fetch_cpufreq_counter(trace_filename, trace_processor=trace_processor)
+    df = fetch_cpufreq_counter(
+        trace_filename,
+        trace_processor=trace_processor,
+        ts_start=ts_start,
+        ts_end=ts_end,
+    )
     return df.rename(columns={"value": "freq"})
 
 
@@ -889,6 +897,8 @@ def get_cpu_utility_activity(
     raw_idle_df = fetch_cpuidle_counter(
         trace_filename,
         trace_processor=trace_processor,
+        ts_start=ts_start,
+        ts_end=ts_end,
     )
 
     return _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end)
@@ -921,6 +931,8 @@ def get_cpu_throughput_activity(
     raw_freq_df, raw_idle_df = fetch_cpufreq_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
+        ts_start=ts_start,
+        ts_end=ts_end,
     )
     assert raw_freq_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"

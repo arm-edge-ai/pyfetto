@@ -670,19 +670,30 @@ def _compute_per_cpu_breakdown(raw_trace, cpus_present, ts_start, ts_end):
 
 @cli_function
 def get_raw_idle_and_freq_residency_info(
-    trace_filename: str, trace_processor: TraceProcessor | None = None
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start=None,
+    ts_end=None,
 ) -> pd.DataFrame:
     """Call this function to extract the raw freq/idle info that is needed to be passed
     to calculate_idle_and_freq_residency_activity_for_cpu.
 
     :trace_filename: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
+    :ts_start: Optional start timestamp in nanoseconds.
+    :ts_end: Optional end timestamp in nanoseconds.
+
+    When both ts_start and ts_end are provided, the SQL query filters at the
+    database level and includes the last event per CPU per counter type before
+    ts_start for state initialisation.
 
     Returns a pandas DataFrame.
     """
-    raw_trace = run_query(
-        trace_filename, qb.cpuidle_and_cpufreq_counter, trace_processor=trace_processor
-    )
+    if ts_start is not None and ts_end is not None:
+        query = qb.cpuidle_and_cpufreq_counter_bounded(ts_start, ts_end)
+    else:
+        query = qb.cpuidle_and_cpufreq_counter
+    raw_trace = run_query(trace_filename, query, trace_processor=trace_processor)
 
     suspend_df = run_query(
         trace_filename, qb.suspend_resume_slices, trace_processor=trace_processor
@@ -745,7 +756,10 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
     # Get raw trace if not given
     if raw_trace is None:
         raw_trace = get_raw_idle_and_freq_residency_info(
-            trace_filename, trace_processor=trace_processor
+            trace_filename,
+            trace_processor=trace_processor,
+            ts_start=ts_start,
+            ts_end=ts_end,
         )
     else:
         raw_trace = raw_trace.copy(deep=True)
