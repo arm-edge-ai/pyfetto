@@ -379,9 +379,8 @@ def prepare_activity_breakdown_for_cores(activity_breakdown, cluster_map):
     def build_pivot_table_by_type(activity_df, type_name) -> pd.DataFrame:
         """
         From the aggregated table, build a wide table for one type:
-        - rows: state
+        - rows: (type, state)
         - columns: (cluster, CPUx)
-        - extra columns: (cluster, 'type') = type_name
         """
         activity_by_type = activity_df[activity_df["name"] == type_name]
         if activity_by_type.empty:
@@ -410,9 +409,16 @@ def prepare_activity_breakdown_for_cores(activity_breakdown, cluster_map):
         # Sort states for consistency
         type_activity_by_cpu = type_activity_by_cpu.sort_index()
 
-        # Add (cluster, "type") columns with constant type_name
-        for cluster in type_activity_by_cpu.columns.get_level_values(0).unique():
-            type_activity_by_cpu[(cluster, "type")] = type_name
+        # Use a (type, state) row index so each row is identified by both activity type
+        # and state, while the columns remain per-CPU values.
+        type_activity_by_cpu.index = pd.MultiIndex.from_arrays(
+            [
+                # Outer index: "type", repeating the same activity type for every row, e.g. "cpufreq" or "cpuidle".
+                pd.Index([type_name] * len(type_activity_by_cpu), name="type"),
+                # Inner index: "state", reusing the previous row labels, e.g. frequency or idle state values.
+                type_activity_by_cpu.index.rename("state"),
+            ]
+        )
 
         return type_activity_by_cpu
 
