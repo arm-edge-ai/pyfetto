@@ -291,8 +291,18 @@ class TestUnknownFreqPreserved:
         expected_dur = (ts_end - ts_start) / 1e9
         assert total_dur == pytest.approx(expected_dur, rel=1e-6)
 
+    def test_prepare_activity_breakdown_uses_type_and_state_index(self):
+        """The pivoted breakdown uses a (type, state) row multi-index."""
+        result = self._get_breakdown(DATA_BACK_FREQ_IDLE)
+        result["cpu_id"] = 0
+        pivoted = prepare_activity_breakdown_for_cores(result, {"cluster0": [0]})
+        if pivoted.empty:
+            pytest.skip("Empty pivoted result")
+        assert isinstance(pivoted.index, pd.MultiIndex)
+        assert pivoted.index.names == ["type", "state"]
+
     def test_prepare_activity_breakdown_percentages_sum_to_100(self):
-        """Each CPU column should sum to 100% when unknown freq is included."""
+        """The values in the CPU column should sum to 100% when unknown freq is included."""
         result = self._get_breakdown(DATA_BACK_FREQ_IDLE)
         result["cpu_id"] = 0
         pivoted = prepare_activity_breakdown_for_cores(result, {"cluster0": [0]})

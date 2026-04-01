@@ -93,6 +93,16 @@ def _drop_short_duration_rows(x):
     return x[~(x.select_dtypes(include="number") <= 0).all(axis=1)]
 
 
+def _select_activity_type_rows(df: pd.DataFrame, type_name: str) -> pd.DataFrame:
+    """Select one activity type from a (type, state)-indexed table."""
+    if not isinstance(df.index, pd.MultiIndex) or "type" not in df.index.names:
+        raise KeyError("Expected a row MultiIndex containing a 'type' level")
+    # Return empty DataFrame if type_name is not in the type index, e.g. the optional "suspend"
+    if type_name not in df.index.get_level_values("type"):
+        return df.iloc[0:0]
+    return df.xs(type_name, level="type")
+
+
 def _sanitize_filename(text: str) -> str:
     """Convert title to filesystem-safe filename."""
     import re
@@ -302,7 +312,6 @@ def create_freq_and_idle_graph(
         cluster_map = new_cluster_map
 
     df = prepare_activity_breakdown_for_cores(activity_breakdown, cluster_map)
-
     font_size = dict()
 
     if not narrow:
@@ -391,9 +400,9 @@ def create_freq_and_idle_graph(
         tmp = df.xs(c, axis=1)
         tmp = _drop_short_duration_rows(tmp)
 
-        freq_data = tmp[tmp["type"] == "cpufreq"].drop("type", axis=1)
-        idle_data = tmp[tmp["type"] == "cpuidle"].drop("type", axis=1)
-        suspend_data = tmp[tmp["type"] == "suspend"].drop("type", axis=1)
+        freq_data = _select_activity_type_rows(tmp, "cpufreq")
+        idle_data = _select_activity_type_rows(tmp, "cpuidle")
+        suspend_data = _select_activity_type_rows(tmp, "suspend")
 
         has_unknown_freq = (
             show_unknown_freq
