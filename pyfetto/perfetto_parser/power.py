@@ -3,9 +3,10 @@
 # found in the LICENSE file.
 
 import logging
-import pandas as pd
-import numpy as np
 from typing import Optional
+
+import numpy as np
+import pandas as pd
 
 import intervaltree as ivt
 from perfetto.trace_processor import TraceProcessor
@@ -29,14 +30,20 @@ logger = logging.getLogger(__name__)
 # Ingest (calls query_runner)
 
 
-def _fetch_counter_track_names(trace_filename, trace_processor=None):
+def _fetch_counter_track_names(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+) -> pd.DataFrame:
     """Fetch counter track names from the trace."""
     return run_query(
         trace_filename, qb.counter_track_names, trace_processor=trace_processor
     )
 
 
-def _fetch_energy_rail_by_name(trace_filename, rail_name, trace_processor=None):
+def _fetch_energy_rail_by_name(
+    trace_filename: str,
+    rail_name: str,
+    trace_processor: TraceProcessor | None = None,
+) -> pd.DataFrame:
     """Fetch energy data for a specific rail."""
     return run_query(
         trace_filename,
@@ -45,14 +52,21 @@ def _fetch_energy_rail_by_name(trace_filename, rail_name, trace_processor=None):
     )
 
 
-def _fetch_power_rails_cpu_energy(trace_filename, trace_processor=None):
+def _fetch_power_rails_cpu_energy(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+) -> pd.DataFrame:
     """Fetch raw CPU energy data from power rails."""
     return run_query(
         trace_filename, qb.power_rails_cpu_energy, trace_processor=trace_processor
     )
 
 
-def _decompose_overlaps(query_ts, query_ts_end, ref_ts, ref_ts_end):
+def _decompose_overlaps(
+    query_ts: np.ndarray,
+    query_ts_end: np.ndarray,
+    ref_ts: np.ndarray,
+    ref_ts_end: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Break two sets of non-overlapping intervals into micro-intervals and map each to its parents.
 
     Returns (micro_durs, query_idx, ref_idx, valid) where:
@@ -85,7 +99,13 @@ def _decompose_overlaps(query_ts, query_ts_end, ref_ts, ref_ts_end):
     return micro_durs, query_idx_clipped, ref_idx_clipped, valid
 
 
-def _overlap_weighted_sum(query_ts, query_ts_end, ref_ts, ref_ts_end, ref_values):
+def _overlap_weighted_sum(
+    query_ts: np.ndarray,
+    query_ts_end: np.ndarray,
+    ref_ts: np.ndarray,
+    ref_ts_end: np.ndarray,
+    ref_values: np.ndarray,
+) -> np.ndarray:
     """For each query interval, compute sum(overlap_duration * ref_value)."""
     n_query = len(query_ts)
     if n_query == 0 or len(ref_ts) == 0:
@@ -103,7 +123,13 @@ def _overlap_weighted_sum(query_ts, query_ts_end, ref_ts, ref_ts_end, ref_values
     ).astype(np.float64)
 
 
-def _overlap_max(query_ts, query_ts_end, ref_ts, ref_ts_end, ref_values):
+def _overlap_max(
+    query_ts: np.ndarray,
+    query_ts_end: np.ndarray,
+    ref_ts: np.ndarray,
+    ref_ts_end: np.ndarray,
+    ref_values: np.ndarray,
+) -> np.ndarray:
     """For each query interval, compute the max ref_value across overlapping refs.
 
     Returns NaN for query intervals with no overlap.
@@ -165,6 +191,8 @@ def intervaltree_query(
     :param ts_end: End timestamp to query for in tree.
     :returns: |pandas.DataFrame| containing all the rows in original format.
     """
+    if ts_end is None:
+        raise ValueError("intervaltree_query requires ts_end")
     intervals = interval_tree.overlap(ts, ts_end)
     intervals = [
         dict([("ts", iv[0]), ("ts_end", iv[1]), *iv[2].items()]) for iv in intervals
@@ -200,7 +228,7 @@ def _compute_power_per_cluster(
     raw_energy_df = raw_energy_df.reindex(columns=["cluster", "ts", "acc_energy"])
 
     # 03. obtain power information between every sample of power rails for each cluster
-    def _get_power(energy_diff, ts_diff):
+    def _get_power(energy_diff: pd.Series, ts_diff: pd.Series) -> pd.Series:
         # input: energy is in uWs (or uJ), ts is in ns
         # output: power is in W
         return (energy_diff * 1e-6) / (ts_diff * 1e-9)
@@ -320,7 +348,7 @@ def _compute_power_per_cpu(
 
 
 def _compute_power_from_energy_rails(
-    energy_dict: dict,
+    energy_dict: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     """Convert per-rail accumulated energy DataFrames into a merged power DataFrame.
 
@@ -515,7 +543,7 @@ def _compute_thread_energy_summary(
 @cli_function
 def get_energy_rails(
     trace_filename: str, trace_processor: TraceProcessor | None = None
-) -> dict:
+) -> dict[str, pd.DataFrame]:
     """Call this function to extract the energy rails info.
 
     :trace_filename: The path to a perfetto trace with collect_power_rails enabled.

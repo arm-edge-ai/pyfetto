@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 
 import logging
+from typing import Callable
 
 __all__ = [
     "run_query",
@@ -18,7 +19,7 @@ from pyfetto.perfetto_parser import complex, frametimeline, query_runner, query_
 _plugin_parsers_loaded = False
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> Callable[..., object]:
     global _plugin_parsers_loaded
     if not _plugin_parsers_loaded:
         _plugin_parsers_loaded = True

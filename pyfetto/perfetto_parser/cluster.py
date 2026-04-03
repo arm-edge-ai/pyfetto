@@ -24,7 +24,13 @@ from pyfetto.perfetto_parser.cli_registry import cli_function
 # ---------------------------------------------------------------------------
 
 
-def _compute_cluster_utilisation(sched, cluster_map, ts_start, ts_end, use_sched):
+def _compute_cluster_utilisation(
+    sched: pd.DataFrame,
+    cluster_map: dict[str, list[int]],
+    use_sched: bool,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> pd.DataFrame:
     """Compute cluster utilisation timeline from raw sched events.
 
     :sched: Raw sched DataFrame (already validated non-empty).
@@ -42,7 +48,7 @@ def _compute_cluster_utilisation(sched, cluster_map, ts_start, ts_end, use_sched
     # Set ts_start and ts_end if missing.
     if ts_start is None:
         ts_start = sched.ts.iloc[0]
-    if not ts_end:
+    if ts_end is None:
         ts_end = sched.ts.iloc[-1]
 
     # Filter entries based on ts_start.
@@ -245,10 +251,10 @@ def _compute_cluster_utilisation(sched, cluster_map, ts_start, ts_end, use_sched
 @cli_function
 def get_cluster_utilisation_timeline_bounded(
     trace_filename: str,
-    cluster_map: dict,
-    ts_start=None,
-    ts_end=None,
-    use_sched=True,
+    cluster_map: dict[str, list[int]],
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+    use_sched: bool = True,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Return a timeline of the number of active cores in each cluster.
@@ -287,17 +293,17 @@ def get_cluster_utilisation_timeline_bounded(
         logging.warning(f"The trace does not contain {ftr_event} events.")
         return sched
 
-    return _compute_cluster_utilisation(sched, cluster_map, ts_start, ts_end, use_sched)
+    return _compute_cluster_utilisation(sched, cluster_map, use_sched, ts_start, ts_end)
 
 
 @cli_function
 def get_cluster_parallelism_bounded(
     trace_filename: str,
-    cluster_map: dict,
+    cluster_map: dict[str, list[int]],
     trace_processor: TraceProcessor | None = None,
-    ts_start=None,
-    ts_end=None,
-    use_sched=True,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+    use_sched: bool = True,
 ) -> pd.DataFrame:
     """Get the parallelism of a workload for each cluster
     Chart use: Create parallelism/concurrency charts using pyfetto.graphs.create_cluster_parallelism_graph

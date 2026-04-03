@@ -4,6 +4,7 @@
 
 import io
 import os
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,6 @@ from warnings import warn
 import pandas as pd
 
 from collections import namedtuple
-import pathlib
 from functools import lru_cache
 import weakref
 import logging
@@ -144,7 +144,7 @@ def run_query(
     )
 
 
-def _filter_out_non_ascii_bytes(b):
+def _filter_out_non_ascii_bytes(b: bytes) -> bytes:
     return bytes([x for x in b if x < 0x80])
 
 
@@ -226,7 +226,7 @@ def _quote_json(b: bytes) -> bytes:
 
 
 @lru_cache(maxsize=1)
-def get_trace_processor_shell_binary_command():
+def get_trace_processor_shell_binary_command() -> str:
     binary_in_path = (
         subprocess.run(
             ["which", "trace_processor_shell"], stdout=subprocess.DEVNULL

@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 
 import logging
+from typing import Callable
 
 from pyfetto.graphs.graphs import (
     create_freq_and_idle_graph,
@@ -29,7 +30,7 @@ __all__ = [
 _plugin_graphs_loaded = False
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> Callable[..., object]:
     global _plugin_graphs_loaded
     if not _plugin_graphs_loaded:
         _plugin_graphs_loaded = True
