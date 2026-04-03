@@ -273,7 +273,7 @@ def create_freq_and_idle_graph(
     :show_idle: If True, the figure will show idle states.
     :show_suspend: If True, the figure will show suspend states as yellow bars stacked on top of idle.
     :show_unknown_freq: If True, the figure will show unknown frequency periods as hatched bars stacked on top of suspend/idle.
-    :idle_range: A list with min and max idle states for all clusters e.g. idle_range = (1,3)
+    :idle_range: An optional tuple with min and max idle states for all clusters, e.g. |(1, 3)|.
                 If not given, this is inferred from the data.
                 If more idle states are present in the data than specified in the idle_range, the idle_range will be adjusted to include the min and max idle states from the data.
                 If less idle states are present in the data than specified in the idle_range, the idle_range will be used as is for visual consistency.
@@ -480,7 +480,7 @@ def create_freq_and_idle_graph(
         # sort out idle state ranges
         if show_idle and not idle_data.empty:
             if (
-                idle_range
+                idle_range is not None
             ):  # if the idle range is provided, else we infer based on the data
                 idle_min, idle_max = idle_range
                 # TODO: handle zero-frequency values
@@ -1250,7 +1250,9 @@ def create_thread_freq_summary_graph(
     :df_thread:  The pandas.DataFrame with the data to plot.
                   Get this from pyfetto.perfetto_parser.complex.get_thread_time_and_freq_cluster_residency_bounded!
     :cluster_map: A dict describing which cpus correspond to which cluster.
-    :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
+    :freq_ranges: A list of per-cluster frequency ranges in MHz. Each entry may be
+                  a ``(min_freq, max_freq)`` tuple or ``None`` if no explicit
+                  range is available for that cluster.
     :num_threads: The number of threads to plot. If None, all threads will be plotted.
     :show_sum_of_other_threads: If True and num_threads is set, the rest of the threads will be summed up and plotted together.
     :show_unknown_freq: If True, unknown frequency periods are shown as hatched segments at the top of each cluster section.

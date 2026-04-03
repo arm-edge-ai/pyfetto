@@ -745,7 +745,7 @@ def get_cpu_throughput_summary(
 
     :throughput_activity: Output from |get_cpu_throughput_activity|.
     :throughput_bin_size: (Default: 24) Size of each throughput range to report statistics in.
-    :throughput_lim: Optional limit to reported throughput range. E.g. |[0, 128]|.
+    :throughput_lim: Optional limit to reported throughput range. E.g. |(0, 128)|.
 
     This function returns a pandas.DataFrame. For every throughput range, it reports:
       mips_start (start of throughput range),
