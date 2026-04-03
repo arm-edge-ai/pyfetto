@@ -2403,7 +2403,7 @@ def create_utility_heatmap_graph(
     transparent: bool = False,
     darkmode: bool = False,
     savepath: str | None = None,
-) -> bool:
+) -> bool | None:
     """
     Create a figure with 3 plots showing system properties when total CPU utility varies.
     First plot shows percentage of time the system spent in a total utility range.
@@ -2698,7 +2698,7 @@ def create_throughput_heatmap_graph(
     transparent: bool = False,
     darkmode: bool = False,
     savepath: str | None = None,
-) -> bool:
+) -> bool | None:
     """
     Create a figure with 3 plots showing system properties when total CPU throughput varies.
     First plot shows percentage of time the system spent in a total throughput range.
