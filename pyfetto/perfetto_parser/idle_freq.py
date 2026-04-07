@@ -6,7 +6,6 @@ import logging
 
 import numpy as np
 import pandas as pd
-from typing import Optional
 
 from perfetto.trace_processor import TraceProcessor
 
@@ -45,13 +44,13 @@ def build_trace_single_dfs(
 
 def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     cpu_id: int,
-    cpuidle_cpu: Optional[pd.DataFrame],
-    cpufreq_cpu: Optional[pd.DataFrame],
-    suspend_cpu: Optional[pd.DataFrame],
+    cpuidle_cpu: pd.DataFrame | None,
+    cpufreq_cpu: pd.DataFrame | None,
+    suspend_cpu: pd.DataFrame | None,
     raw_trace_first_ts: int,
     raw_trace_last_ts: int,
-    ts_start: Optional[int] = None,
-    ts_end: Optional[int] = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
 ) -> pd.DataFrame:
     """
     UPDATED version of calculate_idle_and_freq_residency_activity_for_cpu_bounded.
@@ -68,7 +67,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     """
 
     def _preprocess_keep(
-        df: Optional[pd.DataFrame], ts_start_: Optional[int], ts_end_: Optional[int]
+        df: pd.DataFrame | None, ts_start_: int | None, ts_end_: int | None
     ) -> pd.DataFrame:
         if df is None or df.empty:
             return pd.DataFrame(columns=["ts", "name", "cpu", "value", "keep_this_row"])
@@ -148,7 +147,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     first_freq_index = int(np.flatnonzero(freq_keep_mask)[0])
 
     currently_idle = False
-    last_idle_state = None  # type: Optional[float]
+    last_idle_state: float | None = None
 
     if not skip_idle:
         first_idle_index = int(np.flatnonzero(idle_keep_mask)[0])
@@ -209,7 +208,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
             first_index = first_freq_index
 
     same_idle_state_transition_warnings = 0
-    last_seen_freq = None  # type: Optional[float]
+    last_seen_freq: float | None = None
 
     # State-machine over events (fast: numpy arrays, no df.loc/df.at)
     for i in range(first_index, len(ts)):
