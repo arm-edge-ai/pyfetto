@@ -243,8 +243,8 @@ def _format_ghz(freq_mhz: float) -> str:
 
 def create_freq_and_idle_graph(
     activity_breakdown: pd.DataFrame,
-    cluster_map: dict[str, list[int]] = {},
-    freq_ranges: list[FrequencyRange] = [],
+    cluster_map: dict[str, list[int]] | None = None,
+    freq_ranges: list[FrequencyRange] | None = None,
     idle_range: tuple[int, int] | None = None,
     show_idle: bool = False,
     show_suspend: bool = False,
@@ -258,7 +258,7 @@ def create_freq_and_idle_graph(
     savepath: str = "",
     hide_plot: bool = False,
     freq_units: str = "ghz",
-    offline_cpus: list[int] = [],
+    offline_cpus: list[int] | None = None,
 ) -> None:
     """
     Create a heatmap figure, showing the time spent on each frequency per core, grouped per cluster.
@@ -303,6 +303,13 @@ def create_freq_and_idle_graph(
         )
 
     hide_plot = _handle_plot_display(hide_plot)
+
+    if cluster_map is None:
+        cluster_map = {}
+    if freq_ranges is None:
+        freq_ranges = []
+    if offline_cpus is None:
+        offline_cpus = []
 
     if activity_breakdown is None or activity_breakdown.empty:
         logging.warning("Unable to create freq and idle graph, missing data")
@@ -995,7 +1002,7 @@ def create_thread_summary_graph(
     num_threads: int | None = None,
     show_sum_of_other_threads: bool = False,
     landscape: bool = True,
-    thread_censor_details: list[ThreadCensorRule] = [],
+    thread_censor_details: list[ThreadCensorRule] | None = None,
     thread_label_scale_factor: float = 1.0,
     time_lim: float | None = None,
     title: str = "",
@@ -1056,6 +1063,9 @@ def create_thread_summary_graph(
     # Take a local copy so that we don't alter the original
     df_threads = df_threads.copy()
 
+    if thread_censor_details is None:
+        thread_censor_details = []
+
     uxs = UxStyler()
     if darkmode:
         uxs.set_darkmode()
@@ -1098,7 +1108,7 @@ def create_thread_summary_graph(
         df_threads, num_threads, show_sum_of_other_threads, label_col=label_kind
     )
 
-    if len(thread_censor_details) != 0:
+    if thread_censor_details:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
             logging.warning(
@@ -1232,7 +1242,7 @@ def create_thread_freq_summary_graph(
     show_sum_of_other_threads: bool = False,
     show_unknown_freq: bool = False,
     landscape: bool = True,
-    thread_censor_details: list[ThreadCensorRule] = [],
+    thread_censor_details: list[ThreadCensorRule] | None = None,
     thread_label_scale_factor: float = 1.0,
     time_lim: float | None = None,
     title: str = "",
@@ -1284,6 +1294,9 @@ def create_thread_freq_summary_graph(
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
     """
     hide_plot = _handle_plot_display(hide_plot)
+
+    if thread_censor_details is None:
+        thread_censor_details = []
 
     df_input = df_thread.copy()
 
@@ -1378,7 +1391,7 @@ def create_thread_freq_summary_graph(
         + df_thread_censored["thread"]
         + df_thread_censored["thread_name"]
     )
-    if len(thread_censor_details) != 0:
+    if thread_censor_details:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
             logging.warning(
@@ -1762,7 +1775,7 @@ def create_thread_summary_comparison_graph(
     num_threads: int | None = None,
     show_sum_of_other_threads: bool = False,
     landscape: bool = True,
-    thread_censor_details: list[ThreadCensorRule] = [],
+    thread_censor_details: list[ThreadCensorRule] | None = None,
     interposed_bars: bool = True,
     max_bar_span: float = 0.60,
     bar_span_delta: float = 0.30,
@@ -1829,6 +1842,9 @@ def create_thread_summary_comparison_graph(
     # Take a local copy so that we don't alter the original
     df_comparison = df_comparison.copy()
 
+    if thread_censor_details is None:
+        thread_censor_details = []
+
     uxs = UxStyler()
     if darkmode:
         uxs.set_darkmode()
@@ -1887,7 +1903,7 @@ def create_thread_summary_comparison_graph(
         df_comparison, num_threads, show_sum_of_other_threads
     )
 
-    if len(thread_censor_details) != 0:
+    if thread_censor_details:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
             logging.warning(

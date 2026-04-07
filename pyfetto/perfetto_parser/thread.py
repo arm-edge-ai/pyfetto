@@ -865,7 +865,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     trace_processor: TraceProcessor | None = None,
     ts_start: int | None = None,
     ts_end: int | None = None,
-    initial_freqs: dict[int, int] = {},
+    initial_freqs: dict[int, int] | None = None,
     perc_threshold: float = 1.0,
     thread_activity: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
@@ -892,6 +892,9 @@ def get_thread_time_and_freq_cluster_residency_bounded(
       freq: float64, the frequency this thread ran on in MHz,
       dur_ms: float64, the time spent in this state in milliseconds.
     """
+    if initial_freqs is None:
+        initial_freqs = {}
+
     # When bounds are provided, resolve any missing one and use bounded SQL
     # queries. When both are None, fetch unbounded and derive bounds from the
     # data (preserving original behaviour).

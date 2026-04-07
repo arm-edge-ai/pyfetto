@@ -841,13 +841,13 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     raw_trace_A: pd.DataFrame | None = None,
     ts_start_A: int | None = None,
     ts_end_A: int | None = None,
-    initial_freqs_A: dict[int, int] = {},
-    initial_idle_states_A: dict[int, int] = {},
+    initial_freqs_A: dict[int, int] | None = None,
+    initial_idle_states_A: dict[int, int] | None = None,
     raw_trace_B: pd.DataFrame | None = None,
     ts_start_B: int | None = None,
     ts_end_B: int | None = None,
-    initial_freqs_B: dict[int, int] = {},
-    initial_idle_states_B: dict[int, int] = {},
+    initial_freqs_B: dict[int, int] | None = None,
+    initial_idle_states_B: dict[int, int] | None = None,
     trace_A_name: str = "Trace_A_",
     trace_B_name: str = "Trace_B_",
     sort: bool = True,
@@ -887,6 +887,15 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
         dur_s_diff: float - the difference in the period of time (in seconds) spent by both traces in this frequency or idle state. The difference is calculated: dur_s[`trace_A_name`] - dur_s[`trace_B_name`].
         cpu_id: int - the id of the cpu
     """
+    if initial_freqs_A is None:
+        initial_freqs_A = {}
+    if initial_idle_states_A is None:
+        initial_idle_states_A = {}
+    if initial_freqs_B is None:
+        initial_freqs_B = {}
+    if initial_idle_states_B is None:
+        initial_idle_states_B = {}
+
     breakdown_A = get_per_cpu_idle_and_frequency_breakdown_bounded(
         trace_path_A,
         trace_processor=trace_processor_a,
@@ -925,13 +934,13 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     raw_trace_A: pd.DataFrame | None = None,
     ts_start_A: int | None = None,
     ts_end_A: int | None = None,
-    initial_freqs_A: dict[int, int] = {},
-    initial_idle_states_A: dict[int, int] = {},
+    initial_freqs_A: dict[int, int] | None = None,
+    initial_idle_states_A: dict[int, int] | None = None,
     raw_trace_B: pd.DataFrame | None = None,
     ts_start_B: int | None = None,
     ts_end_B: int | None = None,
-    initial_freqs_B: dict[int, int] = {},
-    initial_idle_states_B: dict[int, int] = {},
+    initial_freqs_B: dict[int, int] | None = None,
+    initial_idle_states_B: dict[int, int] | None = None,
     trace_A_name: str = "Trace_A_",
     trace_B_name: str = "Trace_B_",
     sort: bool = True,
@@ -973,6 +982,15 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
         dur_s_diff: float - the difference in the period of time (in seconds) spent by both traces in this
             frequency or idle state. The difference is calculated: dur_s[`trace_A_name`] - dur_s[`trace_B_name`].
     """
+    if initial_freqs_A is None:
+        initial_freqs_A = {}
+    if initial_idle_states_A is None:
+        initial_idle_states_A = {}
+    if initial_freqs_B is None:
+        initial_freqs_B = {}
+    if initial_idle_states_B is None:
+        initial_idle_states_B = {}
+
     breakdown_A = get_per_cpu_idle_and_frequency_breakdown_bounded(
         trace_filename_A,
         trace_processor=trace_processor_a,
