@@ -8,9 +8,10 @@ import inspect
 import json
 import re
 import typing
+from collections.abc import Callable
 from enum import Enum
 from io import StringIO
-from typing import Annotated, Callable, Optional
+from typing import Annotated, Optional
 
 import pandas as pd
 import typer
