@@ -4,20 +4,21 @@
 
 import logging
 import math
-import pandas as pd
-import numpy as np
+from collections.abc import Callable
+from matplotlib import gridspec
 import matplotlib as mpl
-
-
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
-from matplotlib.colors import LinearSegmentedColormap, ListedColormap
-from matplotlib import gridspec
+from matplotlib.axes import Axes
+from matplotlib.colors import Colormap, LinearSegmentedColormap, ListedColormap
 from matplotlib.ticker import FuncFormatter, MultipleLocator
-from pyfetto.graphs import uxstyler
 from pathlib import Path
-import seaborn as sns
 import warnings
+
+import numpy as np
+import pandas as pd
+from pyfetto.graphs import uxstyler
+import seaborn as sns
 
 from pyfetto.graphs.uxstyler import (
     UNKNOWN_FREQ_COLOUR,
@@ -25,19 +26,27 @@ from pyfetto.graphs.uxstyler import (
     UNKNOWN_FREQ_HATCH,
     UxStyler,
 )
-from pyfetto.graphs.censor import validate_rules, clean_rules, censor_thread_df
+from pyfetto.graphs.censor import (
+    ThreadCensorRule,
+    clean_rules,
+    censor_thread_df,
+    validate_rules,
+)
 from pyfetto.perfetto_parser.utils import update_cluster_map
 from pyfetto.perfetto_parser.idle_freq import (
     UNKNOWN_FREQ_VALUE,
     prepare_activity_breakdown_for_cores,
 )
 
+FrequencyRange = tuple[float, float]
+OptionalFrequencyRange = FrequencyRange | None
 
-def _handle_plot_display(hide_plot):
+
+def _handle_plot_display(hide_plot: bool) -> bool:
     """Handle plot display logic based on user preference and thread context."""
     import threading
 
-    def is_notebook():
+    def is_notebook() -> bool:
         try:
             from IPython import get_ipython
 
@@ -61,7 +70,12 @@ def _handle_plot_display(hide_plot):
     return effective_hide_plot
 
 
-def _select_top_threads(df, num_threads, show_sum_of_other_threads, label_col="Thread"):
+def _select_top_threads(
+    df: pd.DataFrame,
+    num_threads: int | None,
+    show_sum_of_other_threads: bool,
+    label_col: str = "Thread",
+) -> pd.DataFrame:
     """Select the top *num_threads* rows and optionally aggregate the rest.
 
     Assumes *df* is pre-sorted by the desired metric (descending).
@@ -89,7 +103,7 @@ def _select_top_threads(df, num_threads, show_sum_of_other_threads, label_col="T
     return df_top
 
 
-def _drop_short_duration_rows(x):
+def _drop_short_duration_rows(x: pd.DataFrame) -> pd.DataFrame:
     return x[~(x.select_dtypes(include="number") <= 0).all(axis=1)]
 
 
@@ -112,7 +126,9 @@ def _sanitize_filename(text: str) -> str:
     return result
 
 
-def _resolve_title_and_filename(title: str, filename: str, default_title: str) -> tuple:
+def _resolve_title_and_filename(
+    title: str, filename: str | None, default_title: str
+) -> tuple[str, str]:
     """
     Determine display title and save filename from user inputs.
 
@@ -155,7 +171,7 @@ def _seconds_formatter_for_duration_span(
 
     formatted_string = f"{{:.{decimals}f}}"
 
-    def _format_tick(value, _position):
+    def _format_tick(value: float, _position: float) -> str:
         formatted_value = formatted_string.format(value)
         if decimals > 0:
             formatted_value = formatted_value.rstrip("0").rstrip(".")
@@ -164,7 +180,9 @@ def _seconds_formatter_for_duration_span(
     return FuncFormatter(_format_tick)
 
 
-def _apply_seconds_on_duration_axis(ax, axis: str, time_lim_s=None) -> None:
+def _apply_seconds_on_duration_axis(
+    ax: Axes, axis: str, time_lim_s: float | None = None
+) -> None:
     if time_lim_s is None:
         lim = ax.get_xlim() if axis == "x" else ax.get_ylim()
         span_s = abs(lim[1] - lim[0])
@@ -225,23 +243,23 @@ def _format_ghz(freq_mhz: float) -> str:
 
 def create_freq_and_idle_graph(
     activity_breakdown: pd.DataFrame,
-    cluster_map={},
-    freq_ranges=[],
-    idle_range=[],
-    show_idle=False,
-    show_suspend=False,
-    show_unknown_freq=False,
-    per_cluster=False,
-    title="",
-    filename=None,
-    narrow=False,
-    transparent=False,
-    darkmode=False,
-    savepath="",
-    hide_plot=False,
-    freq_units="ghz",
-    offline_cpus=[],
-):
+    cluster_map: dict[str, list[int]] | None = None,
+    freq_ranges: list[FrequencyRange] | None = None,
+    idle_range: tuple[int, int] | None = None,
+    show_idle: bool = False,
+    show_suspend: bool = False,
+    show_unknown_freq: bool = False,
+    per_cluster: bool = False,
+    title: str = "",
+    filename: str | None = None,
+    narrow: bool = False,
+    transparent: bool = False,
+    darkmode: bool = False,
+    savepath: str = "",
+    hide_plot: bool = False,
+    freq_units: str = "ghz",
+    offline_cpus: list[int] | None = None,
+) -> None:
     """
     Create a heatmap figure, showing the time spent on each frequency per core, grouped per cluster.
     This generates N charts, where N is the number of clusters.
@@ -255,7 +273,7 @@ def create_freq_and_idle_graph(
     :show_idle: If True, the figure will show idle states.
     :show_suspend: If True, the figure will show suspend states as yellow bars stacked on top of idle.
     :show_unknown_freq: If True, the figure will show unknown frequency periods as hatched bars stacked on top of suspend/idle.
-    :idle_range: A list with min and max idle states for all clusters e.g. idle_range = (1,3)
+    :idle_range: An optional tuple with min and max idle states for all clusters, e.g. |(1, 3)|.
                 If not given, this is inferred from the data.
                 If more idle states are present in the data than specified in the idle_range, the idle_range will be adjusted to include the min and max idle states from the data.
                 If less idle states are present in the data than specified in the idle_range, the idle_range will be used as is for visual consistency.
@@ -285,6 +303,13 @@ def create_freq_and_idle_graph(
         )
 
     hide_plot = _handle_plot_display(hide_plot)
+
+    if cluster_map is None:
+        cluster_map = {}
+    if freq_ranges is None:
+        freq_ranges = []
+    if offline_cpus is None:
+        offline_cpus = []
 
     if activity_breakdown is None or activity_breakdown.empty:
         logging.warning("Unable to create freq and idle graph, missing data")
@@ -462,7 +487,7 @@ def create_freq_and_idle_graph(
         # sort out idle state ranges
         if show_idle and not idle_data.empty:
             if (
-                idle_range
+                idle_range is not None
             ):  # if the idle range is provided, else we infer based on the data
                 idle_min, idle_max = idle_range
                 # TODO: handle zero-frequency values
@@ -805,17 +830,17 @@ def create_freq_and_idle_graph(
 
 def create_cluster_parallelism_graph(
     df_parallelism: pd.DataFrame,
-    cluster_map: dict,
-    showpercent=False,
-    title="",
-    filename=None,
-    narrow=False,
-    transparent=False,
-    darkmode=False,
-    savepath="",
-    print_percentages=False,  # Prints percentages above bars
-    hide_plot=False,
-):
+    cluster_map: dict[str, list[int]],
+    showpercent: bool = False,
+    title: str = "",
+    filename: str | None = None,
+    narrow: bool = False,
+    transparent: bool = False,
+    darkmode: bool = False,
+    savepath: str = "",
+    print_percentages: bool = False,  # Prints percentages above bars
+    hide_plot: bool = False,
+) -> None:
     """
     Create a figure showing the cores parallelism per cluster.
     This generates N charts, where N is the number of clusters.
@@ -973,23 +998,23 @@ def create_cluster_parallelism_graph(
 
 def create_thread_summary_graph(
     df_threads: pd.DataFrame,
-    cluster_map: dict,
-    num_threads=None,
-    show_sum_of_other_threads=False,
-    landscape=True,
-    thread_censor_details=[],
-    thread_label_scale_factor=1.0,
-    time_lim=None,
-    title="",
-    filename=None,
-    narrow=False,
-    transparent=False,
-    darkmode=False,
-    savepath=None,
-    print_values=False,  # Prints raw values above each bar
-    hide_plot=False,
-    per_process=False,
-):
+    cluster_map: dict[str, list[int]],
+    num_threads: int | None = None,
+    show_sum_of_other_threads: bool = False,
+    landscape: bool = True,
+    thread_censor_details: list[ThreadCensorRule] | None = None,
+    thread_label_scale_factor: float = 1.0,
+    time_lim: float | None = None,
+    title: str = "",
+    filename: str | None = None,
+    narrow: bool = False,
+    transparent: bool = False,
+    darkmode: bool = False,
+    savepath: str | None = None,
+    print_values: bool = False,  # Prints raw values above each bar
+    hide_plot: bool = False,
+    per_process: bool = False,
+) -> None:
     """
     Create a figure showing threads (or processes) in descending order based on their duration.
     The figure also shows the time spent on each cluster for each thread/process.
@@ -1038,6 +1063,9 @@ def create_thread_summary_graph(
     # Take a local copy so that we don't alter the original
     df_threads = df_threads.copy()
 
+    if thread_censor_details is None:
+        thread_censor_details = []
+
     uxs = UxStyler()
     if darkmode:
         uxs.set_darkmode()
@@ -1080,7 +1108,7 @@ def create_thread_summary_graph(
         df_threads, num_threads, show_sum_of_other_threads, label_col=label_kind
     )
 
-    if len(thread_censor_details) != 0:
+    if thread_censor_details:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
             logging.warning(
@@ -1208,23 +1236,23 @@ def create_thread_summary_graph(
 
 def create_thread_freq_summary_graph(
     df_thread: pd.DataFrame,
-    cluster_map: dict,
-    freq_ranges: list,
-    num_threads=None,
-    show_sum_of_other_threads=False,
-    show_unknown_freq=False,
-    landscape=True,
-    thread_censor_details=[],
-    thread_label_scale_factor=1.0,
-    time_lim=None,
-    title="",
-    filename=None,
-    narrow=False,
-    transparent=False,
-    darkmode=False,
-    savepath=None,
-    hide_plot=False,
-):
+    cluster_map: dict[str, list[int]],
+    freq_ranges: list[OptionalFrequencyRange],
+    num_threads: int | None = None,
+    show_sum_of_other_threads: bool = False,
+    show_unknown_freq: bool = False,
+    landscape: bool = True,
+    thread_censor_details: list[ThreadCensorRule] | None = None,
+    thread_label_scale_factor: float = 1.0,
+    time_lim: float | None = None,
+    title: str = "",
+    filename: str | None = None,
+    narrow: bool = False,
+    transparent: bool = False,
+    darkmode: bool = False,
+    savepath: str | None = None,
+    hide_plot: bool = False,
+) -> None:
     """
     Create a figure showing threads in descending order based on their duration.
     The figure also shows the time and frequency spent on each cluster for each thread.
@@ -1232,7 +1260,9 @@ def create_thread_freq_summary_graph(
     :df_thread:  The pandas.DataFrame with the data to plot.
                   Get this from pyfetto.perfetto_parser.complex.get_thread_time_and_freq_cluster_residency_bounded!
     :cluster_map: A dict describing which cpus correspond to which cluster.
-    :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
+    :freq_ranges: A list of per-cluster frequency ranges in MHz. Each entry may be
+                  a ``(min_freq, max_freq)`` tuple or ``None`` if no explicit
+                  range is available for that cluster.
     :num_threads: The number of threads to plot. If None, all threads will be plotted.
     :show_sum_of_other_threads: If True and num_threads is set, the rest of the threads will be summed up and plotted together.
     :show_unknown_freq: If True, unknown frequency periods are shown as hatched segments at the top of each cluster section.
@@ -1264,6 +1294,9 @@ def create_thread_freq_summary_graph(
     :hide_plot: If False (default), display plot interactively. If True, only save to file.
     """
     hide_plot = _handle_plot_display(hide_plot)
+
+    if thread_censor_details is None:
+        thread_censor_details = []
 
     df_input = df_thread.copy()
 
@@ -1358,7 +1391,7 @@ def create_thread_freq_summary_graph(
         + df_thread_censored["thread"]
         + df_thread_censored["thread_name"]
     )
-    if len(thread_censor_details) != 0:
+    if thread_censor_details:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
             logging.warning(
@@ -1504,7 +1537,9 @@ def create_thread_freq_summary_graph(
 
     CMAP_FLOOR = 0.25  # minimum colormap position to avoid near-white segments
 
-    def select_color(val, max_, min_, cmap):
+    def select_color(
+        val: float, max_: float, min_: float, cmap: Colormap
+    ) -> str | tuple:
         if val == UNKNOWN_FREQ_VALUE:
             return UNKNOWN_FREQ_COLOUR
         if max_ == min_:
@@ -1736,26 +1771,26 @@ def create_thread_freq_summary_graph(
 
 def create_thread_summary_comparison_graph(
     df_comparison: pd.DataFrame,
-    cluster_map: dict,
-    num_threads=None,
-    show_sum_of_other_threads=False,
-    landscape=True,
-    thread_censor_details=[],
-    interposed_bars=True,
-    max_bar_span=0.60,
-    bar_span_delta=0.30,
-    bar_alpha=0.5,
-    title="",
-    annotate_diffs=True,
-    time_lim=None,
-    display_time_axis_labels_in_seconds=True,
-    narrow=False,
-    transparent=False,
-    darkmode=False,
-    savepath=None,
-    filename="comparison",
-    hide_plot=False,
-):
+    cluster_map: dict[str, list[int]],
+    num_threads: int | None = None,
+    show_sum_of_other_threads: bool = False,
+    landscape: bool = True,
+    thread_censor_details: list[ThreadCensorRule] | None = None,
+    interposed_bars: bool = True,
+    max_bar_span: float = 0.60,
+    bar_span_delta: float = 0.30,
+    bar_alpha: float = 0.5,
+    title: str = "",
+    annotate_diffs: bool = True,
+    time_lim: float | None = None,
+    display_time_axis_labels_in_seconds: bool = True,
+    narrow: bool = False,
+    transparent: bool = False,
+    darkmode: bool = False,
+    savepath: str | None = None,
+    filename: str = "comparison",
+    hide_plot: bool = False,
+) -> None:
     """
     Create a figure showing threads in descending order based on their duration.
     The figure also shows the time spent on each cluster for each thread.
@@ -1806,6 +1841,9 @@ def create_thread_summary_comparison_graph(
 
     # Take a local copy so that we don't alter the original
     df_comparison = df_comparison.copy()
+
+    if thread_censor_details is None:
+        thread_censor_details = []
 
     uxs = UxStyler()
     if darkmode:
@@ -1865,7 +1903,7 @@ def create_thread_summary_comparison_graph(
         df_comparison, num_threads, show_sum_of_other_threads
     )
 
-    if len(thread_censor_details) != 0:
+    if thread_censor_details:
         if not validate_rules(thread_censor_details):
             thread_censor_details = clean_rules(thread_censor_details)
             logging.warning(
@@ -1915,22 +1953,22 @@ def create_thread_summary_comparison_graph(
 
 
 def create_freq_and_idle_comparison_graph(
-    comparison_breakdown,
-    landscape=True,
-    time_lim=None,
-    interposed_bars=True,
-    max_bar_span=0.60,
-    bar_span_delta=0.30,
-    bar_alpha=0.5,
-    title="",
-    annotate_diffs=True,
-    narrow=False,
-    transparent=False,
-    darkmode=False,
-    savepath=None,
-    filename="comparison",
-    hide_plot=False,
-):
+    comparison_breakdown: dict[str, pd.DataFrame],
+    landscape: bool = True,
+    time_lim: float | None = None,
+    interposed_bars: bool = True,
+    max_bar_span: float = 0.60,
+    bar_span_delta: float = 0.30,
+    bar_alpha: float = 0.5,
+    title: str = "",
+    annotate_diffs: bool = True,
+    narrow: bool = False,
+    transparent: bool = False,
+    darkmode: bool = False,
+    savepath: str | None = None,
+    filename: str = "comparison",
+    hide_plot: bool = False,
+) -> None:
     """
     Create a figure showing comparison differences in duration for frequencies in descending order.
     The figure also shows the absolute time spent at each frequency.
@@ -2045,39 +2083,39 @@ def create_freq_and_idle_comparison_graph(
 
 
 def _create_comparison_chart_helper(
-    comparison_df,
-    categories,
-    absolute_col_format_str,
-    diff_col_format_str,
-    trace_names,
-    value_tick_labels,
-    time_axis_title,
-    value_axis_title,
+    comparison_df: pd.DataFrame,
+    categories: list[str],
+    absolute_col_format_str: str,
+    diff_col_format_str: str,
+    trace_names: list[str],
+    value_tick_labels: list[str] | None,
+    time_axis_title: str,
+    value_axis_title: str,
     *,
-    separate_category_plotting=False,
-    freq_comparison_df=None,
-    value_tick_labels_dict=None,
-    landscape=True,
-    interposed_bars=True,
-    max_bar_span=0.6,
-    bar_span_delta=0.3,
-    bar_alpha=0.5,
-    title="Comparison graph",
-    annotate_diffs=True,
-    annotate_str_func=lambda val: str(val),
-    value_figsize_scale_factor=0.6,
-    title_font_size=35,
-    subtitle_font_size=30,
-    label_font_size=24,
-    value_label_font_size=20,
-    time_lim=None,
-    narrow=True,
-    darkmode=False,
-    transparent=False,
-    savepath=None,
-    save_filename="comparison_savefile",
-    hide_plot=False,
-):
+    separate_category_plotting: bool = False,
+    freq_comparison_df: pd.DataFrame | None = None,
+    value_tick_labels_dict: dict[str, list[str]] | None = None,
+    landscape: bool = True,
+    interposed_bars: bool = True,
+    max_bar_span: float = 0.6,
+    bar_span_delta: float = 0.3,
+    bar_alpha: float = 0.5,
+    title: str = "Comparison graph",
+    annotate_diffs: bool = True,
+    annotate_str_func: Callable[[float], str] = lambda val: str(val),
+    value_figsize_scale_factor: float = 0.6,
+    title_font_size: int = 35,
+    subtitle_font_size: int = 30,
+    label_font_size: int = 24,
+    value_label_font_size: int = 20,
+    time_lim: float | None = None,
+    narrow: bool = True,
+    darkmode: bool = False,
+    transparent: bool = False,
+    savepath: str | None = None,
+    save_filename: str = "comparison_savefile",
+    hide_plot: bool = False,
+) -> None:
     """Helper function to draw comparison graphs for create_freq_and_idle_comparison_graph
        and create_thread_summary_comparison_graph.
        Depending on the value of `separate_category_plotting`, the following arguments need to be passed:
@@ -2354,8 +2392,8 @@ def _create_comparison_chart_helper(
 
 def _get_cluster(
     cpu: int,
-    cluster_map: dict,
-):
+    cluster_map: dict[str, list[int]],
+) -> str:
     """
     Utility function to get cluster name of CPU from cluster map.
 
@@ -2373,15 +2411,15 @@ def _get_cluster(
 
 def create_utility_heatmap_graph(
     df_utility_summary: pd.DataFrame,
-    cluster_capacity_map: dict,
-    cluster_map: dict,
-    freq_ranges: list,
-    cpu_color_map=None,
-    title="",
-    transparent=False,
-    darkmode=False,
-    savepath=None,
-):
+    cluster_capacity_map: dict[str, float],
+    cluster_map: dict[str, list[int]],
+    freq_ranges: list[FrequencyRange],
+    cpu_color_map: dict[int, str] | None = None,
+    title: str = "",
+    transparent: bool = False,
+    darkmode: bool = False,
+    savepath: str | None = None,
+) -> bool | None:
     """
     Create a figure with 3 plots showing system properties when total CPU utility varies.
     First plot shows percentage of time the system spent in a total utility range.
@@ -2668,15 +2706,15 @@ def create_utility_heatmap_graph(
 
 def create_throughput_heatmap_graph(
     df_throughput_summary: pd.DataFrame,
-    cpu_throughput_max_dict: dict,
-    cluster_map: dict,
-    freq_ranges: list,
-    cpu_color_map=None,
-    title="",
-    transparent=False,
-    darkmode=False,
-    savepath=None,
-):
+    cpu_throughput_max_dict: dict[int, float],
+    cluster_map: dict[str, list[int]],
+    freq_ranges: list[FrequencyRange],
+    cpu_color_map: dict[int, str] | None = None,
+    title: str = "",
+    transparent: bool = False,
+    darkmode: bool = False,
+    savepath: str | None = None,
+) -> bool | None:
     """
     Create a figure with 3 plots showing system properties when total CPU throughput varies.
     First plot shows percentage of time the system spent in a total throughput range.

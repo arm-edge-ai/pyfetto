@@ -24,7 +24,9 @@ from pyfetto.perfetto_parser.cli_registry import cli_function
 # Ingest (calls query_runner)
 
 
-def _fetch_sched_switch_error(trace_filename, trace_processor=None):
+def _fetch_sched_switch_error(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+) -> pd.DataFrame:
     """Check for mismatched sched_switch TIDs."""
     return run_query(
         trace_filename, qb.sched_switch_error, trace_processor=trace_processor
@@ -32,8 +34,11 @@ def _fetch_sched_switch_error(trace_filename, trace_processor=None):
 
 
 def _fetch_sched_thread_activity(
-    trace_filename, trace_processor=None, ts_start=None, ts_end=None
-):
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> pd.DataFrame:
     """Fetch raw scheduling thread activity, optionally bounded to [ts_start, ts_end].
 
     When both bounds are provided the SQL query uses an overlap filter,
@@ -47,7 +52,9 @@ def _fetch_sched_thread_activity(
     return run_query(trace_filename, query, trace_processor=trace_processor)
 
 
-def fetch_kernel_thread_pids(trace_filename, trace_processor=None) -> set[int]:
+def fetch_kernel_thread_pids(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+) -> set[int]:
     """Return the set of PIDs that are kernel threads.
 
     Kernel threads are children of kthreadd (pid 2).  In Linux (and Android),
@@ -64,7 +71,9 @@ def fetch_kernel_thread_pids(trace_filename, trace_processor=None) -> set[int]:
 # Transform (pure DataFrame logic)
 
 
-def _transform_thread_activity(sched, ts_start, ts_end):
+def _transform_thread_activity(
+    sched: pd.DataFrame, ts_start: int | None = None, ts_end: int | None = None
+) -> pd.DataFrame:
     """Filter and adjust thread activity DataFrame by time bounds.
 
     :sched: Raw sched_thread_activity DataFrame.
@@ -105,8 +114,12 @@ def _transform_thread_activity(sched, ts_start, ts_end):
 
 
 def _compute_thread_cluster_residency(
-    sched, cluster_map, ts_start, ts_end, perc_threshold
-):
+    sched: pd.DataFrame,
+    cluster_map: dict[str, list[int]],
+    perc_threshold: float,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> pd.DataFrame:
     """Compute thread time and cluster residency from thread activity.
 
     :sched: Thread activity DataFrame (from get_thread_activity_bounded).
@@ -269,12 +282,12 @@ def aggregate_threads_by_process(
 def calculate_thread_time_and_freq_cluster_residency_bounded(
     raw_thread: pd.DataFrame,
     raw_freq: pd.DataFrame,
-    cluster_map: dict,
-    present_cpus: list,
+    cluster_map: dict[str, list[int]],
+    present_cpus: list[int],
     ts_start: int,
     ts_end: int,
-    perc_threshold=1.0,
-):
+    perc_threshold: float = 1.0,
+) -> pd.DataFrame:
     """
     Do not use directly! Internal function to get the CPU time spent in each
     thread, at each operating point, on each cluster.
@@ -544,14 +557,14 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
 
 def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
-    thread_info_A,
-    thread_info_B,
-    cluster_map,
+    thread_info_A: pd.DataFrame,
+    thread_info_B: pd.DataFrame,
+    cluster_map: dict[str, list[int]],
     trace_A_name: str = "Trace_A_",
     trace_B_name: str = "Trace_B_",
-    sort_using_A: bool = None,
+    sort_using_A: bool | None = None,
     sort_by_runtime: bool = True,
-):
+) -> pd.DataFrame:
     """
     Calculates the difference in runtimes of threads with respect to clusters between two traces A and B.
 
@@ -595,7 +608,9 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
     JOIN_ON = [PROCESS_NAME, THREAD_NAME]
 
     # warning if there are duplicate threads
-    def _warn_for_duplicate_threads(thread_info, trace_name):
+    def _warn_for_duplicate_threads(
+        thread_info: pd.DataFrame, trace_name: str
+    ) -> pd.DataFrame:
         threads = thread_info[PROCESS_NAME] + ":" + thread_info[THREAD_NAME]
         thread_set = set(threads)
         if len(thread_set) != len(threads):
@@ -613,7 +628,9 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
     _warn_for_duplicate_threads(thread_info_A, trace_A_name)
     _warn_for_duplicate_threads(thread_info_B, trace_B_name)
 
-    def _suffix_trace_columns(thread_info, trace_name):
+    def _suffix_trace_columns(
+        thread_info: pd.DataFrame, trace_name: str
+    ) -> pd.DataFrame:
         """add trace name to the ends of column names to ensure no conflicts at join time"""
         new_columns = []
         # copying to prevent affecting original df
@@ -637,7 +654,7 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
         suffixes=[trace_A_name, trace_B_name],
     )
 
-    def _calculate_per_cluster_runtimes(cluster, trace_name):
+    def _calculate_per_cluster_runtimes(cluster: str, trace_name: str) -> pd.DataFrame:
         """calculate the runtime for each cluster based on total runtime and utilisation"""
         if f"{cluster}{trace_name}" not in compare_df.columns:
             # fill with zeros if absent
@@ -682,7 +699,10 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
 
 @cli_function
 def get_thread_activity_bounded(
-    trace_filename: str, ts_start=None, ts_end=None, trace_processor=None
+    trace_filename: str,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+    trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     sched = _fetch_sched_thread_activity(
         trace_filename, trace_processor, ts_start=ts_start, ts_end=ts_end
@@ -693,12 +713,12 @@ def get_thread_activity_bounded(
 @cli_function
 def get_thread_time_and_cluster_residency_bounded(
     trace_filename: str,
-    cluster_map: dict,
+    cluster_map: dict[str, list[int]],
     trace_processor: TraceProcessor | None = None,
-    ts_start=None,
-    ts_end=None,
-    perc_threshold=1.0,
-    thread_activity=None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+    perc_threshold: float = 1.0,
+    thread_activity: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Get the CPU time spent in each thread, and percentage of that CPU time spent on different clusters.
     Chart use: Thread summary - largely superseded by thread frequency and residency summary chart - see |get_thread_time_and_freq_cluster_residency_bounded|.
@@ -737,27 +757,27 @@ def get_thread_time_and_cluster_residency_bounded(
         sched = thread_activity
 
     return _compute_thread_cluster_residency(
-        sched, cluster_map, ts_start, ts_end, perc_threshold
+        sched, cluster_map, perc_threshold, ts_start, ts_end
     )
 
 
 def get_comparison_thread_time_and_cluster_residency_bounded(
     trace_filename_A: str,
     trace_filename_B: str,
-    cluster_map,
+    cluster_map: dict[str, list[int]],
     trace_processor_a: TraceProcessor | None = None,
     trace_processor_b: TraceProcessor | None = None,
-    ts_start_A=None,
-    ts_end_A=None,
-    ts_start_B=None,
-    ts_end_B=None,
-    perc_threshold_A=1.0,
-    perc_threshold_B=1.0,
-    thread_activity_A=None,
-    thread_activity_B=None,
+    ts_start_A: int | None = None,
+    ts_end_A: int | None = None,
+    ts_start_B: int | None = None,
+    ts_end_B: int | None = None,
+    perc_threshold_A: float = 1.0,
+    perc_threshold_B: float = 1.0,
+    thread_activity_A: pd.DataFrame | None = None,
+    thread_activity_B: pd.DataFrame | None = None,
     trace_A_name: str = "Trace_A_",
     trace_B_name: str = "Trace_B_",
-    sort_using_A: bool = None,
+    sort_using_A: bool | None = None,
     sort_by_runtime: bool = True,
 ) -> pd.DataFrame:
     """Compares the CPU time spent in each thread, and percentage of that CPU time spent on different clusters for two traces, A and B.
@@ -841,13 +861,13 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
 @cli_function
 def get_thread_time_and_freq_cluster_residency_bounded(
     trace_filename: str,
-    cluster_map: dict,
+    cluster_map: dict[str, list[int]],
     trace_processor: TraceProcessor | None = None,
-    ts_start=None,
-    ts_end=None,
-    initial_freqs={},
-    perc_threshold=1.0,
-    thread_activity=None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+    initial_freqs: dict[int, int] | None = None,
+    perc_threshold: float = 1.0,
+    thread_activity: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Get the CPU time spent in each thread, at each operating point, on each cluster.
     Chart use: create thread plots using pyfetto-graph.create_thread_freq_summary_graph
@@ -872,6 +892,9 @@ def get_thread_time_and_freq_cluster_residency_bounded(
       freq: float64, the frequency this thread ran on in MHz,
       dur_ms: float64, the time spent in this state in milliseconds.
     """
+    if initial_freqs is None:
+        initial_freqs = {}
+
     # When bounds are provided, resolve any missing one and use bounded SQL
     # queries. When both are None, fetch unbounded and derive bounds from the
     # data (preserving original behaviour).

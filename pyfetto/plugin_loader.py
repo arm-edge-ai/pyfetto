@@ -12,9 +12,10 @@ import importlib.util
 import logging
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from types import ModuleType
 
 logger = logging.getLogger(__name__)
 
@@ -23,11 +24,11 @@ logger = logging.getLogger(__name__)
 class LoadedPlugin:
     """Descriptor for a successfully loaded plugin."""
 
-    meta: Any
+    meta: object | None
     available_functions: dict[str, Callable] = field(default_factory=dict)
     graph_functions: dict[str, Callable] = field(default_factory=dict)
     parser_functions: dict[str, Callable] = field(default_factory=dict)
-    typer_app: Any | None = None
+    typer_app: object | None = None
     error: str | None = None
 
 
@@ -45,7 +46,7 @@ def _resolve_plugins_dir(plugins_dir: Path | None = None) -> Path:
     return Path(__file__).parent.parent / "plugins"
 
 
-def _load_module_from_path(name: str, path: Path):
+def _load_module_from_path(name: str, path: Path) -> ModuleType | None:
     """Dynamically load a Python module from a file path."""
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:

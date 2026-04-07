@@ -2,9 +2,11 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-import logging
-import pandas as pd
 from collections import defaultdict
+from collections.abc import Sequence
+import logging
+
+import pandas as pd
 
 from perfetto.trace_processor import TraceProcessor
 
@@ -18,7 +20,11 @@ BACK_FROM_IDLE_VALUE = 4294967295
 # Shared helpers
 
 
-def update_cluster_map(cluster_map: dict, present_cpus=[], present_clusters=[]):
+def update_cluster_map(
+    cluster_map: dict[str, list[int]],
+    present_cpus: Sequence[int] = (),
+    present_clusters: Sequence[str] = (),
+) -> dict[str, list[int]]:
     """Return a new cluster map dictionary based on present cpus/clusters.
 
     :cluster_map: A dict describing which cpus correspond to which cluster.
@@ -39,7 +45,7 @@ def update_cluster_map(cluster_map: dict, present_cpus=[], present_clusters=[]):
 
 
 # Write frequency samples
-def get_cluster(cluster_map, cpu):
+def get_cluster(cluster_map: dict[str, list[int]], cpu: int) -> str:
     """
     Get cluster name of |cpu| from |cluster_map|.
     """
@@ -53,9 +59,9 @@ def get_cluster(cluster_map, cpu):
 def get_offline_cpus(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start=None,
-    ts_end=None,
-) -> list:
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> list[int]:
     """Return list of CPU IDs that were offline during the trace (or time range).
 
     :trace_filename: The path to a perfetto trace.
@@ -85,8 +91,10 @@ def get_offline_cpus(
 
 @cli_function
 def get_present_cpus(
-    trace_filename=None, raw_trace=None, trace_processor: TraceProcessor | None = None
-) -> list:
+    trace_filename: str | None = None,
+    raw_trace: pd.DataFrame | None = None,
+    trace_processor: TraceProcessor | None = None,
+) -> list[int]:
     """Find available cpus from perfetto trace or from raw trace.
 
     :trace_filename: str - The filename of the trace to be parsed.
@@ -127,8 +135,11 @@ def get_present_cpus(
 
 
 def resolve_timestamps(
-    trace_filename, ts_start=None, ts_end=None, trace_processor=None
-):
+    trace_filename: str,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+    trace_processor: TraceProcessor | None = None,
+) -> tuple[int, int]:
     """Return (ts_start, ts_end), querying the trace for any that are None."""
     if ts_start is not None and ts_end is not None:
         return ts_start, ts_end
@@ -143,8 +154,11 @@ def resolve_timestamps(
 
 
 def fetch_cpufreq_counter(
-    trace_filename, trace_processor=None, ts_start=None, ts_end=None
-):
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> pd.DataFrame:
     """Fetch CPU frequency counter events, optionally bounded to [ts_start, ts_end].
 
     When both ts_start and ts_end are provided, the SQL query filters at the
@@ -164,8 +178,11 @@ def fetch_cpufreq_counter(
 
 
 def fetch_cpuidle_counter(
-    trace_filename, trace_processor=None, ts_start=None, ts_end=None
-):
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> pd.DataFrame:
     """Fetch CPU idle counter events, optionally bounded to [ts_start, ts_end].
 
     When both ts_start and ts_end are provided, the SQL query filters at the
@@ -185,8 +202,11 @@ def fetch_cpuidle_counter(
 
 
 def fetch_cpufreq_and_cpuidle_counters(
-    trace_filename, trace_processor=None, ts_start=None, ts_end=None
-):
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fetch both cpufreq and cpuidle counter events in a single query.
 
     Returns (cpufreq_df, cpuidle_df) tuple with columns ts, cpu, value each.
@@ -215,7 +235,13 @@ def fetch_cpufreq_and_cpuidle_counters(
     return cpufreq_df.reset_index(drop=True), cpuidle_df.reset_index(drop=True)
 
 
-def bound_dataframe(df, ts_start=None, ts_end=None, ts_col="ts", ts_end_col="ts_end"):
+def bound_dataframe(
+    df: pd.DataFrame,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+    ts_col: str = "ts",
+    ts_end_col: str = "ts_end",
+) -> pd.DataFrame:
     """Filter DataFrame rows to [ts_start, ts_end] and recalculate dur."""
     if df.empty:
         return df
@@ -231,15 +257,15 @@ def bound_dataframe(df, ts_start=None, ts_end=None, ts_col="ts", ts_end_col="ts_
 
 
 def compare_traces(
-    df_a,
-    df_b,
-    join_on,
-    diff_cols,
-    trace_a_name="Trace_A_",
-    trace_b_name="Trace_B_",
-    sort_col=None,
-    sort_using_a=True,
-):
+    df_a: pd.DataFrame,
+    df_b: pd.DataFrame,
+    join_on: list[str],
+    diff_cols: list[str],
+    trace_a_name: str = "Trace_A_",
+    trace_b_name: str = "Trace_B_",
+    sort_col: str | None = None,
+    sort_using_a: bool = True,
+) -> pd.DataFrame:
     """Outer-merge two DataFrames and compute diffs on specified columns."""
     merged = pd.merge(
         df_a, df_b, how="outer", on=join_on, suffixes=[trace_a_name, trace_b_name]

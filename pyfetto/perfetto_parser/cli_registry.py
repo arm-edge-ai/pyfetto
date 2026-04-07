@@ -65,7 +65,7 @@ class CliMeta:
 # Helpers
 
 
-def _unwrap_optional(hint):
+def _unwrap_optional(hint: object) -> object:
     """Return the inner type of Optional[X] / X | None, else hint itself."""
     origin = typing.get_origin(hint)
     if origin is typing.Union:
@@ -74,7 +74,7 @@ def _unwrap_optional(hint):
     return hint
 
 
-def _is_dataframe_hint(hint) -> bool:
+def _is_dataframe_hint(hint: object) -> bool:
     if hint is None:
         return False
     return _unwrap_optional(hint) is pd.DataFrame

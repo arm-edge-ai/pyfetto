@@ -26,7 +26,7 @@ from pyfetto.perfetto_parser.cli_registry import cli_function
 # Returns all PMUs sampled in the trace
 def _get_pmu_samples(
     trace_filename: str, trace_processor: TraceProcessor | None = None
-):
+) -> pd.DataFrame:
     return run_query(trace_filename, qb.pmu_samples, trace_processor=trace_processor)
 
 
@@ -34,9 +34,9 @@ def _get_pmu_samples(
 def _get_freq_samples(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start=None,
-    ts_end=None,
-):
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> pd.DataFrame:
     df = fetch_cpufreq_counter(
         trace_filename,
         trace_processor=trace_processor,
@@ -50,7 +50,7 @@ def _get_freq_samples(
 # and their corresponding process name
 def _get_thread_durations(
     trace_filename: str, trace_processor: TraceProcessor | None = None
-):
+) -> pd.DataFrame:
     return run_query(
         trace_filename, qb.thread_durations, trace_processor=trace_processor
     )
@@ -60,20 +60,27 @@ def _get_thread_durations(
 # from which they were scheduled out
 def _get_thread_sched_out_samples(
     trace_filename: str, trace_processor: TraceProcessor | None = None
-):
+) -> pd.DataFrame:
     return run_query(
         trace_filename, qb.thread_sched_out_samples, trace_processor=trace_processor
     )
 
 
-def _fetch_inst_retired_pmu(trace_filename, trace_processor=None):
+def _fetch_inst_retired_pmu(
+    trace_filename: str, trace_processor: TraceProcessor | None = None
+) -> pd.DataFrame:
     """Fetch instruction retired PMU counter."""
     return run_query(
         trace_filename, qb.inst_retired_pmu, trace_processor=trace_processor
     )
 
 
-def _fetch_ftrace_event_util(trace_filename, name, key, trace_processor=None):
+def _fetch_ftrace_event_util(
+    trace_filename: str,
+    name: str,
+    key: str,
+    trace_processor: TraceProcessor | None = None,
+) -> pd.DataFrame:
     """Fetch utility ftrace event data."""
     return run_query(
         trace_filename,
@@ -85,11 +92,13 @@ def _fetch_ftrace_event_util(trace_filename, name, key, trace_processor=None):
 # --- Transform (pure DataFrame logic) ---
 
 
-def _get_top_threads(thread_durations: pd.DataFrame, num: int):
+def _get_top_threads(thread_durations: pd.DataFrame, num: int) -> pd.DataFrame:
     return thread_durations.nlargest(num, "duration")[["thread_name", "process_name"]]
 
 
-def _get_top_thread_utids(top_threads: pd.DataFrame, thread_durations: pd.DataFrame):
+def _get_top_thread_utids(
+    top_threads: pd.DataFrame, thread_durations: pd.DataFrame
+) -> pd.Series:
     merged = pd.merge(
         top_threads,
         thread_durations,
@@ -100,7 +109,7 @@ def _get_top_thread_utids(top_threads: pd.DataFrame, thread_durations: pd.DataFr
 
 def _merge_pmus_and_thread_samples(
     pmu_samples: pd.DataFrame, thread_samples: pd.DataFrame
-):
+) -> pd.DataFrame:
     # Associate PMU values with their respective thread and cpu
     pivoted_samples = (
         pmu_samples.pivot(
@@ -117,7 +126,9 @@ def _merge_pmus_and_thread_samples(
     return merged_samples.dropna().reset_index(drop=True)
 
 
-def _prepare_utility_dfs(raw_util_dfs, util_ftrace_event_list):
+def _prepare_utility_dfs(
+    raw_util_dfs: list[pd.DataFrame], util_ftrace_event_list: list[str]
+) -> list[pd.DataFrame]:
     """Clean raw utility DataFrames: ffill NaN, deduplicate, set ts as index.
 
     :raw_util_dfs: List of raw utility DataFrames (one per ftrace event).
@@ -199,7 +210,12 @@ def _calculate_ipc(
     return ipc
 
 
-def _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end):
+def _compute_utility_activity(
+    raw_util_dfs: list[pd.DataFrame],
+    raw_idle_df: pd.DataFrame,
+    ts_start: int,
+    ts_end: int,
+) -> pd.DataFrame:
     """Compute utility activity from raw DataFrames.
 
     :raw_util_dfs: List of per-event utility DataFrames (validated, ffilled, deduped, ts as index).
@@ -335,8 +351,13 @@ def _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end):
 
 
 def _compute_throughput_activity(
-    raw_freq_df, raw_idle_df, raw_inst_df, present_cpus, ts_start, ts_end
-):
+    raw_freq_df: pd.DataFrame,
+    raw_idle_df: pd.DataFrame,
+    raw_inst_df: pd.DataFrame,
+    present_cpus: list[int],
+    ts_start: int,
+    ts_end: int,
+) -> pd.DataFrame:
     """Compute throughput activity from raw DataFrames.
 
     :raw_freq_df: CPU frequency counter DataFrame.
@@ -350,7 +371,7 @@ def _compute_throughput_activity(
         data=[[ts_start, "start"], [ts_end, "end"]], columns=["ts", "name"]
     )
 
-    def format_by_cpus(in_df: pd.DataFrame, cpus: list) -> pd.DataFrame:
+    def format_by_cpus(in_df: pd.DataFrame, cpus: list[int]) -> pd.DataFrame:
         """
         Format |in_df| from a series of CPU events into the state of each CPU at any time using ffill.
         Considers only the CPUs listed in |cpus|.
@@ -399,15 +420,17 @@ def _compute_throughput_activity(
     com_inst_df = split_inst_df.reindex(index=index, method="ffill")
 
     # Remove missing values and truncate to start/end timestamps
-    def _has_na(df):
+    def _has_na(df: pd.DataFrame) -> bool:
         return df.isna().values.any()
 
-    def _last_na_idx(df):
-        return df[df.isna().any(axis=1)].index.max()
+    def _last_na_idx(df: pd.DataFrame) -> int:
+        if not _has_na(df):
+            raise ValueError("_last_na_idx called on DataFrame with no missing values")
+        return int(df[df.isna().any(axis=1)].index.max())
 
-    freq_start = _last_na_idx(split_freq_df) if _has_na(split_freq_df) else -1.0
-    idle_start = _last_na_idx(split_idle_df) if _has_na(split_idle_df) else -1.0
-    inst_start = _last_na_idx(split_inst_df) if _has_na(split_inst_df) else -1.0
+    freq_start = _last_na_idx(split_freq_df) if _has_na(split_freq_df) else -1
+    idle_start = _last_na_idx(split_idle_df) if _has_na(split_idle_df) else -1
+    inst_start = _last_na_idx(split_inst_df) if _has_na(split_inst_df) else -1
 
     actual_start = min(
         split_freq_df.index.min(), split_idle_df.index.min(), split_inst_df.index.min()
@@ -429,7 +452,9 @@ def _compute_throughput_activity(
             f"Automatically truncated {missing_ratio:.2f}% within the requested start and end timestamp"
         )
 
-    def format_by_timestamps(in_df: pd.DataFrame, ts_start: int, ts_end: int):
+    def format_by_timestamps(
+        in_df: pd.DataFrame, ts_start: int, ts_end: int
+    ) -> pd.DataFrame:
         """
         Truncate |in_df| to only time ranges within |ts_start| and |ts_end|.
         """
@@ -574,8 +599,8 @@ def _compute_throughput_activity(
 
 def get_cpu_utility_summary(
     utility_activity: pd.DataFrame,
-    utility_bin_count=24,
-    utility_lim=None,
+    utility_bin_count: int = 24,
+    utility_lim: tuple[int, int] | None = None,
 ) -> pd.DataFrame:
     """
     Get per CPU utility statistics per utility range.
@@ -712,15 +737,15 @@ def get_cpu_throughput_max_dict(
 
 def get_cpu_throughput_summary(
     throughput_activity: pd.DataFrame,
-    throughput_bin_size=24,
-    throughput_lim=None,
+    throughput_bin_size: int = 24,
+    throughput_lim: tuple[int, int] | None = None,
 ) -> pd.DataFrame:
     """
     Get per CPU throughput statistics per throughput range.
 
     :throughput_activity: Output from |get_cpu_throughput_activity|.
     :throughput_bin_size: (Default: 24) Size of each throughput range to report statistics in.
-    :throughput_lim: Optional limit to reported throughput range. E.g. |[0, 128]|.
+    :throughput_lim: Optional limit to reported throughput range. E.g. |(0, 128)|.
 
     This function returns a pandas.DataFrame. For every throughput range, it reports:
       mips_start (start of throughput range),
@@ -838,11 +863,11 @@ def get_cpu_throughput_summary(
 
 def get_cpu_utility_activity(
     trace_filename: str,
-    util_ftrace_event_list: list,
-    util_arg_set_key_list: list,
+    util_ftrace_event_list: list[str],
+    util_arg_set_key_list: list[str],
     trace_processor: TraceProcessor | None = None,
-    ts_start=None,
-    ts_end=None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
 ) -> pd.DataFrame:
     """Get throughput and idle information for every CPU at any point in time.
 
@@ -908,8 +933,8 @@ def get_cpu_utility_activity(
 def get_cpu_throughput_activity(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start=None,
-    ts_end=None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
 ) -> pd.DataFrame:
     """Get throughput and idle information for every CPU at any point in time.
 
@@ -978,11 +1003,11 @@ def get_cpu_throughput_activity(
 @cli_function
 def get_per_thread_ipc(
     trace_filename: str,
-    cluster_map: dict,
+    cluster_map: dict[str, list[int]],
     trace_processor: TraceProcessor | None = None,
-    num_threads=5,
-    epsilon=0.1,
-):
+    num_threads: int = 5,
+    epsilon: float = 0.1,
+) -> pd.DataFrame:
     pmu_samples = _get_pmu_samples(trace_filename, trace_processor=trace_processor)
     thread_durations = _get_thread_durations(
         trace_filename, trace_processor=trace_processor

@@ -8,6 +8,7 @@ import inspect
 import json
 import re
 import typing
+from collections.abc import Callable
 from enum import Enum
 from io import StringIO
 from typing import Annotated, Optional
@@ -18,6 +19,7 @@ from dotenv import load_dotenv
 
 import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.query_runner import (
+    TraceProcessor,
     get_trace_processor,
     run_query,
 )
@@ -55,7 +57,7 @@ class Backend(str, Enum):
     api = "api"
 
 
-def _get_available_queries():
+def _get_available_queries() -> tuple[list[str], dict[str, list[str]]]:
     """Get sorted list of available queries and their arguments.
 
     Simple queries (module-level strings) have no args.
@@ -76,12 +78,12 @@ def _get_available_queries():
     return available, parameterized
 
 
-def _get_available_complex_queries():
+def _get_available_complex_queries() -> list[str]:
     """Get sorted list of available complex query function names."""
     return sorted(REGISTRY.keys())
 
 
-def _get_all_analysis_functions() -> dict[str, callable]:
+def _get_all_analysis_functions() -> dict[str, Callable[..., object]]:
     """Collect analysis functions from registry and plugins."""
     funcs = {name: meta.func for name, meta in REGISTRY.items()}
     for plugin in discover_plugins():
@@ -94,7 +96,7 @@ def _get_all_analysis_functions() -> dict[str, callable]:
 # Argument building for analysis functions
 
 
-def _unwrap_optional(hint):
+def _unwrap_optional(hint: object) -> object:
     """Unwrap Optional[X] / X | None to X. Returns None if not optional."""
     origin = typing.get_origin(hint)
     if origin is typing.Union:
@@ -103,7 +105,9 @@ def _unwrap_optional(hint):
     return hint
 
 
-def _coerce_value(value_str: str, target_type):
+def _coerce_value(
+    value_str: str, target_type: object
+) -> str | bool | int | float | None | list[object] | dict[str, object]:
     """Coerce a string CLI arg to the target Python type."""
     if target_type is None:
         return value_str
@@ -123,12 +127,12 @@ def _coerce_value(value_str: str, target_type):
 
 
 def _build_function_kwargs(
-    func: callable,
+    func: Callable[..., object],
     input_file: str,
-    trace_processor,
+    trace_processor: TraceProcessor | None,
     user_args: dict[str, str],
     cluster_map_json: str | None,
-) -> dict:
+) -> dict[str, object]:
     """Build kwargs for an analysis function from CLI args + auto-resolution."""
     meta = getattr(func, "_cli_meta", None)
     sig = inspect.signature(func)
@@ -194,7 +198,7 @@ def _build_function_kwargs(
     return kwargs
 
 
-def _output_result(result, output_path: str | None):
+def _output_result(result: object, output_path: str | None) -> None:
     """Write analysis result to stdout or file."""
     if isinstance(result, pd.DataFrame):
         buf = StringIO() if output_path is None else output_path
@@ -247,7 +251,7 @@ def query(
             "Defaults to cli if not specified."
         ),
     ] = None,
-):
+) -> None:
     """Process a trace query."""
     trace_processor = None
     backend_value = backend.value if backend else None
@@ -338,7 +342,7 @@ def analyze(
             "Defaults to cli if not specified."
         ),
     ] = None,
-):
+) -> None:
     """Run a complex analysis function on a trace."""
     all_funcs = _get_all_analysis_functions()
 
@@ -368,7 +372,7 @@ def analyze(
 
 
 @app.command("list")
-def list_queries():
+def list_queries() -> None:
     """List available queries, analysis functions, and plugins."""
     available_queries, available_args = _get_available_queries()
     complex_queries = _get_available_complex_queries()
@@ -416,7 +420,7 @@ def list_queries():
 
 
 @app.command()
-def graph():
+def graph() -> None:
     """Generate graphs."""
     print("Not implemented")
 
@@ -430,7 +434,7 @@ def create_app() -> typer.Typer:
     return app
 
 
-def main():
+def main() -> None:
     """Main CLI entry point."""
     load_dotenv()
     create_app()()

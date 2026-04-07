@@ -5,8 +5,14 @@
 import logging
 import re
 import collections
+from collections.abc import Callable, Iterable, Sequence
 from itertools import groupby
+
+from matplotlib.axis import Axis
+from matplotlib.axes import Axes
 from matplotlib import figure, font_manager
+from matplotlib.legend import Legend
+from matplotlib.text import Text
 import matplotlib.pyplot as plt
 import matplotlib.ticker as tkr
 import seaborn as sns
@@ -60,7 +66,9 @@ UNKNOWN_FREQ_HATCH = "//////"
 UNKNOWN_FREQ_EDGE = "black"
 
 
-def palette_mod(ncolors, begincolor=None, endcolor=None):
+def palette_mod(
+    ncolors: int, begincolor: str | None = None, endcolor: str | None = None
+) -> list[str]:
     """
     Creates a new palette containing all colours from the default palette, but
     with begincolor and/or endcolor moved to the start and end respectively.
@@ -174,7 +182,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
                                     If None, it removes that legend entry
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """
         Initialise default parameter values and set the global style.
         """
@@ -260,7 +268,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         self.legendncols = len(COL_PALETTE_FULL)
         self.legendmap = {}
 
-    def set_global_style(self):
+    def set_global_style(self) -> None:
         """
         Set the colours and font of all charts globally.
 
@@ -293,7 +301,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         plt.rcParams["legend.facecolor"] = bg
         plt.rcParams["legend.edgecolor"] = edge
 
-    def set_darkmode(self, darkmode=True):
+    def set_darkmode(self, darkmode: bool = True) -> None:
         """
         Darkmode is useful if plot is transparent and it is inserted in a
         document with dark background.
@@ -318,7 +326,12 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             self.ytickcolor = COL_TEXT
         self.set_global_style()
 
-    def apply_darkmode_background(self, fig, axes=None, legend=None):
+    def apply_darkmode_background(
+        self,
+        fig: figure.Figure,
+        axes: Axes | Iterable[Axes] | None = None,
+        legend: Legend | None = None,
+    ) -> None:
         """
         Set figure, axes, and legend background colours based on darkmode state.
 
@@ -347,7 +360,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             frame.set_facecolor("black")
             frame.set_edgecolor("white")
 
-    def set_figure_size(self, fig):
+    def set_figure_size(self, fig: figure.Figure) -> None:
         """
         Set the size and dpi.
 
@@ -358,7 +371,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         fig.set_figheight(self.figsize[1] * self.figscale)
         fig.set_dpi(self.figdpi)
 
-    def set_grid(self, ax):
+    def set_grid(self, ax: Axes) -> None:
         """
         Set the grid.
 
@@ -390,7 +403,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             else:
                 ax.set_ylim(top=self.ylim)
 
-    def set_ticks(self, ax):
+    def set_ticks(self, ax: Axes) -> None:
         """
         Set the ticks.
 
@@ -419,7 +432,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             axis=axis, which="minor", length=self.ticksminor, direction=self.tickdir
         )
 
-    def set_data_labels(self, ax):
+    def set_data_labels(self, ax: Axes) -> None:
         """
         Set the actual numeric values to be rendered on the chart.
 
@@ -453,7 +466,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
                         va="center",
                     )
 
-    def set_title(self, ax):
+    def set_title(self, ax: Axes) -> None:
         """
         Set the title.
 
@@ -468,7 +481,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             x, y = ax.title.get_position()
             ax.title.set_position([x, y + self.gaptitle])
 
-    def set_labels(self, ax):
+    def set_labels(self, ax: Axes) -> None:
         """
         Set the x and y axis labels.
 
@@ -528,7 +541,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             x, y = ax.yaxis.get_label().get_position()
             ax.yaxis.set_label_coords(x - self.gapylabel, y)
 
-    def set_legend(self, axfig, show):
+    def set_legend(self, axfig: Axes | figure.Figure, show: bool) -> None:
         """
         Set the legend.
 
@@ -573,7 +586,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         elif not isinstance(axfig, figure.Figure):
             axfig.legend().remove()
 
-    def format_multiindex_x(self, ax):
+    def format_multiindex_x(self, ax: Axes) -> None:
         """
         Format the X axis for multiindex support.
 
@@ -581,7 +594,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             ax (matplotlib.axes.Axes): Axes to format
         """
 
-        def _add_line(ax, x, y, length):
+        def _add_line(ax: Axes, x: float, y: float, length: float) -> None:
             """
             Draws a vertical line on the given axes
 
@@ -600,7 +613,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             line.set_clip_on(False)
             ax.add_line(line)
 
-        def _process_labels(ax):
+        def _process_labels(ax: Axes) -> list[list[tuple[str, int]]]:
             """
             Parses the x axis labels and formats them for multiindex plotting.
 
@@ -617,7 +630,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
                         depict a single span per element.
             """
 
-            def squash_data(d):
+            def squash_data(d: Sequence[str]) -> list[tuple[str, int]]:
                 return [(k, len(list(g))) for k, g in groupby(d)]
 
             labels = [str(x.get_text()) for x in ax.get_xticklabels()]
@@ -665,7 +678,14 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             # Add final right line
             _add_line(ax, x, y, self.gapmultiindex)
 
-    def format_axes(self, ax, xlabel=None, ylabel=None, title=None, legend=True):  # pylint: disable=r0913
+    def format_axes(
+        self,
+        ax: Axes,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        title: str | None = None,
+        legend: bool = True,
+    ) -> None:  # pylint: disable=r0913
         """
         Format the given axes.
 
@@ -700,7 +720,13 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         self.set_labels(ax)
         self.set_legend(ax, legend)
 
-    def format_figure(self, fig, title="", legend=False, tight=True):
+    def format_figure(
+        self,
+        fig: figure.Figure,
+        title: str = "",
+        legend: bool = False,
+        tight: bool = True,
+    ) -> None:
         """
         Format the given figure.
 
@@ -718,7 +744,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
             fig.tight_layout()
 
     @staticmethod
-    def _multiindex_formatter(labels):
+    def _multiindex_formatter(labels: list[str]) -> list[str]:
         """
         Format multiindex labels to look better.
 
@@ -736,7 +762,12 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         ]
 
     @staticmethod
-    def _label_formatter(axis, tickfunc, labelfunc, axistype):
+    def _label_formatter(
+        axis: Axis,
+        tickfunc: Callable[[], Sequence[float]],
+        labelfunc: Callable[[], Sequence[Text]],
+        axistype: str,
+    ) -> list[str]:
         """
         Format the given axis labels based on its type.
 
@@ -755,7 +786,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         """
 
         # Cast string to a type and see if it passes
-        def _is_type(string, typecast):
+        def _is_type(string: str, typecast: Callable[[str], object]) -> bool:
             try:
                 typecast(string)
                 return True
@@ -798,7 +829,7 @@ class UxStyler:  # pylint: disable=too-many-instance-attributes
         return [str(x) for x in labels]
 
     @staticmethod
-    def _label_rotation(labels):
+    def _label_rotation(labels: list[str]) -> str:
         """
         Calculate the rotation value for labels so they do not overlap.
         Default is to rotate 30 degrees if the longest line is > 24 characters.

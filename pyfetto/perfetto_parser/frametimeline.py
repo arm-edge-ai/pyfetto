@@ -10,7 +10,7 @@ from pyfetto.perfetto_parser.query_runner import run_query
 import pyfetto.perfetto_parser.query_bank as qb
 
 
-def _update_process_name(df):
+def _update_process_name(df: pd.DataFrame) -> None:
     # Replace missing process names with pid number
     null_mask = df["process_name"].isna()
     if null_mask.any():
@@ -22,9 +22,9 @@ def _update_process_name(df):
 
 def get_jank_frames_per_process_bounded(
     trace_filename: str,
-    df_actual_frametimeline=None,
-    ts_start=None,
-    ts_end=None,
+    df_actual_frametimeline: pd.DataFrame | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the count of frames per jank_type and per process.
@@ -40,7 +40,7 @@ def get_jank_frames_per_process_bounded(
     the total number of frames and the janks percentage for each process.
     """
 
-    def _get_janks(df_frames) -> pd.DataFrame:
+    def _get_janks(df_frames: pd.DataFrame) -> pd.DataFrame:
         # Remove duplicated slices
         df_frames = df_frames.drop_duplicates("slice_name", keep="last")
         # Get number of frames for each jank type
@@ -132,13 +132,13 @@ def get_jank_frames_per_process_bounded(
 
 def get_per_frame_fps_bounded(
     trace_filename: str,
-    df_actual_frametimeline=None,
-    sf_process_name="/system/bin/surfaceflinger",
-    vsync_allowance=33333333,
-    ts_start=None,
-    ts_end=None,
+    df_actual_frametimeline: pd.DataFrame | None = None,
+    sf_process_name: str = "/system/bin/surfaceflinger",
+    vsync_allowance: int = 33333333,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
     trace_processor: TraceProcessor | None = None,
-) -> (pd.DataFrame, float):
+) -> tuple[pd.DataFrame, float]:
     """Use this function to calculate the average frames per second (fps) value from the FrameTimeline data.
 
     :trace_filename: The path to a perfetto trace with android.surfaceflinger.frametimeline enabled.
@@ -238,12 +238,12 @@ def get_per_frame_fps_bounded(
 
 def get_sf_frame_duration_bounded(
     trace_filename: str,
-    sf_process_name="/system/bin/surfaceflinger",
-    sf_thread_name="surfaceflinger",
-    start_slice_str="commit ",
-    end_slice_str="composite ",
-    ts_start=None,
-    ts_end=None,
+    sf_process_name: str = "/system/bin/surfaceflinger",
+    sf_thread_name: str = "surfaceflinger",
+    start_slice_str: str = "commit ",
+    end_slice_str: str = "composite ",
+    ts_start: int | None = None,
+    ts_end: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the actual duration from the SurfaceFlinger frames reported by the its thread
@@ -342,9 +342,9 @@ def get_sf_frame_duration_bounded(
 def get_app_frame_duration_bounded(
     trace_filename: str,
     app_process_name: str,
-    df_actual_frametimeline=None,
-    ts_start=None,
-    ts_end=None,
+    df_actual_frametimeline: pd.DataFrame | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the frame duration from an application reported by FrameTimeline
@@ -437,17 +437,17 @@ def get_frame_duration_percentiles(
 
 
 def get_total_frame_duration_bounded(
-    trace_filename,
+    trace_filename: str,
     app_process_name: str,
-    df_actual_frametimeline=None,
-    sf_process_name="/system/bin/surfaceflinger",
-    sf_thread_name="surfaceflinger",
-    start_slice_str="commit ",
-    end_slice_str="composite ",
-    df_app_duration=None,
-    df_sf_duration=None,
-    ts_start=None,
-    ts_end=None,
+    df_actual_frametimeline: pd.DataFrame | None = None,
+    sf_process_name: str = "/system/bin/surfaceflinger",
+    sf_thread_name: str = "surfaceflinger",
+    start_slice_str: str = "commit ",
+    end_slice_str: str = "composite ",
+    df_app_duration: pd.DataFrame | None = None,
+    df_sf_duration: pd.DataFrame | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the total frame duration
@@ -518,9 +518,9 @@ def get_total_frame_duration_bounded(
 
 def get_per_frame_metrics_bounded(
     trace_filename: str,
-    df_actual_frametimeline=None,
-    ts_start=None,
-    ts_end=None,
+    df_actual_frametimeline: pd.DataFrame | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get per frame metrics

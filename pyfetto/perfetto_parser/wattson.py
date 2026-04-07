@@ -4,9 +4,10 @@
 
 import subprocess
 from warnings import warn
-import pandas as pd
-import numpy as np
 import json
+
+import numpy as np
+import pandas as pd
 
 from perfetto.trace_processor import TraceProcessor
 
@@ -16,8 +17,10 @@ import pyfetto.perfetto_parser.query_bank as qb
 
 
 def get_timestamp_estimates(
-    trace_file, fill_null: float = np.nan, trace_processor: TraceProcessor | None = None
-):
+    trace_file: str,
+    fill_null: float | None = np.nan,
+    trace_processor: TraceProcessor | None = None,
+) -> pd.DataFrame:
     """
     Get Wattson power estimates for the given trace per timestamp
 
@@ -46,7 +49,7 @@ def get_timestamp_estimates(
     return estimates_df
 
 
-def _run_wattson_metric(wattson_cmd, trace_file):
+def _run_wattson_metric(wattson_cmd: str, trace_file: str) -> dict[str, object] | None:
     binary = qr.get_trace_processor_shell_binary_command()
 
     output = "--metrics-output=json"
@@ -76,7 +79,9 @@ def _run_wattson_metric(wattson_cmd, trace_file):
         warn(ke)
 
 
-def _parse_wattson_json(json_data, source_trace_file):
+def _parse_wattson_json(
+    json_data: dict[str, object], source_trace_file: str
+) -> pd.DataFrame:
     PERIOD_INFO = "period_info"
     if PERIOD_INFO not in json_data:
         warn(f"{source_trace_file} did not have wattson data")
@@ -116,7 +121,7 @@ def _parse_wattson_json(json_data, source_trace_file):
     return data_df
 
 
-def get_wattson_rails_sum_over_trace(trace_file):
+def get_wattson_rails_sum_over_trace(trace_file: str) -> pd.DataFrame:
     """
     Get summed up values of wattson power estimates for entire trace for each device (cpu/dsu)
 
@@ -132,7 +137,7 @@ def get_wattson_rails_sum_over_trace(trace_file):
     return _parse_wattson_json(json_data, trace_file)
 
 
-def get_wattson_rails_sum_over_marker(trace_file):
+def get_wattson_rails_sum_over_marker(trace_file: str) -> pd.DataFrame:
     """
     Get summed up values of wattson power estimates for marked trace for each device (cpu/dsu)
 
