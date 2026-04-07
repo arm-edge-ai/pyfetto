@@ -203,8 +203,6 @@ def slices_by_thread_name_str(thread_name_str: str) -> str:
 
 
 def offline_cpus_bounded(ts_start: int, ts_end: int) -> str:
-    if ts_start is None or ts_end is None:
-        raise ValueError("offline_cpus_bounded requires ts_start and ts_end")
     return (
         f"SELECT cpu FROM cpu WHERE cpu NOT IN "
         f"(SELECT DISTINCT cpu FROM sched_slice WHERE ts + dur > {ts_start} AND ts < {ts_end})"
@@ -237,8 +235,6 @@ def sched_by_utid(utid: int) -> str:
 
 def sched_thread_activity_bounded(ts_start: int, ts_end: int) -> str:
     """sched_thread_activity with overlap filter: keeps slices that intersect [ts_start, ts_end]."""
-    if ts_start is None or ts_end is None:
-        raise ValueError("sched_thread_activity_bounded requires ts_start and ts_end")
     return (
         f"SELECT process.name AS process_name, thread.name AS thread_name, "
         f"ts, ts_end, cpu, thread.tid AS tid, process.pid AS pid, thread.utid AS utid "
@@ -252,8 +248,6 @@ def sched_thread_activity_bounded(ts_start: int, ts_end: int) -> str:
 
 def cpufreq_counter_bounded(ts_start: int, ts_end: int) -> str:
     """cpufreq_counter filtered to [ts_start, ts_end], plus last event per CPU before ts_start."""
-    if ts_start is None or ts_end is None:
-        raise ValueError("cpufreq_counter_bounded requires ts_start and ts_end")
     return (
         f"SELECT ts, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
@@ -272,8 +266,6 @@ def cpufreq_counter_bounded(ts_start: int, ts_end: int) -> str:
 
 def cpuidle_counter_bounded(ts_start: int, ts_end: int) -> str:
     """cpuidle_counter filtered to [ts_start, ts_end], plus last event per CPU before ts_start."""
-    if ts_start is None or ts_end is None:
-        raise ValueError("cpuidle_counter_bounded requires ts_start and ts_end")
     return (
         f"SELECT ts, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
@@ -292,10 +284,6 @@ def cpuidle_counter_bounded(ts_start: int, ts_end: int) -> str:
 
 def cpuidle_counter_with_name_bounded(ts_start: int, ts_end: int) -> str:
     """cpuidle_counter_with_name filtered to [ts_start, ts_end], plus last event per CPU before ts_start."""
-    if ts_start is None or ts_end is None:
-        raise ValueError(
-            "cpuidle_counter_with_name_bounded requires ts_start and ts_end"
-        )
     return (
         f"SELECT ts, t.name, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
@@ -314,10 +302,6 @@ def cpuidle_counter_with_name_bounded(ts_start: int, ts_end: int) -> str:
 
 def cpuidle_and_cpufreq_counter_bounded(ts_start: int, ts_end: int) -> str:
     """cpuidle_and_cpufreq_counter filtered to [ts_start, ts_end], plus last event per CPU per type before ts_start."""
-    if ts_start is None or ts_end is None:
-        raise ValueError(
-            "cpuidle_and_cpufreq_counter_bounded requires ts_start and ts_end"
-        )
     return (
         f"SELECT ts, t.name, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
