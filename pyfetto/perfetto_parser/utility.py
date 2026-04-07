@@ -2,7 +2,6 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-from typing import Dict, List
 import logging
 import pandas as pd
 
@@ -12,9 +11,9 @@ import pandas as pd
 
 def append_df_with_overwrite_check(
     df: pd.DataFrame,
-    cols_overwrite_check: List[str],
-    rows_data: List[Dict[str, object]],
-    rows_msgs: List[str],
+    cols_overwrite_check: list[str],
+    rows_data: list[dict[str, object]],
+    rows_msgs: list[str],
 ) -> pd.DataFrame:
     """
     Append `rows_data` to `df` while checking whether there is earlier data in
