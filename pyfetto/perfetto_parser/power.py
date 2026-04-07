@@ -191,8 +191,10 @@ def intervaltree_query(
     :param ts_end: End timestamp to query for in tree.
     :returns: |pandas.DataFrame| containing all the rows in original format.
     """
-    if ts_end is None:
-        raise ValueError("intervaltree_query requires ts_end")
+    # TODO(UXPERF-4192): no in-repo callers; re-exported via
+    # pyfetto.perfetto_parser.complex via `from .power import *`. Verify no
+    # external consumers (uxperf, quickstudy, perfetto_tools, partner
+    # notebooks) before deleting.
     intervals = interval_tree.overlap(ts, ts_end)
     intervals = [
         dict([("ts", iv[0]), ("ts_end", iv[1]), *iv[2].items()]) for iv in intervals
