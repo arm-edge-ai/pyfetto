@@ -2419,7 +2419,7 @@ def create_utility_heatmap_graph(
     transparent: bool = False,
     darkmode: bool = False,
     savepath: str | None = None,
-) -> bool | None:
+) -> None:
     """
     Create a figure with 3 plots showing system properties when total CPU utility varies.
     First plot shows percentage of time the system spent in a total utility range.
@@ -2540,10 +2540,9 @@ def create_utility_heatmap_graph(
         for cpu in cpu_color_map:
             cluster = _get_cluster(cpu, cluster_map)
             if cluster == "":
-                logging.error(
-                    f"cpu value {cpu} specified in cpu_cluster_map does not correspond to a cpu in cluster_map"
+                raise ValueError(
+                    f"cpu value {cpu} specified in cpu_color_map does not correspond to a cpu in cluster_map"
                 )
-                return False
             else:
                 cpu_cluster_name_map[f"{cpu}"] = cluster
 
@@ -2714,7 +2713,7 @@ def create_throughput_heatmap_graph(
     transparent: bool = False,
     darkmode: bool = False,
     savepath: str | None = None,
-) -> bool | None:
+) -> None:
     """
     Create a figure with 3 plots showing system properties when total CPU throughput varies.
     First plot shows percentage of time the system spent in a total throughput range.
@@ -2833,10 +2832,9 @@ def create_throughput_heatmap_graph(
         for cpu in cpu_color_map:
             cluster = _get_cluster(cpu, cluster_map)
             if cluster == "":
-                logging.error(
-                    f"cpu value {cpu} specified in cpu_cluster_map does not correspond to a cpu in cluster_map"
+                raise ValueError(
+                    f"cpu value {cpu} specified in cpu_color_map does not correspond to a cpu in cluster_map"
                 )
-                return False
             else:
                 cpu_cluster_name_map[f"{cpu}"] = cluster
 
