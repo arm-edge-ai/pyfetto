@@ -2,6 +2,7 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
+from typing import Any
 import logging
 import pandas as pd
 
@@ -12,7 +13,7 @@ import pandas as pd
 def append_df_with_overwrite_check(
     df: pd.DataFrame,
     cols_overwrite_check: list[str],
-    rows_data: list[dict[str, object]],
+    rows_data: list[dict[str, Any]],
     rows_msgs: list[str],
 ) -> pd.DataFrame:
     """
