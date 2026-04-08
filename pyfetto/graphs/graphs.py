@@ -2416,6 +2416,7 @@ def create_utility_heatmap_graph(
     freq_ranges: list[FrequencyRange],
     cpu_color_map: dict[int, str] | None = None,
     title: str = "",
+    filename: str | None = None,
     transparent: bool = False,
     darkmode: bool = False,
     savepath: str | None = None,
@@ -2431,13 +2432,17 @@ def create_utility_heatmap_graph(
     :cluster_map: A dict describing which CPUs correspond to which cluster.
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
     :cpu_color_map: Optional dict describing the colour each CPU is represented in, in hex format.
-    :title: The suptitle of the figure.
+    :title: The display title of the figure. Defaults to "CPU Utility Heatmap" if not provided.
+    :filename: Custom filename (without extension) for the saved file.
+               If not provided, derived from title.
     :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
     :savepath: The path where to save the chart to disk.
-               The filename is generated automatically, using the title parameter.
                If string is empty, the chart will not be saved.
     """
+    display_title, save_filename = _resolve_title_and_filename(
+        title, filename, default_title="CPU Utility Heatmap"
+    )
 
     # Extract required data format from utility summary
     df_utility_summary = df_utility_summary.copy()
@@ -2561,10 +2566,7 @@ def create_utility_heatmap_graph(
     )
     fig.set_size_inches((FIG_WIDTH, FIG_HEIGHT))
 
-    if title:
-        ax1.set_title(title)
-    else:
-        ax1.set_title("CPU Utility Heatmap")
+    ax1.set_title(display_title)
 
     # Duration ratio plot
     ETC_COLOR = "#333e48"
@@ -2700,7 +2702,7 @@ def create_utility_heatmap_graph(
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = Path(savepath) / f"cpuutil-{title}.png"
+        savename = Path(savepath) / f"cpuutil-{save_filename}.png"
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
 
 
@@ -2711,6 +2713,7 @@ def create_throughput_heatmap_graph(
     freq_ranges: list[FrequencyRange],
     cpu_color_map: dict[int, str] | None = None,
     title: str = "",
+    filename: str | None = None,
     transparent: bool = False,
     darkmode: bool = False,
     savepath: str | None = None,
@@ -2726,13 +2729,17 @@ def create_throughput_heatmap_graph(
     :cluster_map: A dict describing which CPUs correspond to which cluster.
     :freq_ranges: A list of tuples with min and max frequencies for each cluster (in MHz).
     :cpu_color_map: Optional dict describing the colour each CPU is represented in, in hex format.
-    :title: The suptitle of the figure.
+    :title: The display title of the figure. Defaults to "CPU Throughput Heatmap" if not provided.
+    :filename: Custom filename (without extension) for the saved file.
+               If not provided, derived from title.
     :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
     :savepath: The path where to save the chart to disk.
-               The filename is generated automatically, using the title parameter.
                If string is empty, the chart will not be saved.
     """
+    display_title, save_filename = _resolve_title_and_filename(
+        title, filename, default_title="CPU Throughput Heatmap"
+    )
 
     # Extract required data format from utility summary
     df_throughput_summary = df_throughput_summary.copy()
@@ -2854,10 +2861,7 @@ def create_throughput_heatmap_graph(
     )
     fig.set_size_inches((FIG_WIDTH, FIG_HEIGHT))
 
-    if title:
-        ax1.set_title(title)
-    else:
-        ax1.set_title("CPU Throughput Heatmap")
+    ax1.set_title(display_title)
 
     # Duration ratio plot
     ETC_COLOR = "#333e48"
@@ -2998,5 +3002,5 @@ def create_throughput_heatmap_graph(
     plt.show()
     if savepath is not None:
         Path(savepath).mkdir(parents=True, exist_ok=True)
-        savename = Path(savepath) / f"cputput-{title}.png"
+        savename = Path(savepath) / f"cputput-{save_filename}.png"
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
