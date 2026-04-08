@@ -433,17 +433,19 @@ def test_utility_heatmap_graph(graph_output_dir, freq_ranges, test_id, kwargs):
 
     data = _load_pickle("cpu-util-summary.pickle")
 
+    filename = f"utility_heatmap__{test_id}"
     create_utility_heatmap_graph(
         data,
         cluster_capacity_map=CLUSTER_CAPACITY_MAP,
         cluster_map=CLUSTER_MAP,
         freq_ranges=freq_ranges,
-        title=f"utility_heatmap__{test_id}",
+        title=f"CPU Utility Heatmap [{test_id}]",
+        filename=filename,
         savepath=str(subdir),
         **kwargs,
     )
 
-    expected = subdir / f"cpuutil-utility_heatmap__{test_id}.png"
+    expected = subdir / f"cpuutil-{filename}.png"
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
@@ -464,17 +466,19 @@ def test_throughput_heatmap_graph(graph_output_dir, freq_ranges, test_id, kwargs
     data = _load_pickle("cpu-tput-summary.pickle")
     max_dict = _load_pickle("cpu-tput-throughput-max-dict.pickle")
 
+    filename = f"throughput_heatmap__{test_id}"
     create_throughput_heatmap_graph(
         data,
         cpu_throughput_max_dict=max_dict,
         cluster_map=CLUSTER_MAP,
         freq_ranges=freq_ranges,
-        title=f"throughput_heatmap__{test_id}",
+        title=f"CPU Throughput Heatmap [{test_id}]",
+        filename=filename,
         savepath=str(subdir),
         **kwargs,
     )
 
-    expected = subdir / f"cputput-throughput_heatmap__{test_id}.png"
+    expected = subdir / f"cputput-{filename}.png"
     assert expected.exists(), f"Graph not saved to {expected}"
 
 
