@@ -2499,14 +2499,14 @@ def create_utility_heatmap_graph(
         if 1 <= len(cluster_map) and len(cluster_map) <= 4:
             for cluster in cluster_map:
                 if 4 < len(cluster_map[cluster]):
-                    raise Exception(
-                        f"This cluster ({cluster}) has more than 4 CPUS so colours cannot be selected \
-                                     automatically. Please provide your own colour mapping via cpu_color_map."
+                    raise ValueError(
+                        f"This cluster ({cluster}) has more than 4 CPUS so colours cannot be "
+                        "selected automatically. Please provide your own colour mapping via cpu_color_map."
                     )
         else:
-            raise Exception(
-                "Current cluster_map specifies a platform with more than 4 clusters so colours cannot be \
-                            selected automatically. Please provide your own colour mapping via cpu_color_map."
+            raise ValueError(
+                "Current cluster_map specifies a platform with more than 4 clusters so colours cannot be "
+                "selected automatically. Please provide your own colour mapping via cpu_color_map."
             )
 
         # Otherwise we can automatically select colours
@@ -2791,14 +2791,14 @@ def create_throughput_heatmap_graph(
         if 1 <= len(cluster_map) and len(cluster_map) <= 4:
             for cluster in cluster_map:
                 if 4 < len(cluster_map[cluster]):
-                    raise Exception(
-                        f"This cluster ({cluster}) has more than 4 CPUS so colours cannot be selected \
-                                     automatically. Please provide your own colour mapping via cpu_color_map."
+                    raise ValueError(
+                        f"This cluster ({cluster}) has more than 4 CPUS so colours cannot be "
+                        "selected automatically. Please provide your own colour mapping via cpu_color_map."
                     )
         else:
-            raise Exception(
-                "Current cluster_map specifies a platform with more than 4 clusters so colours cannot be \
-                            selected automatically. Please provide your own colour mapping via cpu_color_map."
+            raise ValueError(
+                "Current cluster_map specifies a platform with more than 4 clusters so colours cannot be "
+                "selected automatically. Please provide your own colour mapping via cpu_color_map."
             )
 
         # Otherwise we can automatically select colours
