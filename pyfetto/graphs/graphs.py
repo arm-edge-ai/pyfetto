@@ -437,9 +437,12 @@ def create_freq_and_idle_graph(
         if has_unknown_freq:
             any_unknown_freq = True
             unknown_freq_data = freq_data.loc[[UNKNOWN_FREQ_VALUE]]
-            freq_data = freq_data.drop(UNKNOWN_FREQ_VALUE)
         else:
             unknown_freq_data = None
+
+        # Always strip unknown freq from main data to prevent palette misalignment
+        if not freq_data.empty and UNKNOWN_FREQ_VALUE in freq_data.index:
+            freq_data = freq_data.drop(UNKNOWN_FREQ_VALUE)
 
         uxs.fontfig = font_size["supplot_title"]
         uxs.fontlabel = font_size["cluster_label"]
