@@ -1581,7 +1581,7 @@ def create_thread_freq_summary_graph(
                 range_min, range_max = (0, 0)
 
         # Unknown freq first (largest cumsum = tallest bar, acts as background)
-        if UNKNOWN_FREQ_VALUE in _freqs:
+        if show_unknown_freq and UNKNOWN_FREQ_VALUE in _freqs:
             pdf = df_plot[
                 (df_plot["cluster"] == _cluster)
                 & (df_plot["freq"] == UNKNOWN_FREQ_VALUE)
