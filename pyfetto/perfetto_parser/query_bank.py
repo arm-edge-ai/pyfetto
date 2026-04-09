@@ -317,3 +317,19 @@ def cpuidle_and_cpufreq_counter_bounded(ts_start: int, ts_end: int) -> str:
         f") WHERE rn = 1 "
         f"ORDER BY ts ASC"
     )
+
+
+def ftrace_marker_events(pattern: str) -> str:
+    """Find ftrace print events whose string_value matches a SQL LIKE pattern.
+
+    Returns (ts, string_value) rows ordered by timestamp.
+    First match = earliest marker, last match = latest marker.
+    """
+    return (
+        f"SELECT f.ts, a.string_value "
+        f"FROM ftrace_event AS f "
+        f"JOIN args AS a ON a.arg_set_id = f.arg_set_id "
+        f"WHERE f.name LIKE '%print%' "
+        f"AND a.string_value LIKE '{pattern}' "
+        f"ORDER BY f.ts"
+    )

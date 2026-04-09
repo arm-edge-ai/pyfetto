@@ -153,6 +153,30 @@ def resolve_timestamps(
     return ts_start, ts_end
 
 
+def resolve_marker_timestamps(
+    trace_filename: str,
+    marker_pattern: str,
+    trace_processor: TraceProcessor | None = None,
+) -> tuple[int | None, int | None]:
+    """Query ftrace print events matching marker_pattern, return (first_ts, last_ts).
+
+    :param marker_pattern: A SQL LIKE pattern (e.g. ``'ARM_%'``).
+    :returns: ``(first_ts, last_ts)`` in nanoseconds, or ``(None, None)`` if no
+        matching events are found.
+    """
+    df = run_query(
+        trace_filename,
+        qb.ftrace_marker_events(marker_pattern),
+        trace_processor=trace_processor,
+    )
+    if df.empty:
+        logging.warning(
+            "No ftrace marker events found matching pattern %r", marker_pattern
+        )
+        return None, None
+    return int(df["ts"].iloc[0]), int(df["ts"].iloc[-1])
+
+
 def fetch_cpufreq_counter(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
