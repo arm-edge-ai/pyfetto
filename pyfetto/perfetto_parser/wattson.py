@@ -100,8 +100,8 @@ def _parse_wattson_json(
         ENERGY_KEY = "estimated_mws"  # the key for energy in the metric json data
 
         COMPONENT = "component"
-        POWER = "power"
-        ENERGY = "energy"
+        POWER = "power_mw"
+        ENERGY = "energy_mws"
 
         for key in cores.keys():
             if key not in {POWER_KEY, ENERGY_KEY}:
@@ -129,8 +129,8 @@ def get_wattson_rails_sum_over_trace(trace_file: str) -> pd.DataFrame:
 
     This returns a pandas.DataFrame with the following columns:
         component: object
-        power: float (unit: mW)
-        energy: float (unit: mWs)
+        power_mw: float (unit: mW)
+        energy_mws: float (unit: mWs)
     """
     METRIC = "wattson_trace_rails"
     json_data = _run_wattson_metric(METRIC, trace_file)
@@ -145,8 +145,8 @@ def get_wattson_rails_sum_over_marker(trace_file: str) -> pd.DataFrame:
 
     This returns a pandas.DataFrame with the following columns:
         component: object
-        power: float (unit: mW)
-        energy: float (unit: mWs)
+        power_mw: float (unit: mW)
+        energy_mws: float (unit: mWs)
     """
     METRIC = "wattson_marker_rails"
     json_data = _run_wattson_metric(METRIC, trace_file)
