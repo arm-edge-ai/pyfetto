@@ -159,7 +159,7 @@ def _compute_power_per_cluster(
 
     :param raw_energy_df: Raw energy DataFrame from the power_rails_cpu_energy query.
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
-    :returns: DataFrame with columns cluster, ts, ts_end, dur, acc_energy, energy, power.
+    :returns: DataFrame with columns cluster, ts, ts_end, dur, acc_energy_uws, energy_uws, power_w.
     """
     # 02. clean up query results
     cluster_seq = ["little", "mid", "big"]
@@ -173,9 +173,9 @@ def _compute_power_per_cluster(
     raw_energy_df.reset_index(inplace=True, drop=True)
 
     raw_energy_df.rename(
-        columns={"name": "cluster", "value": "acc_energy"}, inplace=True
+        columns={"name": "cluster", "value": "acc_energy_uws"}, inplace=True
     )
-    raw_energy_df = raw_energy_df.reindex(columns=["cluster", "ts", "acc_energy"])
+    raw_energy_df = raw_energy_df.reindex(columns=["cluster", "ts", "acc_energy_uws"])
 
     # 03. obtain power information between every sample of power rails for each cluster
     def _get_power(energy_diff: pd.Series, ts_diff: pd.Series) -> pd.Series:
@@ -187,16 +187,24 @@ def _compute_power_per_cluster(
     for cluster in cluster_map.keys():
         curr_power_df = raw_energy_df[raw_energy_df["cluster"] == cluster]
         curr_power_df.sort_values(by="ts", inplace=True)
-        curr_power_df["energy"] = curr_power_df["acc_energy"].diff()
-        curr_power_df["energy"] = curr_power_df["energy"].shift(-1)
+        curr_power_df["energy_uws"] = curr_power_df["acc_energy_uws"].diff()
+        curr_power_df["energy_uws"] = curr_power_df["energy_uws"].shift(-1)
         curr_power_df["dur"] = curr_power_df["ts"].diff()
         curr_power_df["dur"] = curr_power_df["dur"].shift(-1)
         curr_power_df["ts_end"] = curr_power_df["ts"].shift(-1)
-        curr_power_df["power"] = _get_power(
-            curr_power_df["energy"], curr_power_df["dur"]
+        curr_power_df["power_w"] = _get_power(
+            curr_power_df["energy_uws"], curr_power_df["dur"]
         )
         curr_power_df = curr_power_df[
-            ["cluster", "ts", "ts_end", "dur", "acc_energy", "energy", "power"]
+            [
+                "cluster",
+                "ts",
+                "ts_end",
+                "dur",
+                "acc_energy_uws",
+                "energy_uws",
+                "power_w",
+            ]
         ]
         curr_power_df.reset_index(inplace=True, drop=True)
         curr_power_df.drop(index=len(curr_power_df) - 1, inplace=True)
@@ -275,7 +283,7 @@ def _compute_power_per_cpu(
             state_ts_end,
             cluster_power["ts"].values,
             cluster_power["ts_end"].values,
-            cluster_power["power"].values.astype(np.float64),
+            cluster_power["power_w"].values.astype(np.float64),
         )
 
         active_count = np.zeros(n_states)
@@ -351,7 +359,7 @@ def _compute_thread_slice_energy_power_freq(
     :param thread_df: Thread activity DataFrame (from get_thread_activity_bounded).
     :param thread_cluster_df: Thread cluster residency (from get_thread_time_and_cluster_residency_bounded).
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
-    :returns: DataFrame with columns name, dur, energy, power, freq, cluster.
+    :returns: DataFrame with columns name, dur, energy_wns, power_w, freq, cluster.
     """
     cpucount = sum(len(cpus) for cpus in cluster_map.values())
 
@@ -368,7 +376,7 @@ def _compute_thread_slice_energy_power_freq(
 
     if filt.empty:
         return pd.DataFrame(
-            columns=["name", "dur", "energy", "power", "freq", "cluster"]
+            columns=["name", "dur", "energy_wns", "power_w", "freq", "cluster"]
         )
 
     # Pre-extract reference data arrays
@@ -380,7 +388,7 @@ def _compute_thread_slice_energy_power_freq(
     freq_clean["value"] = freq_clean["value"].astype(float)
 
     n_slices = len(filt)
-    energy_arr = np.zeros(n_slices, dtype=np.float64)
+    energy_wns_arr = np.zeros(n_slices, dtype=np.float64)
     max_freq_arr = np.full(n_slices, np.nan)
 
     # Group by CPU (just 8 iterations), process all slices on that CPU at once.
@@ -398,14 +406,14 @@ def _compute_thread_slice_energy_power_freq(
         # Energy: overlap thread slices with this CPU's power column
         cpu_col = f"cpu_{cpu}"
         if cpu_col in cpu_power_df.columns:
-            energy = _overlap_weighted_sum(
+            energy_wns = _overlap_weighted_sum(
                 q_ts,
                 q_ts_end,
                 pw_ts,
                 pw_ts_end,
                 cpu_power_df[cpu_col].values.astype(np.float64),
             )
-            energy_arr[indices] = energy
+            energy_wns_arr[indices] = energy_wns
 
         # Max frequency: overlap thread slices with this CPU's freq data
         cpu_freq = freq_clean[freq_clean["cpu"] == cpu].sort_values("ts")
@@ -423,11 +431,11 @@ def _compute_thread_slice_energy_power_freq(
     # _summarize_freq_dict returned {"exist": False})
     valid = ~np.isnan(max_freq_arr)
     filt_valid = filt[valid].reset_index(drop=True)
-    energy_valid = energy_arr[valid]
+    energy_wns_valid = energy_wns_arr[valid]
     max_freq_valid = max_freq_arr[valid]
     dur_valid = filt_valid["dur"].values.astype(np.float64)
 
-    power_valid = np.where(dur_valid > 0, energy_valid / dur_valid, 0.0)
+    power_w_valid = np.where(dur_valid > 0, energy_wns_valid / dur_valid, 0.0)
     names = filt_valid["process_name"].values + ":" + filt_valid["thread_name"].values
     clusters = np.array(
         [cpu_to_cluster[c] for c in filt_valid["cpu"].values], dtype=object
@@ -437,8 +445,8 @@ def _compute_thread_slice_energy_power_freq(
         {
             "name": names,
             "dur": dur_valid,
-            "energy": energy_valid,
-            "power": power_valid,
+            "energy_wns": energy_wns_valid,
+            "power_w": power_w_valid,
             "freq": max_freq_valid,
             "cluster": clusters,
         }
@@ -451,9 +459,9 @@ def _compute_thread_energy_summary(
 ) -> pd.DataFrame:
     """Summarize per-thread energy usage by cluster.
 
-    :param slice_nrg_pwr_df: DataFrame with columns name, dur, energy, power, freq, cluster.
+    :param slice_nrg_pwr_df: DataFrame with columns name, dur, energy_wns, power_w, freq, cluster.
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
-    :returns: DataFrame with columns thread, energy, cluster.
+    :returns: DataFrame with columns thread, energy_wns, cluster.
     """
     # 02. summarise data
     slice_nrg_pwr_df.reset_index(drop=True, inplace=True)
@@ -461,12 +469,12 @@ def _compute_thread_energy_summary(
     threads.sort(
         key=(
             lambda name: sum(
-                slice_nrg_pwr_df[slice_nrg_pwr_df["name"] == name]["energy"]
+                slice_nrg_pwr_df[slice_nrg_pwr_df["name"] == name]["energy_wns"]
             )
         ),
         reverse=True,
     )
-    nrg_summary_df = pd.DataFrame(columns=["thread", "energy", "cluster"])
+    nrg_summary_df = pd.DataFrame(columns=["thread", "energy_wns", "cluster"])
     data = []
     for thread in threads:
         for cluster in cluster_map:
@@ -477,13 +485,15 @@ def _compute_thread_energy_summary(
                         slice_nrg_pwr_df[
                             (slice_nrg_pwr_df["name"] == thread)
                             & (slice_nrg_pwr_df["cluster"] == cluster)
-                        ]["energy"]
+                        ]["energy_wns"]
                     ),
                     cluster,
                 ]
             )
 
-    nrg_summary_df = pd.DataFrame(columns=["thread", "energy", "cluster"], data=data)
+    nrg_summary_df = pd.DataFrame(
+        columns=["thread", "energy_wns", "cluster"], data=data
+    )
     return nrg_summary_df
 
 
@@ -548,10 +558,10 @@ def calculate_energy_and_power_activity_per_cluster(
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :param trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
-    :returns: Dataframe with the columns cluster, ts, ts_end, dur, acc_energy, energy, power.
-              acc_energy = total energy used by cluster at THE END of the period.
-              energy = total energy used by cluster DURING the period.
-              power = average power used by cluster DURING the period.
+    :returns: Dataframe with the columns cluster, ts, ts_end, dur, acc_energy_uws, energy_uws, power_w.
+              acc_energy_uws = total energy used by cluster at THE END of the period, in uWs.
+              energy_uws = total energy used by cluster DURING the period, in uWs.
+              power_w = average power used by cluster DURING the period, in W.
     """
 
     # 01. obtain raw power rails info by querying Perfetto traces
@@ -632,11 +642,11 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     :param thread_activity_bounded: Optional dataframe from |pyfetto.complex.get_thread_activity_bounded|, will run function if not provided.
     :param thread_time_and_cluster_residency_bounded: Optional dataframe from |pyfetto.complex.get_thread_time_and_cluster_residency_bounded|, will run function if not provided.
 
-    :returns: Dataframe with the columns name, dur, energy, power, freq, cluster.
+    :returns: Dataframe with the columns name, dur, energy_wns, power_w, freq, cluster.
               name = thread name.
               dur = thread slice duration.
-              energy = total energy used in this slice, in uWs.
-              power = power drawn during this slice, in W.
+              energy_wns = total energy used in this slice, in watt-nanoseconds (equivalent to nJ).
+              power_w = power drawn during this slice, in W.
               freq = maximum frequency used in this slice.
               cluster = which cluster this slice ran on.
     """
@@ -755,9 +765,9 @@ def get_thread_energy_cluster_residency_summary(
     :param thread_activity_bounded: Optional dataframe from |pyfetto.complex.get_thread_activity_bounded|, will run function if not provided.
     :param thread_time_and_cluster_residency_bounded: Optional dataframe from |pyfetto.complex.get_thread_time_and_cluster_residency_bounded|, will run function if not provided.
 
-    :returns: Dataframe with the columns thread, energy, cluster.
+    :returns: Dataframe with the columns thread, energy_wns, cluster.
               thread = thread name.
-              energy = total energy used by this thread, in uWs.
+              energy_wns = total energy used by this thread, in watt-nanoseconds (equivalent to nJ).
               cluster = which cluster.
     """
     # 01. obtain, per thread slice: freq, energy, power, and cluster info

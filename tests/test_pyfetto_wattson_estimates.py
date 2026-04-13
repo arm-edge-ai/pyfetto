@@ -247,8 +247,8 @@ wattson_trace_metric_json = """
 wattson_metric_over_trace_df = pd.DataFrame(
     {
         "component": {0: "cpu0", 1: "cpu1", 2: "cpu2", 3: "cpu3", 4: "dsu"},
-        "power": {0: 8.846391, 1: 7.699915, 2: 7.684611, 3: 7.265058, 4: 6.56573},
-        "energy": {
+        "power_mw": {0: 8.846391, 1: 7.699915, 2: 7.684611, 3: 7.265058, 4: 6.56573},
+        "energy_mws": {
             0: 11660.994141,
             1: 10149.751953,
             2: 10129.578125,
