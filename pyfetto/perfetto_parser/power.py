@@ -8,7 +8,6 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
-import intervaltree as ivt
 from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query
@@ -150,57 +149,6 @@ def _overlap_max(
 
 
 # Transform (pure DataFrame logic)
-
-
-def intervaltree_build(
-    interval_df: pd.DataFrame,
-) -> ivt.IntervalTree:
-    """Convert a |pandas.DataFrame| object with ts and ts_end columns into a IntervalTree.
-
-    :param interval_df: |pandas.DataFrame| to be converted.
-    :returns: |intervaltree.IntervalTree| object with the data in an embedded dictionary.
-    """
-    cols = set(interval_df.columns.values)
-    if not ("ts" in cols and "ts_end" in cols):
-        logging.debug("interval_df missing ts/ts_end columns:\n%s", interval_df)
-    assert "ts" in cols and "ts_end" in cols, (
-        "given interval_df does not contain both ts and ts_end columns"
-    )
-
-    cols.remove("ts")
-    cols.remove("ts_end")
-    other_cols = list(cols)
-    interval_df_cp = interval_df[interval_df["ts"] < interval_df["ts_end"]]
-    records = interval_df_cp[other_cols].to_dict("records")
-
-    tree = ivt.IntervalTree.from_tuples(
-        zip(interval_df_cp["ts"], interval_df_cp["ts_end"], records)
-    )
-    return tree
-
-
-def intervaltree_query(
-    interval_tree: ivt.IntervalTree,
-    ts: int,
-    ts_end: int,
-) -> pd.DataFrame:
-    """Query |interval_tree| and return a |pandas.DataFrame| containing all overlapping rows.
-
-    :param interval_tree: |intervaltree.IntervalTree| object.
-    :param ts: Start timestamp to query for in tree.
-    :param ts_end: End timestamp to query for in tree.
-    :returns: |pandas.DataFrame| containing all the rows in original format.
-    """
-    # TODO(UXPERF-4192): no in-repo callers; re-exported via
-    # pyfetto.perfetto_parser.complex via `from .power import *`. Verify no
-    # external consumers (uxperf, quickstudy, perfetto_tools, partner
-    # notebooks) before deleting.
-    intervals = interval_tree.overlap(ts, ts_end)
-    intervals = [
-        dict([("ts", iv[0]), ("ts_end", iv[1]), *iv[2].items()]) for iv in intervals
-    ]
-    df = pd.DataFrame(data=intervals)
-    return df
 
 
 def _compute_power_per_cluster(
