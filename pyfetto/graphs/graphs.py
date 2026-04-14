@@ -1307,14 +1307,6 @@ def create_thread_freq_summary_graph(
 
     df_input = df_thread.copy()
 
-    if "freq_khz" not in df_input.columns and "freq" in df_input.columns:
-        # Backward compatibility for older MHz-based fixtures.
-        df_input["freq_khz"] = np.where(
-            df_input["freq"] == UNKNOWN_FREQ_VALUE,
-            UNKNOWN_FREQ_VALUE * 1e3,
-            df_input["freq"] * 1000.0,
-        )
-
     if df_input.empty:
         logging.error("Provided df_thread does not contain any information")
         return

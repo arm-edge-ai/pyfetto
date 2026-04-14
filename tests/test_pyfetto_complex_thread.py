@@ -26,13 +26,6 @@ PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY = (
 PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}  # pixel 9
 
 
-def _normalize_raw_slice_columns(df):
-    """Allow local fixtures to keep the pre-rename frequency column."""
-    if "freq" in df.columns and "freq_khz" not in df.columns:
-        df = df.rename(columns={"freq": "freq_khz"})
-    return df
-
-
 @pytest.fixture(scope="module")
 def raw_slice_df():
     return get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
@@ -45,7 +38,7 @@ def test_get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     raw_slice_df,
 ):
     with open(str(PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY), "rb") as file:
-        data_out = _normalize_raw_slice_columns(pickle.load(file))
+        data_out = pickle.load(file)
 
     assert isinstance(raw_slice_df, pd.DataFrame)
     pd.testing.assert_frame_equal(raw_slice_df, data_out, check_dtype=False)
