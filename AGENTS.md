@@ -43,13 +43,10 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests โ
 
 ## Testing guidance
 
-- Prefer unit tests with synthetic DataFrames and `monkeypatch` over trace-backed tests.
-- Use integration tests only when behaviour genuinely depends on real traces or `trace_processor`.
-- Visual test PNGs under `tests/graph_output/` are generated artefacts; do not commit them.
-- `--run-diff` is the visual regression workflow; it builds on `--run-visual` and compares the current branch against `main`.
-- If you change test flags, graph outputs, or setup assumptions, update `tests/README.md` and `Jenkinsfile` together.
+See [`tests/README.md`](tests/README.md) for the unit/integration/visual/diff taxonomy, the `--run-diff` two-pass workflow, and the `monkeypatch`-based mocking pattern. Agent-specific rule:
+
+- If you change test flags, graph outputs, or setup assumptions, update [`tests/README.md`](tests/README.md) and [`Jenkinsfile`](Jenkinsfile) together.
 
 ## CI notes
 
-- CI runs `setup-env.sh`, linting, visual regression, and integration tests for both CLI and API backends.
-- The visual regression stage creates a temporary `main` worktree at `/tmp/pyfetto-baseline` for baseline images.
+See [`Jenkinsfile`](Jenkinsfile) for the exact stages and commands, and [`tests/README.md` ยง CI Pipeline](tests/README.md#ci-pipeline) for the high-level stage list including the `/tmp/pyfetto-baseline` worktree mechanism used to stage main's visual baseline against the feature branch.
