@@ -359,7 +359,7 @@ def _compute_thread_slice_energy_power_freq(
     :param thread_df: Thread activity DataFrame (from get_thread_activity_bounded).
     :param thread_cluster_df: Thread cluster residency (from get_thread_time_and_cluster_residency_bounded).
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
-    :returns: DataFrame with columns name, dur, energy_wns, power_w, freq, cluster.
+    :returns: DataFrame with columns name, dur, energy_wns, power_w, freq_khz, cluster.
     """
     cpucount = sum(len(cpus) for cpus in cluster_map.values())
 
@@ -376,7 +376,14 @@ def _compute_thread_slice_energy_power_freq(
 
     if filt.empty:
         return pd.DataFrame(
-            columns=["name", "dur", "energy_wns", "power_w", "freq", "cluster"]
+            columns=[
+                "name",
+                "dur",
+                "energy_wns",
+                "power_w",
+                "freq_khz",
+                "cluster",
+            ]
         )
 
     # Pre-extract reference data arrays
@@ -447,7 +454,7 @@ def _compute_thread_slice_energy_power_freq(
             "dur": dur_valid,
             "energy_wns": energy_wns_valid,
             "power_w": power_w_valid,
-            "freq": max_freq_valid,
+            "freq_khz": max_freq_valid,
             "cluster": clusters,
         }
     )
@@ -459,7 +466,7 @@ def _compute_thread_energy_summary(
 ) -> pd.DataFrame:
     """Summarize per-thread energy usage by cluster.
 
-    :param slice_nrg_pwr_df: DataFrame with columns name, dur, energy_wns, power_w, freq, cluster.
+    :param slice_nrg_pwr_df: DataFrame with columns name, dur, energy_wns, power_w, freq_khz, cluster.
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :returns: DataFrame with columns thread, energy_wns, cluster.
     """
@@ -642,12 +649,12 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     :param thread_activity_bounded: Optional dataframe from |pyfetto.complex.get_thread_activity_bounded|, will run function if not provided.
     :param thread_time_and_cluster_residency_bounded: Optional dataframe from |pyfetto.complex.get_thread_time_and_cluster_residency_bounded|, will run function if not provided.
 
-    :returns: Dataframe with the columns name, dur, energy_wns, power_w, freq, cluster.
+    :returns: Dataframe with the columns name, dur, energy_wns, power_w, freq_khz, cluster.
               name = thread name.
               dur = thread slice duration.
               energy_wns = total energy used in this slice, in watt-nanoseconds (equivalent to nJ).
               power_w = power drawn during this slice, in W.
-              freq = maximum frequency used in this slice.
+              freq_khz = maximum frequency used in this slice, in kHz.
               cluster = which cluster this slice ran on.
     """
 
@@ -770,7 +777,7 @@ def get_thread_energy_cluster_residency_summary(
               energy_wns = total energy used by this thread, in watt-nanoseconds (equivalent to nJ).
               cluster = which cluster.
     """
-    # 01. obtain, per thread slice: freq, energy, power, and cluster info
+    # 01. obtain, per thread slice: freq_khz, energy, power, and cluster info
     if raw_thread_slice_freq_energy_power_and_cluster_residency_info is not None:
         slice_nrg_pwr_df = raw_thread_slice_freq_energy_power_and_cluster_residency_info
     else:

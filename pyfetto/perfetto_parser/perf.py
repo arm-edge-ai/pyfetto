@@ -43,7 +43,7 @@ def _get_freq_samples(
         ts_start=ts_start,
         ts_end=ts_end,
     )
-    return df.rename(columns={"value": "freq"})
+    return df.rename(columns={"value": "freq_khz"})
 
 
 # Returns all thread utids and names, along with the total time they ran
@@ -191,17 +191,17 @@ def _calculate_ipc(
 ) -> pd.DataFrame:
     """Calculate per-sample IPC from merged PMU + frequency data.
 
-    :df: DataFrame with INST_RETIRED, CPU_CYCLES, freq, thread_name columns.
+    :df: DataFrame with INST_RETIRED, CPU_CYCLES, freq_khz, thread_name columns.
     :cluster_map: Dict describing which cpus correspond to which cluster.
     :epsilon: Rounding granularity for IPC values.
-    :returns: DataFrame with ts, cpu, IPC, freq, thread_name, cluster columns.
+    :returns: DataFrame with ts, cpu, IPC, freq_khz, thread_name, cluster columns.
     """
     delta = df.copy()
     delta["DELTA_INST"] = delta.groupby("cpu")["INST_RETIRED"].diff()
     delta["DELTA_CPU_CYCLES"] = delta.groupby("cpu")["CPU_CYCLES"].diff()
     delta["IPC"] = delta["DELTA_INST"] / delta["DELTA_CPU_CYCLES"]
     ipc = (
-        delta[["ts", "cpu", "IPC", "freq", "thread_name"]]
+        delta[["ts", "cpu", "IPC", "freq_khz", "thread_name"]]
         .dropna()
         .reset_index(drop=True)
     )

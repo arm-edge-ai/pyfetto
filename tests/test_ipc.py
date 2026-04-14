@@ -49,8 +49,8 @@ def _make_thread_sched_out_samples(entries):
 
 
 def _make_freq_samples(entries):
-    """entries: list of (ts, cpu, freq)"""
-    return pd.DataFrame(entries, columns=["ts", "cpu", "freq"])
+    """entries: list of (ts, cpu, freq_khz)"""
+    return pd.DataFrame(entries, columns=["ts", "cpu", "freq_khz"])
 
 
 class TestGetPerThreadIpc:
@@ -111,7 +111,7 @@ class TestGetPerThreadIpc:
         )
 
         assert isinstance(result, pd.DataFrame)
-        expected_cols = {"ts", "cpu", "IPC", "freq", "thread_name", "cluster"}
+        expected_cols = {"ts", "cpu", "IPC", "freq_khz", "thread_name", "cluster"}
         assert set(result.columns) == expected_cols
 
     @patch("pyfetto.perfetto_parser.perf._get_freq_samples")
