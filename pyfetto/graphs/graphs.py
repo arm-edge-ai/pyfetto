@@ -38,8 +38,8 @@ from pyfetto.perfetto_parser.idle_freq import (
     prepare_activity_breakdown_for_cores,
 )
 
-FrequencyRangeKhz = tuple[float, float]
-OptionalFrequencyRangeKhz = FrequencyRangeKhz | None
+FrequencyRangeMhz = tuple[float, float]
+OptionalFrequencyRangeMhz = FrequencyRangeMhz | None
 
 
 def _handle_plot_display(hide_plot: bool) -> bool:
@@ -241,27 +241,10 @@ def _format_ghz(freq_mhz: float) -> str:
     return f"{ghz:.3f}".rstrip("0").rstrip(".")
 
 
-def _freq_ranges_khz_to_mhz(
-    freq_ranges_khz: list[OptionalFrequencyRangeKhz] | None,
-) -> list[OptionalFrequencyRangeKhz]:
-    """Convert parser-side frequency ranges in kHz into MHz for plotting."""
-    if freq_ranges_khz is None:
-        return []
-
-    freq_ranges_mhz = []
-    for freq_range_khz in freq_ranges_khz:
-        if freq_range_khz is None:
-            freq_ranges_mhz.append(None)
-            continue
-        freq_min_khz, freq_max_khz = freq_range_khz
-        freq_ranges_mhz.append((freq_min_khz / 1000.0, freq_max_khz / 1000.0))
-    return freq_ranges_mhz
-
-
 def create_freq_and_idle_graph(
     activity_breakdown: pd.DataFrame,
     cluster_map: dict[str, list[int]] | None = None,
-    freq_ranges_khz: list[FrequencyRangeKhz] | None = None,
+    freq_ranges_mhz: list[FrequencyRangeMhz] | None = None,
     idle_range: tuple[int, int] | None = None,
     show_idle: bool = False,
     show_suspend: bool = False,
@@ -285,9 +268,8 @@ def create_freq_and_idle_graph(
                          Get this from pyfetto.perfetto_parser.complex.get_per_cpu_idle_and_frequency_breakdown_bounded
                          or from pyfetto.perfetto_parser.complex.get_per_cluster_idle_and_frequency_breakdown_bounded!
     :cluster_map: A dict describing which cpus correspond to which cluster.
-    :freq_ranges_khz: A list of tuples with min and max frequencies for each cluster
-                      in kHz. If not given, this is inferred from the data and
-                      converted locally for plotting.
+    :freq_ranges_mhz: A list of tuples with min and max frequencies for each cluster
+                      in MHz. If not given, this is inferred from the data.
     :show_idle: If True, the figure will show idle states.
     :show_suspend: If True, the figure will show suspend states as yellow bars stacked on top of idle.
     :show_unknown_freq: If True, the figure will show unknown frequency periods as hatched bars stacked on top of suspend/idle.
@@ -324,7 +306,8 @@ def create_freq_and_idle_graph(
 
     if cluster_map is None:
         cluster_map = {}
-    freq_ranges_mhz = _freq_ranges_khz_to_mhz(freq_ranges_khz)
+    if freq_ranges_mhz is None:
+        freq_ranges_mhz = []
     if offline_cpus is None:
         offline_cpus = []
 
@@ -711,15 +694,15 @@ def create_freq_and_idle_graph(
         uxs.format_figure(ax.figure, tight=False)
 
         num_labels = 6
-        freq_range = freq_max - freq_min
+        freq_range_mhz = freq_max - freq_min
         if freq_units.lower() == "mhz":
             labels = [
-                int(freq_min + (freq_range / (num_labels - 1)) * i)
+                int(freq_min + (freq_range_mhz / (num_labels - 1)) * i)
                 for i in range(num_labels)
             ]
         else:
             labels = [
-                round((freq_min + (freq_range / (num_labels - 1)) * i) / 1000, 2)
+                round((freq_min + (freq_range_mhz / (num_labels - 1)) * i) / 1000, 2)
                 for i in range(num_labels)
             ]
 
@@ -1257,7 +1240,7 @@ def create_thread_summary_graph(
 def create_thread_freq_summary_graph(
     df_thread: pd.DataFrame,
     cluster_map: dict[str, list[int]],
-    freq_ranges_khz: list[OptionalFrequencyRangeKhz],
+    freq_ranges_mhz: list[OptionalFrequencyRangeMhz],
     num_threads: int | None = None,
     show_sum_of_other_threads: bool = False,
     show_unknown_freq: bool = False,
@@ -1281,10 +1264,9 @@ def create_thread_freq_summary_graph(
                   Get this from pyfetto.perfetto_parser.complex.get_thread_time_and_freq_cluster_residency_bounded!
                   Raw frequency values from that parser output are in kHz and are converted locally for plotting.
     :cluster_map: A dict describing which cpus correspond to which cluster.
-    :freq_ranges_khz: A list of per-cluster frequency ranges in kHz. Each entry
-                      may be a ``(min_freq, max_freq)`` tuple or ``None`` if no
-                      explicit range is available for that cluster. Values are
-                      converted locally for plotting.
+    :freq_ranges_mhz: A list of per-cluster frequency ranges in MHz. Each entry may be
+                      a ``(min_freq, max_freq)`` tuple or ``None`` if no explicit
+                      range is available for that cluster.
     :num_threads: The number of threads to plot. If None, all threads will be plotted.
     :show_sum_of_other_threads: If True and num_threads is set, the rest of the threads will be summed up and plotted together.
     :show_unknown_freq: If True, unknown frequency periods are shown as hatched segments at the top of each cluster section.
@@ -1321,7 +1303,6 @@ def create_thread_freq_summary_graph(
         thread_censor_details = []
 
     df_input = df_thread.copy()
-    freq_ranges_mhz = _freq_ranges_khz_to_mhz(freq_ranges_khz)
 
     if "freq_khz" in df_input.columns:
         unknown_freq_khz = UNKNOWN_FREQ_VALUE * 1e3
@@ -1532,8 +1513,8 @@ def create_thread_freq_summary_graph(
         r_cluster_freqs.append(rfreqs)
     r_cluster_freqs.reverse()
 
-    r_freq_ranges = freq_ranges_mhz.copy()
-    r_freq_ranges.reverse()
+    r_freq_ranges_mhz = freq_ranges_mhz.copy()
+    r_freq_ranges_mhz.reverse()
 
     uxs = UxStyler()
     uxs.set_darkmode(darkmode)
@@ -1593,18 +1574,18 @@ def create_thread_freq_summary_graph(
         fig, ax = plt.subplots(figsize=(thread_axis_width, time_axis_width))
 
     # Plot stacked bar chart (cumsum-based overlapping bars, plotted largest first)
-    for _cluster, _freqs, _cmap, _freq_ranges, _col in zip(
+    for _cluster, _freqs, _cmap, _freq_range_mhz, _col in zip(
         r_cluster_seq,
         r_cluster_freqs,
         r_cluster_colormap,
-        r_freq_ranges,
+        r_freq_ranges_mhz,
         list(reversed(cb_col)),
     ):
-        if _freq_ranges is None:
+        if _freq_range_mhz is None:
             range_min, range_max = (0, 0)
         else:
             try:
-                range_min, range_max = _freq_ranges
+                range_min, range_max = _freq_range_mhz
             except (TypeError, ValueError):
                 range_min, range_max = (0, 0)
 
@@ -2444,7 +2425,7 @@ def create_utility_heatmap_graph(
     df_utility_summary: pd.DataFrame,
     cluster_capacity_map: dict[str, float],
     cluster_map: dict[str, list[int]],
-    freq_ranges_khz: list[FrequencyRangeKhz],
+    freq_ranges_mhz: list[FrequencyRangeMhz],
     cpu_color_map: dict[int, str] | None = None,
     title: str = "",
     filename: str | None = None,
@@ -2461,8 +2442,7 @@ def create_utility_heatmap_graph(
     :df_utility_summary: The pandas dataframe with the data to plot. Get this from |pyfetto.perfetto_parser.complex.get_cpu_utility_summary|.
     :cluster_capacity_map: A dict describing the utility capacity of each cluster. Example: |{"A55": 158, ...}|.
     :cluster_map: A dict describing which CPUs correspond to which cluster.
-    :freq_ranges_khz: A list of tuples with min and max frequencies for each cluster
-                      in kHz. Values are converted locally for plotting.
+    :freq_ranges_mhz: A list of tuples with min and max frequencies for each cluster (in MHz).
     :cpu_color_map: Optional dict describing the colour each CPU is represented in, in hex format.
     :title: The display title of the figure. Defaults to "CPU Utility Heatmap" if not provided.
     :filename: Custom filename (without extension) for the saved file.
@@ -2475,7 +2455,6 @@ def create_utility_heatmap_graph(
     display_title, save_filename = _resolve_title_and_filename(
         title, filename, default_title="CPU Utility Heatmap"
     )
-    freq_ranges_mhz = _freq_ranges_khz_to_mhz(freq_ranges_khz)
 
     # Extract required data format from utility summary
     df_utility_summary = df_utility_summary.copy()
@@ -2742,7 +2721,7 @@ def create_throughput_heatmap_graph(
     df_throughput_summary: pd.DataFrame,
     cpu_throughput_max_dict: dict[int, float],
     cluster_map: dict[str, list[int]],
-    freq_ranges_khz: list[FrequencyRangeKhz],
+    freq_ranges_mhz: list[FrequencyRangeMhz],
     cpu_color_map: dict[int, str] | None = None,
     title: str = "",
     filename: str | None = None,
@@ -2759,8 +2738,7 @@ def create_throughput_heatmap_graph(
     :df_throughput_summary: The pandas dataframe with the data to plot. Get this from |pyfetto.perfetto_parser.complex.get_throughput_summary|.
     :cpu_throughput_max_dict: A dict describing the max recorded throughput of each cpu. Get this from |pyfetto.perfetto_parser.complex.get_cpu_throughput_max_dict|.
     :cluster_map: A dict describing which CPUs correspond to which cluster.
-    :freq_ranges_khz: A list of tuples with min and max frequencies for each cluster
-                      in kHz. Values are converted locally for plotting.
+    :freq_ranges_mhz: A list of tuples with min and max frequencies for each cluster (in MHz).
     :cpu_color_map: Optional dict describing the colour each CPU is represented in, in hex format.
     :title: The display title of the figure. Defaults to "CPU Throughput Heatmap" if not provided.
     :filename: Custom filename (without extension) for the saved file.
@@ -2773,7 +2751,6 @@ def create_throughput_heatmap_graph(
     display_title, save_filename = _resolve_title_and_filename(
         title, filename, default_title="CPU Throughput Heatmap"
     )
-    freq_ranges_mhz = _freq_ranges_khz_to_mhz(freq_ranges_khz)
 
     # Extract required data format from utility summary
     df_throughput_summary = df_throughput_summary.copy()

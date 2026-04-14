@@ -81,14 +81,14 @@ def get_cluster_map(
     return cluster_map
 
 
-def get_freq_ranges(
+def get_freq_ranges_mhz(
     trace: str, trace_processor: TraceProcessor | None = None
 ) -> List[Tuple[float, float]]:
-    """Obtain `freq_ranges` from perfetto trace using
+    """Obtain `freq_ranges_mhz` from perfetto trace using
     `cpu_available_frequencies` table. Requires \"linux.system_info\"
     in perfetto config file.
 
-    Returns a list of (min, max) tuples in kHz, one per cluster.
+    Returns a list of (min, max) tuples in MHz, one per cluster.
 
     :trace: Path to perfetto trace on filesystem.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace)).
@@ -106,16 +106,23 @@ def get_freq_ranges(
     if _same(df.cluster_id):
         logging.warning(
             "get_cluster_map: provided trace has same cluster_id for "
-            "every core, generated freq_ranges may not be correct"
+            "every core, generated freq_ranges_mhz may not be correct"
         )
 
-    freq_ranges_khz = []
+    freq_ranges_mhz = []
     cluster_ids = df.cluster_id.unique().tolist()
     cluster_ids.sort()
     for cluster_id in cluster_ids:
         freq_scaling = pd.Series(df.loc[(df.cluster_id == cluster_id), "freq"])
         freq_max = int(freq_scaling.max())
         freq_min = int(freq_scaling.min())
-        freq_ranges_khz.append((float(freq_min), float(freq_max)))
+        freq_ranges_mhz.append((freq_min / 1000.0, freq_max / 1000.0))
 
-    return freq_ranges_khz
+    return freq_ranges_mhz
+
+
+def get_freq_ranges(
+    trace: str, trace_processor: TraceProcessor | None = None
+) -> List[Tuple[float, float]]:
+    """Backward-compatible wrapper for |get_freq_ranges_mhz|."""
+    return get_freq_ranges_mhz(trace, trace_processor=trace_processor)

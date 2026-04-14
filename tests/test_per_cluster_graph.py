@@ -24,7 +24,7 @@ CLUSTER_MAP = {
     "Cortex-X1": [6, 7],
 }
 
-FREQ_RANGES_KHZ = [(1200000, 1800000), (2000000, 2400000), (2500000, 3000000)]
+FREQ_RANGES_MHZ = [(1200, 1800), (2000, 2400), (2500, 3000)]
 
 
 def _make_per_cpu_data(cpu_ids):
@@ -56,7 +56,7 @@ def test_per_cluster_missing_cluster():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges_khz=FREQ_RANGES_KHZ[:2],
+        freq_ranges_mhz=FREQ_RANGES_MHZ[:2],
         per_cluster=True,
         hide_plot=True,
         savepath=None,
@@ -74,7 +74,7 @@ def test_per_cluster_single_cluster():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges_khz=FREQ_RANGES_KHZ[:1],
+        freq_ranges_mhz=FREQ_RANGES_MHZ[:1],
         per_cluster=True,
         hide_plot=True,
         savepath=None,

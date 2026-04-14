@@ -56,8 +56,8 @@ def _load_pickle(name: str):
         return pickle.load(f)
 
 
-def _derive_freq_ranges_khz(breakdown_df: pd.DataFrame, cluster_map: dict) -> list:
-    """Derive (min_khz, max_khz) per cluster from per-cpu breakdown data."""
+def _derive_freq_ranges_mhz(breakdown_df: pd.DataFrame, cluster_map: dict) -> list:
+    """Derive (min_mhz, max_mhz) per cluster from per-cpu breakdown data."""
     cpu_to_cluster = {}
     for cluster_name, cpus in cluster_map.items():
         for cpu in cpus:
@@ -68,7 +68,7 @@ def _derive_freq_ranges_khz(breakdown_df: pd.DataFrame, cluster_map: dict) -> li
     freq_data["cluster"] = freq_data["cpu_id"].map(cpu_to_cluster)
     ranges = []
     for cluster_name in cluster_map:
-        cluster_freqs = freq_data[freq_data["cluster"] == cluster_name]["value"]
+        cluster_freqs = freq_data[freq_data["cluster"] == cluster_name]["value"] / 1000
         if not cluster_freqs.empty:
             ranges.append((int(cluster_freqs.min()), int(cluster_freqs.max())))
         else:
@@ -118,8 +118,8 @@ def per_cpu_breakdown():
 
 
 @pytest.fixture(scope="session")
-def freq_ranges_khz(per_cpu_breakdown):
-    return _derive_freq_ranges_khz(per_cpu_breakdown, CLUSTER_MAP)
+def freq_ranges_mhz(per_cpu_breakdown):
+    return _derive_freq_ranges_mhz(per_cpu_breakdown, CLUSTER_MAP)
 
 
 # Freq and Idle Graph
@@ -139,7 +139,7 @@ def freq_ranges_khz(per_cpu_breakdown):
     ],
 )
 def test_freq_and_idle_graph_per_core(
-    graph_output_dir, per_cpu_breakdown, freq_ranges_khz, test_id, kwargs
+    graph_output_dir, per_cpu_breakdown, freq_ranges_mhz, test_id, kwargs
 ):
     subdir = graph_output_dir / "freq_idle"
     subdir.mkdir(exist_ok=True)
@@ -148,7 +148,7 @@ def test_freq_and_idle_graph_per_core(
     create_freq_and_idle_graph(
         per_cpu_breakdown,
         cluster_map=CLUSTER_MAP,
-        freq_ranges_khz=freq_ranges_khz,
+        freq_ranges_mhz=freq_ranges_mhz,
         per_cluster=False,
         title=f"Freq/Idle per core [{test_id}]",
         filename=filename,
@@ -170,7 +170,7 @@ def test_freq_and_idle_graph_per_core(
     ],
 )
 def test_freq_and_idle_graph_per_cluster(
-    graph_output_dir, per_cpu_breakdown, freq_ranges_khz, test_id, kwargs
+    graph_output_dir, per_cpu_breakdown, freq_ranges_mhz, test_id, kwargs
 ):
     subdir = graph_output_dir / "freq_idle"
     subdir.mkdir(exist_ok=True)
@@ -183,7 +183,7 @@ def test_freq_and_idle_graph_per_cluster(
     create_freq_and_idle_graph(
         cluster_data,
         cluster_map=CLUSTER_MAP,
-        freq_ranges_khz=freq_ranges_khz,
+        freq_ranges_mhz=freq_ranges_mhz,
         per_cluster=True,
         title=f"Freq/Idle per cluster [{test_id}]",
         filename=filename,
@@ -206,7 +206,7 @@ SUSPEND_CLUSTER_MAP = {
     "Cortex-A78": [4, 5],
     "Cortex-X1": [6, 7],
 }
-SUSPEND_FREQ_RANGES_KHZ = [(1200000, 1800000), (2000000, 2400000), (2500000, 3000000)]
+SUSPEND_FREQ_RANGES_MHZ = [(1200, 1800), (2000, 2400), (2500, 3000)]
 
 
 def _make_suspend_data():
@@ -251,7 +251,7 @@ def test_freq_and_idle_graph_suspend(graph_output_dir, test_id, kwargs):
     create_freq_and_idle_graph(
         data,
         cluster_map=SUSPEND_CLUSTER_MAP,
-        freq_ranges_khz=SUSPEND_FREQ_RANGES_KHZ,
+        freq_ranges_mhz=SUSPEND_FREQ_RANGES_MHZ,
         per_cluster=False,
         title=f"Freq/Idle per core [{test_id}]",
         filename=filename,
@@ -393,7 +393,7 @@ def test_process_summary_graph(graph_output_dir, test_id, kwargs):
         ("unknown_freq", {"show_unknown_freq": True}),
     ],
 )
-def test_thread_freq_summary_graph(graph_output_dir, freq_ranges_khz, test_id, kwargs):
+def test_thread_freq_summary_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
     subdir = graph_output_dir / "thread_freq_summary"
     subdir.mkdir(exist_ok=True)
 
@@ -403,7 +403,7 @@ def test_thread_freq_summary_graph(graph_output_dir, freq_ranges_khz, test_id, k
     create_thread_freq_summary_graph(
         data,
         cluster_map=CLUSTER_MAP,
-        freq_ranges_khz=freq_ranges_khz,
+        freq_ranges_mhz=freq_ranges_mhz,
         title=f"Thread Freq Summary [{test_id}]",
         filename=filename,
         savepath=str(subdir),
@@ -425,7 +425,7 @@ def test_thread_freq_summary_graph(graph_output_dir, freq_ranges_khz, test_id, k
         ("darkmode", {"darkmode": True}),
     ],
 )
-def test_utility_heatmap_graph(graph_output_dir, freq_ranges_khz, test_id, kwargs):
+def test_utility_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
     subdir = graph_output_dir / "utility_heatmap"
     subdir.mkdir(exist_ok=True)
 
@@ -436,7 +436,7 @@ def test_utility_heatmap_graph(graph_output_dir, freq_ranges_khz, test_id, kwarg
         data,
         cluster_capacity_map=CLUSTER_CAPACITY_MAP,
         cluster_map=CLUSTER_MAP,
-        freq_ranges_khz=freq_ranges_khz,
+        freq_ranges_mhz=freq_ranges_mhz,
         title=f"CPU Utility Heatmap [{test_id}]",
         filename=filename,
         savepath=str(subdir),
@@ -457,7 +457,7 @@ def test_utility_heatmap_graph(graph_output_dir, freq_ranges_khz, test_id, kwarg
         ("darkmode", {"darkmode": True}),
     ],
 )
-def test_throughput_heatmap_graph(graph_output_dir, freq_ranges_khz, test_id, kwargs):
+def test_throughput_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
     subdir = graph_output_dir / "throughput_heatmap"
     subdir.mkdir(exist_ok=True)
 
@@ -469,7 +469,7 @@ def test_throughput_heatmap_graph(graph_output_dir, freq_ranges_khz, test_id, kw
         data,
         cpu_throughput_max_dict=max_dict,
         cluster_map=CLUSTER_MAP,
-        freq_ranges_khz=freq_ranges_khz,
+        freq_ranges_mhz=freq_ranges_mhz,
         title=f"CPU Throughput Heatmap [{test_id}]",
         filename=filename,
         savepath=str(subdir),
