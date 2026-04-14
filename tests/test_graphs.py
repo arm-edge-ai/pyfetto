@@ -35,6 +35,9 @@ from pyfetto.graphs import (
 from pyfetto.perfetto_parser.complex import (
     get_per_cluster_idle_and_frequency_breakdown_bounded,
 )
+from pyfetto.perfetto_parser.idle_freq import (
+    _rename_cpufreq_to_cpufreq_khz,
+)
 
 pytestmark = pytest.mark.visual
 
@@ -63,7 +66,7 @@ def _derive_freq_ranges_mhz(breakdown_df: pd.DataFrame, cluster_map: dict) -> li
         for cpu in cpus:
             cpu_to_cluster[cpu] = cluster_name
 
-    freq_data = breakdown_df[breakdown_df["name"] == "cpufreq"].copy()
+    freq_data = breakdown_df[breakdown_df["name"] == "cpufreq_khz"].copy()
     freq_data = freq_data[freq_data["value"] > 0]  # exclude unknown freq
     freq_data["cluster"] = freq_data["cpu_id"].map(cpu_to_cluster)
     ranges = []
@@ -114,7 +117,9 @@ def _close_figures():
 
 @pytest.fixture(scope="session")
 def per_cpu_breakdown():
-    return _load_pickle("per-cpu-idle-freq-breakdown.pickle")
+    return _rename_cpufreq_to_cpufreq_khz(
+        _load_pickle("per-cpu-idle-freq-breakdown.pickle")
+    )
 
 
 @pytest.fixture(scope="session")
@@ -224,7 +229,14 @@ def _make_suspend_data():
     rows = []
     for cpu in range(8):
         for freq in freqs[cpu]:
-            rows.append({"name": "cpufreq", "value": freq, "dur_s": 5.0, "cpu_id": cpu})
+            rows.append(
+                {
+                    "name": "cpufreq_khz",
+                    "value": freq,
+                    "dur_s": 5.0,
+                    "cpu_id": cpu,
+                }
+            )
         rows.append({"name": "cpuidle", "value": 1, "dur_s": 1.5, "cpu_id": cpu})
         rows.append({"name": "cpuidle", "value": 2, "dur_s": 0.8, "cpu_id": cpu})
         rows.append({"name": "suspend", "value": 0, "dur_s": 2.0, "cpu_id": cpu})

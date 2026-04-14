@@ -182,7 +182,8 @@ def get_unknown_freq_perc(activity_df: pd.DataFrame) -> float:
     if breakdown.empty:
         return 0.0
     unknown = breakdown[
-        (breakdown["name"] == "cpufreq") & (breakdown["value"] == UNKNOWN_FREQ_VALUE)
+        (breakdown["name"] == "cpufreq_khz")
+        & (breakdown["value"] == UNKNOWN_FREQ_VALUE)
     ]
     if unknown.empty:
         return 0.0
@@ -269,7 +270,7 @@ class TestUnknownFreqPreserved:
         """back_freq_idle scenario produces unknown freq rows in breakdown."""
         result = self._get_breakdown(DATA_BACK_FREQ_IDLE)
         unknown = result[
-            (result["name"] == "cpufreq") & (result["value"] == UNKNOWN_FREQ_VALUE)
+            (result["name"] == "cpufreq_khz") & (result["value"] == UNKNOWN_FREQ_VALUE)
         ]
         assert not unknown.empty, "Unknown freq rows should be preserved"
 
@@ -277,7 +278,7 @@ class TestUnknownFreqPreserved:
         """freq_idle_back has no unknown freq -- still no -1 rows."""
         result = self._get_breakdown(DATA_FREQ_IDLE_BACK)
         unknown = result[
-            (result["name"] == "cpufreq") & (result["value"] == UNKNOWN_FREQ_VALUE)
+            (result["name"] == "cpufreq_khz") & (result["value"] == UNKNOWN_FREQ_VALUE)
         ]
         assert unknown.empty, "Should have no unknown freq rows"
 

@@ -40,7 +40,14 @@ def _make_per_cpu_data(cpu_ids):
     rows = []
     for cpu in cpu_ids:
         for freq in freqs[cpu]:
-            rows.append({"name": "cpufreq", "value": freq, "dur_s": 5.0, "cpu_id": cpu})
+            rows.append(
+                {
+                    "name": "cpufreq_khz",
+                    "value": freq,
+                    "dur_s": 5.0,
+                    "cpu_id": cpu,
+                }
+            )
         rows.append({"name": "cpuidle", "value": 1, "dur_s": 1.0, "cpu_id": cpu})
     return pd.DataFrame(rows)
 

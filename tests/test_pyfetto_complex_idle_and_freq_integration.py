@@ -19,6 +19,7 @@ from pyfetto.perfetto_parser.complex import (
     get_raw_idle_and_freq_residency_info,
     get_per_cpu_idle_and_frequency_breakdown_bounded,
 )
+from pyfetto.perfetto_parser.idle_freq import _rename_cpufreq_to_cpufreq_khz
 
 pytestmark = pytest.mark.integration
 DIR_TRACE = Path(__file__).parent / "traces"
@@ -51,7 +52,7 @@ def test_get_raw_idle_and_freq_residency_info():
 
 def test_get_per_cpu_idle_and_frequency_breakdown_bounded():
     with open(str(PATH_DATA_PER_CPU_BREAKDOWN), "rb") as f:
-        expected = pickle.load(f)
+        expected = _rename_cpufreq_to_cpufreq_khz(pickle.load(f))
 
     result = get_per_cpu_idle_and_frequency_breakdown_bounded(str(PATH_TRACE))
 

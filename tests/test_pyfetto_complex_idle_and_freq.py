@@ -9,6 +9,7 @@ import pandas.testing as pdt
 import pytest
 
 from pyfetto import perfetto_parser
+from pyfetto.perfetto_parser.idle_freq import _rename_cpufreq_to_cpufreq_khz
 
 BACK_FROM_IDLE_VALUE = 4294967295
 
@@ -56,7 +57,7 @@ def execute_and_compare_per_cpu(
         )
         pdt.assert_frame_equal(
             activity_breakdown,
-            expected_activity_breakdown_list[cpu_id],
+            _rename_cpufreq_to_cpufreq_khz(expected_activity_breakdown_list[cpu_id]),
             check_dtype=False,
         )
 

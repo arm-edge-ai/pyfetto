@@ -24,6 +24,16 @@ from pyfetto.perfetto_parser.cli_registry import cli_function
 UNKNOWN_FREQ_VALUE = -1.0
 
 
+def _rename_cpufreq_to_cpufreq_khz(df: pd.DataFrame) -> pd.DataFrame:
+    """Rename published breakdown names without changing raw Perfetto event labels."""
+    if df is None or df.empty or "name" not in df.columns:
+        return df
+
+    normalised = df.copy()
+    normalised["name"] = normalised["name"].replace({"cpufreq": "cpufreq_khz"})
+    return normalised
+
+
 # ---------------------------------------------------------------------------
 # --- Transform (pure DataFrame logic) ---
 # ---------------------------------------------------------------------------
@@ -300,7 +310,7 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
 
     Each row of the dataframe contains the following information:
       cpu: int - CPU id
-      name: "cpufreq"/"cpuidle" - identifies if this information is about freq or idle
+      name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
       value: float - the value of the frequency or the idle state
       dur_s: float - the period of time (in seconds) the trace spent in this frequency or idle state
     """
@@ -308,7 +318,7 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
 
     df = (
-        activity_df[["name", "value", "dur", "cpu"]]
+        _rename_cpufreq_to_cpufreq_khz(activity_df)[["name", "value", "dur", "cpu"]]
         .groupby(["cpu", "name", "value"], as_index=False)
         .sum()
     )
@@ -341,7 +351,7 @@ def prepare_activity_breakdown_for_cores(
     if activity_breakdown is None or activity_breakdown.empty:
         return pd.DataFrame()
 
-    activity_breakdown = activity_breakdown.copy()
+    activity_breakdown = _rename_cpufreq_to_cpufreq_khz(activity_breakdown)
 
     # Standardise columns: value -> state, ensure int state
     activity_breakdown = activity_breakdown.rename(columns={"value": "state"})
@@ -420,7 +430,7 @@ def prepare_activity_breakdown_for_cores(
         # and state, while the columns remain per-CPU values.
         type_activity_by_cpu.index = pd.MultiIndex.from_arrays(
             [
-                # Outer index: "type", repeating the same activity type for every row, e.g. "cpufreq" or "cpuidle".
+                # Outer index: "type", repeating the same activity type for every row, e.g. "cpufreq_khz" or "cpuidle".
                 pd.Index([type_name] * len(type_activity_by_cpu), name="type"),
                 # Inner index: "state", reusing the previous row labels, e.g. frequency or idle state values.
                 type_activity_by_cpu.index.rename("state"),
@@ -430,7 +440,7 @@ def prepare_activity_breakdown_for_cores(
         return type_activity_by_cpu
 
     # Build tables for each type
-    freq_result = build_pivot_table_by_type(activity_breakdown, "cpufreq")
+    freq_result = build_pivot_table_by_type(activity_breakdown, "cpufreq_khz")
     idle_result = build_pivot_table_by_type(activity_breakdown, "cpuidle")
     suspend_result = build_pivot_table_by_type(activity_breakdown, "suspend")
 
@@ -462,7 +472,7 @@ def get_per_cluster_idle_and_frequency_breakdown_bounded(
 
     Input columns expected:
       - cpu_id (int)
-      - name ("cpufreq"/"cpuidle")
+      - name ("cpufreq_khz"/"cpuidle")
       - value (float)
       - dur_s (float)
 
@@ -488,7 +498,7 @@ def get_per_cluster_idle_and_frequency_breakdown_bounded(
         for core in cores:
             cpu_to_cluster[int(core)] = cluster_label
 
-    df = breakdown_df.copy()
+    df = _rename_cpufreq_to_cpufreq_khz(breakdown_df)
 
     # Ensure cpu is int so it maps reliably
     df["cpu_id"] = df["cpu_id"].astype(int)
@@ -535,7 +545,7 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
         if this parameter is set to True. Otherwise, it will sort using trace B's duration.
 
     It returns a DataFrame with the following columns:
-        name: "cpufreq"/"cpuidle" - identifies if this information is about freq or idle
+        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
         dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
         dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
@@ -548,8 +558,8 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
     JOIN_ON = ["cpu_id", "name", "value"]
 
     # Enforce only the columns we need to avoid
-    breakdown_A = breakdown_A[JOIN_ON + [DUR_S]]
-    breakdown_B = breakdown_B[JOIN_ON + [DUR_S]]
+    breakdown_A = _rename_cpufreq_to_cpufreq_khz(breakdown_A)[JOIN_ON + [DUR_S]]
+    breakdown_B = _rename_cpufreq_to_cpufreq_khz(breakdown_B)[JOIN_ON + [DUR_S]]
 
     # Outer join so that states present in only one trace still appear
     comparison = pd.merge(
@@ -657,7 +667,7 @@ def _compute_per_cpu_breakdown(
 
         # Report percentage spent on unknown frequency (kept for diagnostics)
         unknown_freq_df = df_cpu[
-            (df_cpu.name == "cpufreq") & (df_cpu.value == UNKNOWN_FREQ_VALUE)
+            (df_cpu.name == "cpufreq_khz") & (df_cpu.value == UNKNOWN_FREQ_VALUE)
         ]
         if not unknown_freq_df.empty:
             unknown_freq_dur = float(unknown_freq_df.iloc[0].dur_s)
@@ -761,7 +771,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
 
         The function returns a Pandas DataFrame.
         Each row of the dataframe contains the following information:
-          name: "cpufreq"/"cpuidle" - identifies if this information is about freq or idle
+          name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
           value: float - the value of the frequency or the idle state
           dur_s: float - the period of time (in seconds) the trace spent in this frequency or idle state
           cpu_id: int - the id of the core
@@ -879,7 +889,7 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
         if this parameter is set to True. Otherwise, it will sort using trace B's duration.
 
     It returns a DataFrame with the following columns:
-        name: "cpufreq"/"cpuidle" - identifies if this information is about freq or idle
+        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
         dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
         dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
@@ -974,7 +984,7 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
 
     It returns a dictionary which consists of dataframes, each one corresponding to one cluster.
     Each dataframe consists of the following columns:
-        name: "cpufreq"/"cpuidle" - identifies if this information is about freq or idle
+        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
         dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
         dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state

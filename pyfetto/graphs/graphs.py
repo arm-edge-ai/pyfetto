@@ -35,6 +35,7 @@ from pyfetto.graphs.censor import (
 from pyfetto.perfetto_parser.utils import update_cluster_map
 from pyfetto.perfetto_parser.idle_freq import (
     UNKNOWN_FREQ_VALUE,
+    _rename_cpufreq_to_cpufreq_khz,
     prepare_activity_breakdown_for_cores,
 )
 
@@ -315,6 +316,8 @@ def create_freq_and_idle_graph(
         logging.warning("Unable to create freq and idle graph, missing data")
         return
 
+    activity_breakdown = _rename_cpufreq_to_cpufreq_khz(activity_breakdown)
+
     if per_cluster and cluster_map:
         # Build cluster name -> cluster label mapping deterministically
         # from cluster_map (ground truth), using the same labeling convention
@@ -425,7 +428,7 @@ def create_freq_and_idle_graph(
         tmp = df.xs(c, axis=1)
         tmp = _drop_short_duration_rows(tmp)
 
-        freq_data = _select_activity_type_rows(tmp, "cpufreq")
+        freq_data = _select_activity_type_rows(tmp, "cpufreq_khz")
         idle_data = _select_activity_type_rows(tmp, "cpuidle")
         suspend_data = _select_activity_type_rows(tmp, "suspend")
 
