@@ -309,7 +309,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
       tid: int64, the thread identifier,
       pid: int64, the process this thread belongs to,
       cluster: string, the cluster this thread ran on,
-      freq: float64, the frequency this thread ran on in MHz,
+      freq_khz: float64, the frequency this thread ran on in kHz,
       dur_ms: float64, the time spent in this state in milliseconds.
     """
 
@@ -338,7 +338,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     cluster_names = sorted(cluster_map.keys())
     cluster_to_int = {name: i for i, name in enumerate(cluster_names)}
 
-    # Accumulate per-CPU results as numeric arrays: (utid, cluster_int, freq, dur)
+    # Accumulate per-CPU results as numeric arrays: (utid, cluster_int, freq_khz, dur)
     cpu_results = []
 
     for cpu in present_cpus:
@@ -437,7 +437,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                     cpu,
                 )
 
-            # Store only numeric columns: (utid, cluster_int, freq, dur).
+            # Store only numeric columns: (utid, cluster_int, freq_khz, dur).
             # String columns are resolved once on the small grouped result.
             kept_utid = thread_utid[thread_idx[keep]]
 
@@ -451,7 +451,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
             )
 
     # Build one DataFrame from all CPU results with numeric-only columns,
-    # then groupby on (utid, cluster_int, freq) — much faster than grouping
+    # then groupby on (utid, cluster_int, freq_khz) — much faster than grouping
     # on 7 mixed object/numeric columns.
     if not cpu_results:
         all_cpu_summary = pd.DataFrame(
@@ -462,7 +462,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 "pid",
                 "utid",
                 "cluster",
-                "freq",
+                "freq_khz",
                 "dur",
             ]
         )
@@ -471,12 +471,12 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
             {
                 "utid": np.concatenate([r[0] for r in cpu_results]),
                 "cluster_int": np.concatenate([r[1] for r in cpu_results]),
-                "freq": np.concatenate([r[2] for r in cpu_results]),
+                "freq_khz": np.concatenate([r[2] for r in cpu_results]),
                 "dur": np.concatenate([r[3] for r in cpu_results]),
             }
         )
         agg_df = (
-            agg_df.groupby(["utid", "cluster_int", "freq"], sort=False)["dur"]
+            agg_df.groupby(["utid", "cluster_int", "freq_khz"], sort=False)["dur"]
             .sum()
             .reset_index()
         )
@@ -494,7 +494,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                     "pid",
                     "utid",
                     "cluster",
-                    "freq",
+                    "freq_khz",
                     "dur",
                 ]
             ]
@@ -506,7 +506,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                     "pid",
                     "utid",
                     "cluster",
-                    "freq",
+                    "freq_khz",
                 ],
             )
             .reset_index(drop=True)
@@ -535,7 +535,6 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     all_cpu_summary = all_cpu_summary.reset_index(drop=True)
 
     # Format units (column assignment allows int64 -> float64 promotion)
-    all_cpu_summary["freq"] = all_cpu_summary["freq"] / 1e3  # kHz to MHz
     all_cpu_summary["dur"] = all_cpu_summary["dur"] / 1e6  # ns to ms
 
     # Format types
@@ -547,7 +546,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
             "pid": "str",
             "utid": "str",
             "cluster": "str",
-            "freq": "float",
+            "freq_khz": "float",
             "dur": "float",
         },
     )
@@ -889,7 +888,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
       tid: int64, the thread identifier,
       pid: int64, the process this thread belongs to,
       cluster: string, the cluster this thread ran on,
-      freq: float64, the frequency this thread ran on in MHz,
+      freq_khz: float64, the frequency this thread ran on in kHz,
       dur_ms: float64, the time spent in this state in milliseconds.
     """
     if initial_freqs is None:
@@ -933,7 +932,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
                 "pid",
                 "utid",
                 "cluster",
-                "freq",
+                "freq_khz",
                 "dur_ms",
             ],
         )

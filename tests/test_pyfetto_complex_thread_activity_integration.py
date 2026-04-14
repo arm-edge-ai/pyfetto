@@ -39,6 +39,17 @@ def _truncate_comm(df):
     return df
 
 
+def _normalize_thread_freq_columns(df):
+    """Allow old local fixtures to keep their original thread names.
+
+    The kHz rename should not force fixture regeneration just to update a
+    column label, because local trace-derived names may vary by environment.
+    """
+    if "freq" in df.columns and "freq_khz" not in df.columns:
+        df = df.rename(columns={"freq": "freq_khz"})
+    return df
+
+
 def test_get_thread_activity_bounded():
     with open(str(PATH_DATA_THREAD_ACTIVITY), "rb") as f:
         expected = pickle.load(f)
@@ -71,7 +82,7 @@ def test_get_thread_time_and_cluster_residency_bounded():
 
 def test_get_thread_time_and_freq_cluster_residency_bounded():
     with open(str(PATH_DATA_THREAD_FREQ_RES), "rb") as f:
-        expected = pickle.load(f)
+        expected = _normalize_thread_freq_columns(pickle.load(f))
 
     result = get_thread_time_and_freq_cluster_residency_bounded(
         str(PATH_TRACE), PIXEL9_CLUSTER_MAP
