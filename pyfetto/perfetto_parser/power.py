@@ -396,7 +396,7 @@ def _compute_thread_slice_energy_power_freq(
 
     n_slices = len(filt)
     energy_wns_arr = np.zeros(n_slices, dtype=np.float64)
-    max_freq_arr = np.full(n_slices, np.nan)
+    max_freq_khz_arr = np.full(n_slices, np.nan)
 
     # Group by CPU (just 8 iterations), process all slices on that CPU at once.
     # Old code: for each of 33K slices, query two interval trees + iterrows.
@@ -422,24 +422,24 @@ def _compute_thread_slice_energy_power_freq(
             )
             energy_wns_arr[indices] = energy_wns
 
-        # Max frequency: overlap thread slices with this CPU's freq data
+        # Max frequency in kHz: overlap thread slices with this CPU's freq data
         cpu_freq = freq_clean[freq_clean["cpu"] == cpu].sort_values("ts")
         if not cpu_freq.empty:
-            mf = _overlap_max(
+            max_freq_khz = _overlap_max(
                 q_ts,
                 q_ts_end,
                 cpu_freq["ts"].values,
                 cpu_freq["ts_end"].values,
                 cpu_freq["value"].values.astype(np.float64),
             )
-            max_freq_arr[indices] = mf
+            max_freq_khz_arr[indices] = max_freq_khz
 
     # Drop slices with no frequency data (mirrors original behaviour where
     # _summarize_freq_dict returned {"exist": False})
-    valid = ~np.isnan(max_freq_arr)
+    valid = ~np.isnan(max_freq_khz_arr)
     filt_valid = filt[valid].reset_index(drop=True)
     energy_wns_valid = energy_wns_arr[valid]
-    max_freq_valid = max_freq_arr[valid]
+    max_freq_khz_valid = max_freq_khz_arr[valid]
     dur_valid = filt_valid["dur"].values.astype(np.float64)
 
     power_w_valid = np.where(dur_valid > 0, energy_wns_valid / dur_valid, 0.0)
@@ -454,7 +454,7 @@ def _compute_thread_slice_energy_power_freq(
             "dur": dur_valid,
             "energy_wns": energy_wns_valid,
             "power_w": power_w_valid,
-            "freq_khz": max_freq_valid,
+            "freq_khz": max_freq_khz_valid,
             "cluster": clusters,
         }
     )

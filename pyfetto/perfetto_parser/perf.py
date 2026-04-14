@@ -487,7 +487,7 @@ def _compute_throughput_activity(
             index=index,
             columns=[
                 "dur",
-                "freq",
+                "freq_khz",
                 "idle",
                 "fcycl",
                 "fcycl_sum",
@@ -499,7 +499,7 @@ def _compute_throughput_activity(
                 "mips",
             ],
         )
-        working_df["freq"] = trun_freq_df[f"{cpu}"]
+        working_df["freq_khz"] = trun_freq_df[f"{cpu}"]
         working_df["idle"] = trun_idle_df[f"{cpu}"].apply(
             lambda state: 1 if state == 4294967295 else 0
         )  # 4294967295: on, 1 & 0: off
@@ -524,7 +524,7 @@ def _compute_throughput_activity(
 
         # Calculate "fake" cycles at every interval
         working_df["fcycl"] = (
-            working_df["dur"] * working_df["freq"] * working_df["idle"] * 1e-6
+            working_df["dur"] * working_df["freq_khz"] * working_df["idle"] * 1e-6
         )
         working_df["fcycl"] = working_df["fcycl"].astype("float64")
         working_df["fcycl"] = working_df["fcycl"].round(0)
