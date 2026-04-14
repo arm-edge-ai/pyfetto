@@ -803,8 +803,8 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
     # Append initial state for each core that is present in cpus_present
     if len(initial_freqs) != 0:
         freq_rows_data = [
-            {"ts": ts_start, "name": "cpufreq", "cpu": cpu, "value": freq}
-            for (cpu, freq) in initial_freqs.items()
+            {"ts": ts_start, "name": "cpufreq", "cpu": cpu, "value": freq_khz}
+            for (cpu, freq_khz) in initial_freqs.items()
             if cpu in cpus_present
         ]
         freq_rows_msgs = [

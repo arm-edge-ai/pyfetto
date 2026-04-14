@@ -481,7 +481,7 @@ class TestAnalyzeCommand:
 
     def test_analyze_calls_function_and_outputs_csv(self):
         """Mocked: analyze invokes a registered function and outputs CSV."""
-        fake_df = pd.DataFrame({"cpu": [0, 1], "freq": [1800, 2400]})
+        fake_df = pd.DataFrame({"cpu": [0, 1], "freq_khz": [1800, 2400]})
 
         with patch(
             "pyfetto.cli._get_all_analysis_functions",

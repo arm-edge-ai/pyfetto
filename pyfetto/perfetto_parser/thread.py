@@ -937,7 +937,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
             ],
         )
 
-    # Find present CPUs — derive from already-fetched freq data to avoid
+    # Find present CPUs — derive from already-fetched frequency data to avoid
     # expensive full ftrace_event scan
     present_cpus = sorted(set(raw_freq["cpu"]))
 
@@ -950,8 +950,8 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     # Add initial frequency information if provided
     if len(initial_freqs) != 0:
         freq_rows_data = [
-            {"ts": ts_start, "cpu": cpu, "value": freq}
-            for (cpu, freq) in initial_freqs.items()
+            {"ts": ts_start, "cpu": cpu, "value": freq_khz}
+            for (cpu, freq_khz) in initial_freqs.items()
             if cpu in present_cpus
         ]
         freq_rows_msgs = [

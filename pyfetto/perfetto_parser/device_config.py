@@ -97,7 +97,7 @@ def get_freq_ranges_mhz(
     df = run_query(
         trace, qb.cpu_available_freq_by_cluster, trace_processor=trace_processor
     )
-    if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.freq)):
+    if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.freq_khz)):
         raise ValueError(
             "get_freq_ranges: provided trace has missing values in "
             'cpu_available_frequencies table, make sure config contains "linux'
@@ -113,10 +113,10 @@ def get_freq_ranges_mhz(
     cluster_ids = df.cluster_id.unique().tolist()
     cluster_ids.sort()
     for cluster_id in cluster_ids:
-        freq_scaling = pd.Series(df.loc[(df.cluster_id == cluster_id), "freq"])
-        freq_max = int(freq_scaling.max())
-        freq_min = int(freq_scaling.min())
-        freq_ranges_mhz.append((freq_min / 1000.0, freq_max / 1000.0))
+        freq_scaling_khz = pd.Series(df.loc[(df.cluster_id == cluster_id), "freq_khz"])
+        freq_max_khz = int(freq_scaling_khz.max())
+        freq_min_khz = int(freq_scaling_khz.min())
+        freq_ranges_mhz.append((freq_min_khz / 1000.0, freq_max_khz / 1000.0))
 
     return freq_ranges_mhz
 

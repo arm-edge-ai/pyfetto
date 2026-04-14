@@ -134,7 +134,7 @@ kernel_thread_pids = (
 cpu_cluster_info = "SELECT cluster_id, cpu, processor FROM cpu"
 
 cpu_available_freq_by_cluster = (
-    "SELECT cluster_id, freq FROM cpu as C "
+    "SELECT cluster_id, freq AS freq_khz FROM cpu as C "
     "LEFT JOIN cpu_available_frequencies as F "
     "ON C.cpu = F.cpu"
 )
