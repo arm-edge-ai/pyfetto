@@ -341,6 +341,8 @@ def prepare_activity_breakdown_for_cores(
     if activity_breakdown is None or activity_breakdown.empty:
         return pd.DataFrame()
 
+    activity_breakdown = activity_breakdown.copy()
+
     # Standardise columns: value -> state, ensure int state
     activity_breakdown = activity_breakdown.rename(columns={"value": "state"})
     activity_breakdown["state"] = activity_breakdown["state"].astype(int)
