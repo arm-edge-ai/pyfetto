@@ -177,7 +177,7 @@ def resolve_marker_timestamps(
     return int(df["ts"].iloc[0]), int(df["ts"].iloc[-1])
 
 
-def fetch_cpufreq_counter(
+def fetch_freq_khz_counter(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
     ts_start: int | None = None,
@@ -199,6 +199,21 @@ def fetch_cpufreq_counter(
     else:
         query = qb.cpufreq_counter
     return run_query(trace_filename, query, trace_processor=trace_processor)
+
+
+def fetch_cpufreq_counter(
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> pd.DataFrame:
+    """Backward-compatible wrapper for |fetch_freq_khz_counter|."""
+    return fetch_freq_khz_counter(
+        trace_filename,
+        trace_processor=trace_processor,
+        ts_start=ts_start,
+        ts_end=ts_end,
+    )
 
 
 def fetch_cpuidle_counter(
@@ -225,7 +240,7 @@ def fetch_cpuidle_counter(
     return run_query(trace_filename, query, trace_processor=trace_processor)
 
 
-def fetch_cpufreq_and_cpuidle_counters(
+def fetch_freq_khz_and_cpuidle_counters(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
     ts_start: int | None = None,
@@ -259,6 +274,21 @@ def fetch_cpufreq_and_cpuidle_counters(
     ]
     cpuidle_df = combined.loc[combined["name"] == "cpuidle", ["ts", "cpu", "value"]]
     return cpufreq_khz_df.reset_index(drop=True), cpuidle_df.reset_index(drop=True)
+
+
+def fetch_cpufreq_and_cpuidle_counters(
+    trace_filename: str,
+    trace_processor: TraceProcessor | None = None,
+    ts_start: int | None = None,
+    ts_end: int | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Backward-compatible wrapper for |fetch_freq_khz_and_cpuidle_counters|."""
+    return fetch_freq_khz_and_cpuidle_counters(
+        trace_filename,
+        trace_processor=trace_processor,
+        ts_start=ts_start,
+        ts_end=ts_end,
+    )
 
 
 def bound_dataframe(

@@ -12,9 +12,9 @@ from pyfetto.perfetto_parser.query_runner import run_query
 import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
-    fetch_cpufreq_counter,
+    fetch_freq_khz_counter,
     fetch_cpuidle_counter,
-    fetch_cpufreq_and_cpuidle_counters,
+    fetch_freq_khz_and_cpuidle_counters,
     resolve_timestamps,
 )
 from pyfetto.perfetto_parser.cli_registry import cli_function
@@ -37,7 +37,7 @@ def _get_freq_samples(
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> pd.DataFrame:
-    df = fetch_cpufreq_counter(
+    df = fetch_freq_khz_counter(
         trace_filename,
         trace_processor=trace_processor,
         ts_start=ts_start,
@@ -351,7 +351,7 @@ def _compute_utility_activity(
 
 
 def _compute_throughput_activity(
-    raw_freq_df: pd.DataFrame,
+    raw_freq_khz_df: pd.DataFrame,
     raw_idle_df: pd.DataFrame,
     raw_inst_df: pd.DataFrame,
     present_cpus: list[int],
@@ -360,7 +360,7 @@ def _compute_throughput_activity(
 ) -> pd.DataFrame:
     """Compute throughput activity from raw DataFrames.
 
-    :raw_freq_df: CPU frequency counter DataFrame.
+    :raw_freq_khz_df: CPU frequency counter DataFrame.
     :raw_idle_df: CPU idle counter DataFrame.
     :raw_inst_df: Instruction retired PMU DataFrame.
     :present_cpus: Sorted list of present CPU IDs.
@@ -401,7 +401,7 @@ def _compute_throughput_activity(
 
         return out_df
 
-    split_freq_df = format_by_cpus(raw_freq_df, present_cpus)
+    split_freq_df = format_by_cpus(raw_freq_khz_df, present_cpus)
     split_idle_df = format_by_cpus(raw_idle_df, present_cpus)
     split_inst_df = format_by_cpus(raw_inst_df, present_cpus)
 
@@ -953,13 +953,13 @@ def get_cpu_throughput_activity(
     """
 
     # Query for necessary data and check — single combined query for both
-    raw_freq_df, raw_idle_df = fetch_cpufreq_and_cpuidle_counters(
+    raw_freq_khz_df, raw_idle_df = fetch_freq_khz_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
         ts_start=ts_start,
         ts_end=ts_end,
     )
-    assert raw_freq_df.index.size > 0, (
+    assert raw_freq_khz_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
     )
     assert raw_idle_df.index.size > 0, (
@@ -993,10 +993,10 @@ def get_cpu_throughput_activity(
 
     # Split into cores — derive from already-fetched data to avoid
     # expensive full ftrace_event scan
-    present_cpus = sorted(set(raw_freq_df["cpu"]) | set(raw_idle_df["cpu"]))
+    present_cpus = sorted(set(raw_freq_khz_df["cpu"]) | set(raw_idle_df["cpu"]))
 
     return _compute_throughput_activity(
-        raw_freq_df, raw_idle_df, raw_inst_df, present_cpus, ts_start, ts_end
+        raw_freq_khz_df, raw_idle_df, raw_inst_df, present_cpus, ts_start, ts_end
     )
 
 

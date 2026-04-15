@@ -14,7 +14,7 @@ import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
-    fetch_cpufreq_counter,
+    fetch_freq_khz_counter,
     resolve_timestamps,
     update_cluster_map,
 )
@@ -281,7 +281,7 @@ def aggregate_threads_by_process(
 
 def calculate_thread_time_and_freq_cluster_residency_bounded(
     raw_thread: pd.DataFrame,
-    raw_freq: pd.DataFrame,
+    raw_freq_khz: pd.DataFrame,
     cluster_map: dict[str, list[int]],
     present_cpus: list[int],
     ts_start: int,
@@ -293,7 +293,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     thread, at each operating point, on each cluster.
 
     :raw_thread: Obtain from |get_thread_activity_bounded|.
-    :raw_freq: Obtain with query in |get_thread_time_and_freq_cluster_residency_bounded|.
+    :raw_freq_khz: Obtain with query in |get_thread_time_and_freq_cluster_residency_bounded|.
     :cluster_map: Dict describing which CPUs correspond to which cluster.
     :present_cpus: List describing which CPUs are present.
     :ts_start: Start timestamp in nanoseconds.
@@ -321,9 +321,9 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     rt_ts_end = raw_thread["ts_end"].to_numpy(dtype=np.int64)
     rt_utid = raw_thread["utid"].to_numpy(dtype=np.int64)
 
-    rf_cpu = raw_freq["cpu"].to_numpy()
-    rf_ts = raw_freq["ts"].to_numpy(dtype=np.int64)
-    rf_value = raw_freq["value"].to_numpy(dtype=np.float64)
+    rf_cpu = raw_freq_khz["cpu"].to_numpy()
+    rf_ts = raw_freq_khz["ts"].to_numpy(dtype=np.int64)
+    rf_value = raw_freq_khz["value"].to_numpy(dtype=np.float64)
 
     # Build a utid -> (process_name, thread_name, tid, pid) lookup table.
     # utid uniquely identifies a thread in Perfetto, so we use it as a cheap
@@ -912,13 +912,13 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         )
 
     # Query for frequency info — use bounded query only when bounds were given
-    raw_freq = fetch_cpufreq_counter(
+    raw_freq_khz = fetch_freq_khz_counter(
         trace_filename,
         trace_processor,
         ts_start=ts_start if caller_provided_bounds else None,
         ts_end=ts_end if caller_provided_bounds else None,
     )
-    if raw_freq.empty and initial_freqs is None:
+    if raw_freq_khz.empty and initial_freqs is None:
         logging.error(
             "No frequency information is present for this trace and initial_freqs was not provided either"
         )
@@ -939,13 +939,13 @@ def get_thread_time_and_freq_cluster_residency_bounded(
 
     # Find present CPUs — derive from already-fetched frequency data to avoid
     # expensive full ftrace_event scan
-    present_cpus = sorted(set(raw_freq["cpu"]))
+    present_cpus = sorted(set(raw_freq_khz["cpu"]))
 
     # Derive bounds from data when caller didn't provide them
     if ts_start is None:
-        ts_start = min(raw_thread["ts"].min(), raw_freq["ts"].min())
+        ts_start = min(raw_thread["ts"].min(), raw_freq_khz["ts"].min())
     if ts_end is None:
-        ts_end = max(raw_thread["ts_end"].max(), raw_freq["ts"].max())
+        ts_end = max(raw_thread["ts_end"].max(), raw_freq_khz["ts"].max())
 
     # Add initial frequency information if provided
     if len(initial_freqs) != 0:
@@ -960,8 +960,8 @@ def get_thread_time_and_freq_cluster_residency_bounded(
             for cpu in initial_freqs.keys()
             if cpu in present_cpus
         ]
-        raw_freq = append_df_with_overwrite_check(
-            df=raw_freq,
+        raw_freq_khz = append_df_with_overwrite_check(
+            df=raw_freq_khz,
             cols_overwrite_check=["cpu"],
             rows_data=freq_rows_data,
             rows_msgs=freq_rows_msgs,
@@ -969,7 +969,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
 
     df_summary = calculate_thread_time_and_freq_cluster_residency_bounded(
         raw_thread,
-        raw_freq,
+        raw_freq_khz,
         cluster_map,
         present_cpus,
         ts_start,

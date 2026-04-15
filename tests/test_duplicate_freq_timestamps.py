@@ -47,12 +47,12 @@ def test_duplicate_freq_timestamps_does_not_crash():
     """calculate_thread_time_and_freq_cluster_residency_bounded should handle
     duplicate frequency timestamps gracefully instead of raising AssertionError."""
     raw_thread = _make_thread_df()
-    raw_freq = _make_freq_df_with_duplicates()
+    raw_freq_khz = _make_freq_df_with_duplicates()
     cluster_map = {"little": [0]}
 
     result = calculate_thread_time_and_freq_cluster_residency_bounded(
         raw_thread=raw_thread,
-        raw_freq=raw_freq,
+        raw_freq_khz=raw_freq_khz,
         cluster_map=cluster_map,
         present_cpus=[0],
         ts_start=0,
