@@ -17,8 +17,8 @@ class DummyClusterMap:
         self.two_cluster = {"c1": [0], "c2": [1]}
 
 
-def make_cpufreq_timeline(rows: list[tuple[int, int, int]]) -> pd.DataFrame:
-    """Factory for cpufreq timeline DataFrames.
+def make_cpufreq_khz_timeline(rows: list[tuple[int, int, int]]) -> pd.DataFrame:
+    """Factory for cpufreq_khz timeline DataFrames.
 
     Args:
         rows: List of (ts, cpu, value) tuples
@@ -28,7 +28,7 @@ def make_cpufreq_timeline(rows: list[tuple[int, int, int]]) -> pd.DataFrame:
     """
     return pd.DataFrame(
         [
-            {"ts": ts, "name": "cpufreq", "cpu": cpu, "value": value}
+            {"ts": ts, "name": "cpufreq_khz", "cpu": cpu, "value": value}
             for ts, cpu, value in rows
         ]
     )
@@ -70,7 +70,7 @@ def make_freq_idle_breakdown(rows: list[tuple[str, int, float]]) -> pd.DataFrame
 
     Args:
         rows: List of (name, value, dur_s) tuples
-              e.g., [("cpufreq", 1000, 0.5), ("cpuidle", 0, 0.3)]
+              e.g., [("cpufreq_khz", 1000, 0.5), ("cpuidle", 0, 0.3)]
 
     Returns:
         DataFrame with name, value, dur_s columns

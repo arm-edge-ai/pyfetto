@@ -175,7 +175,7 @@ def test_with_real_trace():
 
 ### Shared Test Utilities
 
-See `tests/fixtures.py` for reusable factories like `make_cpufreq_timeline()` and `DummyClusterMap`.
+See `tests/fixtures.py` for reusable factories like `make_cpufreq_khz_timeline()` and `DummyClusterMap`.
 
 ---
 
@@ -274,7 +274,7 @@ Tests are skipped if the API key is not set.
 ```
 conftest.py              # --run-integration, --run-visual, --run-diff, --no-plugins flags, shared fixtures
 tests/
-    fixtures.py          # make_cpufreq_timeline(), DummyClusterMap, etc.
+    fixtures.py          # make_cpufreq_khz_timeline(), DummyClusterMap, etc.
     download-traces.py   # Downloads traces from Artifactory
     regenerate_pickles.py # Regenerate golden pickle fixtures
     traces/              # Trace files + pickle fixtures (gitignored except .gitkeep)

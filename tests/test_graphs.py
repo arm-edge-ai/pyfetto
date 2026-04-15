@@ -35,9 +35,6 @@ from pyfetto.graphs import (
 from pyfetto.perfetto_parser.complex import (
     get_per_cluster_idle_and_frequency_breakdown_bounded,
 )
-from pyfetto.perfetto_parser.idle_freq import (
-    _rename_cpufreq_to_cpufreq_khz,
-)
 
 pytestmark = pytest.mark.visual
 
@@ -117,9 +114,7 @@ def _close_figures():
 
 @pytest.fixture(scope="session")
 def per_cpu_breakdown():
-    return _rename_cpufreq_to_cpufreq_khz(
-        _load_pickle("per-cpu-idle-freq-breakdown.pickle")
-    )
+    return _load_pickle("per-cpu-idle-freq-breakdown.pickle")
 
 
 @pytest.fixture(scope="session")

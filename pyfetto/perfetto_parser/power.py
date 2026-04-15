@@ -700,13 +700,13 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     for cpu_id in cpu_ids:
         curr_cpu_df = calculate_idle_and_freq_residency_activity_for_cpu_bounded(
             cpu_id=cpu_id,
-            cpufreq_cpu=raw_freq_df,
+            cpufreq_khz_cpu=raw_freq_df,
             cpuidle_cpu=None,
             suspend_cpu=None,
             raw_trace_first_ts=ts_start,
             raw_trace_last_ts=ts_end,
         )
-        curr_cpu_df = curr_cpu_df[curr_cpu_df["name"] == "cpufreq"]
+        curr_cpu_df = curr_cpu_df[curr_cpu_df["name"] == "cpufreq_khz"]
         curr_cpu_df["ts_end"] = curr_cpu_df["ts"] + curr_cpu_df["dur"]
         curr_cpu_df.reset_index(drop=True, inplace=True)
         freq_df_list.append(curr_cpu_df)

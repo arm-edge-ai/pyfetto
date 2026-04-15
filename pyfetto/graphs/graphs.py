@@ -35,7 +35,6 @@ from pyfetto.graphs.censor import (
 from pyfetto.perfetto_parser.utils import update_cluster_map
 from pyfetto.perfetto_parser.idle_freq import (
     UNKNOWN_FREQ_VALUE,
-    _rename_cpufreq_to_cpufreq_khz,
     prepare_activity_breakdown_for_cores,
 )
 
@@ -315,8 +314,6 @@ def create_freq_and_idle_graph(
     if activity_breakdown is None or activity_breakdown.empty:
         logging.warning("Unable to create freq and idle graph, missing data")
         return
-
-    activity_breakdown = _rename_cpufreq_to_cpufreq_khz(activity_breakdown)
 
     if per_cluster and cluster_map:
         # Build cluster name -> cluster label mapping deterministically
