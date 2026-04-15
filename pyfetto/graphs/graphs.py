@@ -579,7 +579,7 @@ def create_freq_and_idle_graph(
             idle_palette_tmp = sns.color_palette("Greys", total_colors)
             idle_palette = idle_palette_tmp[
                 lightest_color : -darkest_color if darkest_color > 0 else None
-            ][::-1]
+            ]
 
             data_idle_cm = {
                 state: color for state, color in zip(idle_states, idle_palette)
