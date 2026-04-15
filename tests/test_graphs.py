@@ -223,11 +223,11 @@ def _make_suspend_data():
     }
     rows = []
     for cpu in range(8):
-        for freq in freqs[cpu]:
+        for freq_khz in freqs[cpu]:
             rows.append(
                 {
                     "name": "cpufreq_khz",
-                    "value": freq,
+                    "value": freq_khz,
                     "dur_s": 5.0,
                     "cpu_id": cpu,
                 }

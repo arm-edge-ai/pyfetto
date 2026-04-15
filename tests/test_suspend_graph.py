@@ -29,11 +29,11 @@ def _make_per_cpu_data(cpu_ids, include_suspend=True, include_idle=True):
     }
     rows = []
     for cpu in cpu_ids:
-        for freq in freqs[cpu]:
+        for freq_khz in freqs[cpu]:
             rows.append(
                 {
                     "name": "cpufreq_khz",
-                    "value": freq,
+                    "value": freq_khz,
                     "dur_s": 5.0,
                     "cpu_id": cpu,
                 }

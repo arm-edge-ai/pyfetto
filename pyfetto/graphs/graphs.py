@@ -449,27 +449,27 @@ def create_freq_and_idle_graph(
         uxs.fontaxes = font_size["xtick_label"]
 
         # sort out frequency ranges (excluding unknown -1 state)
-        freq_min = None
-        freq_max = None
+        freq_min_mhz = None
+        freq_max_mhz = None
         known_freqs = [x for x in freq_data.index if x > 0]
         if freq_ranges_mhz and (cluster + 1) <= len(freq_ranges_mhz):
-            freq_min, freq_max = (
+            freq_min_mhz, freq_max_mhz = (
                 int(freq_ranges_mhz[cluster][0]),
                 int(freq_ranges_mhz[cluster][1]),
             )
             # Validate data against range only if freq_data is not empty (offline cores have no data)
             if not freq_data.empty and known_freqs:
-                data_freq_min = int(min(known_freqs) / 1000)
-                data_freq_max = int(max(known_freqs) / 1000)
+                data_freq_min_mhz = int(min(known_freqs) / 1000)
+                data_freq_max_mhz = int(max(known_freqs) / 1000)
 
-                if data_freq_min < freq_min:
+                if data_freq_min_mhz < freq_min_mhz:
                     warnings.warn(
-                        f"Data contains freqs lower than specified range: min data freq={data_freq_min}, min range freq={freq_min}"
+                        f"Data contains freqs lower than specified range: min data freq={data_freq_min_mhz}, min range freq={freq_min_mhz}"
                     )
 
-                if data_freq_max > freq_max:
+                if data_freq_max_mhz > freq_max_mhz:
                     warnings.warn(
-                        f"Data contains freqs higher than specified range: max data freq={data_freq_max}, max range freq={freq_max}"
+                        f"Data contains freqs higher than specified range: max data freq={data_freq_max_mhz}, max range freq={freq_max_mhz}"
                     )
         else:
             warnings.warn(
@@ -478,14 +478,14 @@ def create_freq_and_idle_graph(
                 % cluster
             )
             if freq_data.empty or not known_freqs:
-                freq_min = 0
-                freq_max = 1
+                freq_min_mhz = 0
+                freq_max_mhz = 1
             else:
-                freq_min = int(min(known_freqs) / 1000)
-                freq_max = int(max(known_freqs) / 1000)
-                # Change freq_min if there is only one freq in tmp
-                if freq_min == freq_max:
-                    freq_min = 0
+                freq_min_mhz = int(min(known_freqs) / 1000)
+                freq_max_mhz = int(max(known_freqs) / 1000)
+                # Change freq_min_mhz if there is only one freq in tmp
+                if freq_min_mhz == freq_max_mhz:
+                    freq_min_mhz = 0
 
         # sort out idle state ranges
         if show_idle and not idle_data.empty:
@@ -521,7 +521,7 @@ def create_freq_and_idle_graph(
 
         # sort out freq colour maps
 
-        all_possible_ticks = [x * 1000 for x in range(freq_min, freq_max + 1)]
+        all_possible_ticks = [x * 1000 for x in range(freq_min_mhz, freq_max_mhz + 1)]
         full_palette = sns.color_palette("coolwarm", len(all_possible_ticks))
 
         min_color = full_palette[0]
@@ -535,13 +535,13 @@ def create_freq_and_idle_graph(
             if opp in myticks
         ]
 
-        if freq_min * 1000 not in myticks:
+        if freq_min_mhz * 1000 not in myticks:
             opp_palette.insert(0, min_color)
-            freq_data.loc[freq_min * 1000] = 0.0
+            freq_data.loc[freq_min_mhz * 1000] = 0.0
 
-        if freq_max * 1000 not in myticks:
+        if freq_max_mhz * 1000 not in myticks:
             opp_palette.append(max_color)
-            freq_data.loc[freq_max * 1000] = 0.0
+            freq_data.loc[freq_max_mhz * 1000] = 0.0
 
         freq_data = freq_data.sort_index()
 
@@ -694,15 +694,18 @@ def create_freq_and_idle_graph(
         uxs.format_figure(ax.figure, tight=False)
 
         num_labels = 6
-        freq_range_mhz = freq_max - freq_min
+        freq_range_mhz = freq_max_mhz - freq_min_mhz
         if freq_units.lower() == "mhz":
             labels = [
-                int(freq_min + (freq_range_mhz / (num_labels - 1)) * i)
+                int(freq_min_mhz + (freq_range_mhz / (num_labels - 1)) * i)
                 for i in range(num_labels)
             ]
         else:
             labels = [
-                round((freq_min + (freq_range_mhz / (num_labels - 1)) * i) / 1000, 2)
+                round(
+                    (freq_min_mhz + (freq_range_mhz / (num_labels - 1)) * i) / 1000,
+                    2,
+                )
                 for i in range(num_labels)
             ]
 
@@ -1265,7 +1268,7 @@ def create_thread_freq_summary_graph(
                   Raw frequency values from that parser output are in kHz and are converted locally for plotting.
     :cluster_map: A dict describing which cpus correspond to which cluster.
     :freq_ranges_mhz: A list of per-cluster frequency ranges in MHz. Each entry may be
-                      a ``(min_freq, max_freq)`` tuple or ``None`` if no explicit
+                      a ``(min_freq_mhz, max_freq_mhz)`` tuple or ``None`` if no explicit
                       range is available for that cluster.
     :num_threads: The number of threads to plot. If None, all threads will be plotted.
     :show_sum_of_other_threads: If True and num_threads is set, the rest of the threads will be summed up and plotted together.
@@ -1513,7 +1516,7 @@ def create_thread_freq_summary_graph(
     freq_ranges_khz = [
         None
         if freq_range_mhz is None
-        else tuple(freq * 1000.0 for freq in freq_range_mhz)
+        else tuple(freq_mhz * 1000.0 for freq_mhz in freq_range_mhz)
         for freq_range_mhz in freq_ranges_mhz
     ]
     r_freq_ranges_khz = freq_ranges_khz.copy()
@@ -2498,8 +2501,8 @@ def create_utility_heatmap_graph(
     cluster_seq = [cluster for cluster in cluster_map.keys()]
     cluster_max_freq_map = dict(
         [
-            (cluster, max_freq)
-            for cluster, (_, max_freq) in zip(cluster_map.keys(), freq_ranges_mhz)
+            (cluster, max_freq_mhz)
+            for cluster, (_, max_freq_mhz) in zip(cluster_map.keys(), freq_ranges_mhz)
         ]
     )
 
@@ -2792,8 +2795,8 @@ def create_throughput_heatmap_graph(
     cluster_seq = [cluster for cluster in cluster_map.keys()]
     cluster_max_freq_map = dict(
         [
-            (cluster, max_freq)
-            for cluster, (_, max_freq) in zip(cluster_map.keys(), freq_ranges_mhz)
+            (cluster, max_freq_mhz)
+            for cluster, (_, max_freq_mhz) in zip(cluster_map.keys(), freq_ranges_mhz)
         ]
     )
 
