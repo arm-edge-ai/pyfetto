@@ -31,7 +31,7 @@ def _get_pmu_samples(
 
 
 # Returns the sampled frequency of each cpu, at a certain timestamp
-def _get_freq_samples(
+def _get_freq_khz_samples(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
     ts_start: int | None = None,
@@ -161,20 +161,22 @@ def _prepare_utility_dfs(
 
 
 def _add_frequency_information(
-    freq_samples: pd.DataFrame,
+    freq_khz_samples: pd.DataFrame,
     pmu_thread_samples: pd.DataFrame,
     top_thread_utids: pd.Series,
 ) -> pd.DataFrame:
     """Merge frequency data with PMU thread samples and filter to top threads.
 
-    :freq_samples: CPU frequency samples DataFrame.
+    :freq_khz_samples: CPU frequency samples DataFrame in kHz.
     :pmu_thread_samples: Merged PMU + thread samples DataFrame.
     :top_thread_utids: Series of utids for the top threads.
     :returns: Filtered DataFrame with frequency information added.
     """
-    freq_samples = freq_samples.sort_values(["ts", "cpu"]).reset_index(drop=True)
+    freq_khz_samples = freq_khz_samples.sort_values(["ts", "cpu"]).reset_index(
+        drop=True
+    )
     merged_freq_samples = pd.merge_asof(
-        pmu_thread_samples, freq_samples, on="ts", by="cpu"
+        pmu_thread_samples, freq_khz_samples, on="ts", by="cpu"
     )
 
     return (
@@ -1015,13 +1017,15 @@ def get_per_thread_ipc(
     thread_samples = _get_thread_sched_out_samples(
         trace_filename, trace_processor=trace_processor
     )
-    freq_samples = _get_freq_samples(trace_filename, trace_processor=trace_processor)
+    freq_khz_samples = _get_freq_khz_samples(
+        trace_filename, trace_processor=trace_processor
+    )
     top_threads = _get_top_threads(thread_durations, num_threads)
     top_thread_utids = _get_top_thread_utids(top_threads, thread_durations)
     merged_pmu_thread_samples = _merge_pmus_and_thread_samples(
         pmu_samples, thread_samples
     )
     merged_freq_samples = _add_frequency_information(
-        freq_samples, merged_pmu_thread_samples, top_thread_utids
+        freq_khz_samples, merged_pmu_thread_samples, top_thread_utids
     )
     return _calculate_ipc(merged_freq_samples, cluster_map, epsilon)

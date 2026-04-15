@@ -28,7 +28,7 @@ from pyfetto.perfetto_parser.idle_freq import (  # noqa: F401
     build_trace_single_dfs,
 )
 from pyfetto.perfetto_parser.perf import (  # noqa: F401
-    _get_freq_samples,
+    _get_freq_khz_samples,
     _get_pmu_samples,
     _get_top_threads,
     _get_top_thread_utids,

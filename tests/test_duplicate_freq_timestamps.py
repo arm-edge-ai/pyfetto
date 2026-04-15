@@ -32,7 +32,7 @@ def _make_thread_df():
     )
 
 
-def _make_freq_df_with_duplicates():
+def _make_freq_khz_df_with_duplicates():
     """Frequency data for CPU 0 with a duplicate timestamp at ts=50."""
     return pd.DataFrame(
         {
@@ -47,7 +47,7 @@ def test_duplicate_freq_timestamps_does_not_crash():
     """calculate_thread_time_and_freq_cluster_residency_bounded should handle
     duplicate frequency timestamps gracefully instead of raising AssertionError."""
     raw_thread = _make_thread_df()
-    raw_freq_khz = _make_freq_df_with_duplicates()
+    raw_freq_khz = _make_freq_khz_df_with_duplicates()
     cluster_map = {"little": [0]}
 
     result = calculate_thread_time_and_freq_cluster_residency_bounded(

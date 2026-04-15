@@ -347,7 +347,7 @@ def _compute_power_from_energy_rails(
 
 def _compute_thread_slice_energy_power_freq(
     cpu_power_df: pd.DataFrame,
-    freq_df: pd.DataFrame,
+    freq_khz_df: pd.DataFrame,
     thread_df: pd.DataFrame,
     thread_cluster_df: pd.DataFrame,
     cluster_map: dict[str, list[int]],
@@ -355,7 +355,7 @@ def _compute_thread_slice_energy_power_freq(
     """Compute per-thread-slice energy, power, and frequency from pre-fetched data.
 
     :param cpu_power_df: Per-CPU power DataFrame (from calculate_power_activity_per_cpu).
-    :param freq_df: Per-CPU frequency activity DataFrame (concatenated, with ts_end column).
+    :param freq_khz_df: Per-CPU frequency activity DataFrame in kHz (concatenated, with ts_end column).
     :param thread_df: Thread activity DataFrame (from get_thread_activity_bounded).
     :param thread_cluster_df: Thread cluster residency (from get_thread_time_and_cluster_residency_bounded).
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
@@ -391,7 +391,7 @@ def _compute_thread_slice_energy_power_freq(
     pw_ts_end = cpu_power_df["ts_end"].values
 
     # Pre-filter freq data: drop "Unknown" values, ensure numeric
-    freq_clean = freq_df[freq_df["value"] != "Unknown"].copy()
+    freq_clean = freq_khz_df[freq_khz_df["value"] != "Unknown"].copy()
     freq_clean["value"] = freq_clean["value"].astype(float)
 
     n_slices = len(filt)
@@ -693,14 +693,14 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
         trace_filename, ts_start, ts_end, trace_processor
     )
 
-    raw_freq_df = raw_idle_and_freq_residency
-    cpu_ids = get_present_cpus(raw_trace=raw_freq_df)
+    raw_freq_khz_df = raw_idle_and_freq_residency
+    cpu_ids = get_present_cpus(raw_trace=raw_freq_khz_df)
 
-    freq_df_list = []
+    freq_khz_df_list = []
     for cpu_id in cpu_ids:
         curr_cpu_df = calculate_idle_and_freq_residency_activity_for_cpu_bounded(
             cpu_id=cpu_id,
-            cpufreq_khz_cpu=raw_freq_df,
+            cpufreq_khz_cpu=raw_freq_khz_df,
             cpuidle_cpu=None,
             suspend_cpu=None,
             raw_trace_first_ts=ts_start,
@@ -709,10 +709,10 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
         curr_cpu_df = curr_cpu_df[curr_cpu_df["name"] == "cpufreq_khz"]
         curr_cpu_df["ts_end"] = curr_cpu_df["ts"] + curr_cpu_df["dur"]
         curr_cpu_df.reset_index(drop=True, inplace=True)
-        freq_df_list.append(curr_cpu_df)
+        freq_khz_df_list.append(curr_cpu_df)
 
-    freq_df = pd.concat(freq_df_list)
-    freq_df.reset_index(drop=True, inplace=True)
+    freq_khz_df = pd.concat(freq_khz_df_list)
+    freq_khz_df.reset_index(drop=True, inplace=True)
 
     # 03. putting it all together
     if thread_activity_bounded is not None:
@@ -736,7 +736,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
         )
 
     return _compute_thread_slice_energy_power_freq(
-        cpu_power_df, freq_df, thread_df, thread_cluster_df, cluster_map
+        cpu_power_df, freq_khz_df, thread_df, thread_cluster_df, cluster_map
     )
 
 

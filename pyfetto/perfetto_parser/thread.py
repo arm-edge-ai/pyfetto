@@ -350,7 +350,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
         f_mask = rf_cpu == cpu
         freq_ts = rf_ts[f_mask]
-        freq_value = rf_value[f_mask]
+        freq_khz_value = rf_value[f_mask]
 
         # Deduplicate frequency events at the same timestamp (keep last)
         if len(freq_ts) > 0:
@@ -363,7 +363,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                     cpu,
                 )
                 freq_ts = freq_ts[unique_mask]
-                freq_value = freq_value[unique_mask]
+                freq_khz_value = freq_khz_value[unique_mask]
 
         assert len(thread_ts) == len(np.unique(thread_ts)), (
             "Overlapping thread slices ts found in thread_activity"
@@ -401,9 +401,9 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         freq_idx = np.searchsorted(freq_ts, common_ts, side="right") - 1
         valid_freq = freq_idx >= 0
 
-        out_freq = np.full(n, UNKNOWN_FREQ_KHZ, dtype=np.float64)
+        out_freq_khz = np.full(n, UNKNOWN_FREQ_KHZ, dtype=np.float64)
         if np.any(valid_freq):
-            out_freq[valid_freq] = freq_value[freq_idx[valid_freq]]
+            out_freq_khz[valid_freq] = freq_khz_value[freq_idx[valid_freq]]
 
         cluster_int = cluster_to_int[get_cluster(cluster_map, cpu)]
 
@@ -421,11 +421,11 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
         if n_keep > 0:
             kept_dur = dur[keep]
-            kept_freq = out_freq[keep]
+            kept_freq_khz = out_freq_khz[keep]
 
             # Warn about unknown frequencies
             total_dur = kept_dur.sum()
-            unknown_dur = kept_dur[kept_freq == UNKNOWN_FREQ_KHZ].sum()
+            unknown_dur = kept_dur[kept_freq_khz == UNKNOWN_FREQ_KHZ].sum()
             if unknown_dur > 0 and total_dur > 0:
                 logging.warning(
                     "CPU%d: Frequency is unknown for %.2f%% of CPU time",
@@ -445,7 +445,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 (
                     kept_utid,
                     np.full(n_keep, cluster_int, dtype=np.int8),
-                    kept_freq,
+                    kept_freq_khz,
                     kept_dur,
                 )
             )
@@ -949,12 +949,12 @@ def get_thread_time_and_freq_cluster_residency_bounded(
 
     # Add initial frequency information if provided
     if len(initial_freqs) != 0:
-        freq_rows_data = [
+        freq_khz_rows_data = [
             {"ts": ts_start, "cpu": cpu, "value": freq_khz}
             for (cpu, freq_khz) in initial_freqs.items()
             if cpu in present_cpus
         ]
-        freq_rows_msgs = [
+        freq_khz_rows_msgs = [
             f"CPU{cpu} frequency information already exists for ts_start, "
             "overwriting period with initial_freqs"
             for cpu in initial_freqs.keys()
@@ -963,8 +963,8 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         raw_freq_khz = append_df_with_overwrite_check(
             df=raw_freq_khz,
             cols_overwrite_check=["cpu"],
-            rows_data=freq_rows_data,
-            rows_msgs=freq_rows_msgs,
+            rows_data=freq_khz_rows_data,
+            rows_msgs=freq_khz_rows_msgs,
         )
 
     df_summary = calculate_thread_time_and_freq_cluster_residency_bounded(
