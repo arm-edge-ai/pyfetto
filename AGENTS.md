@@ -11,11 +11,6 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests â
 - `Jenkinsfile` â€” canonical CI stages and command lines.
 - `.env.example` â€” required environment variables (Artifactory, visual diff, OpenAI).
 
-## Specs
-
-- Specs do not live in this repo. Look in `~/src/obsidian/projects/specs/` for `pyfetto-*.md` matching the branch or ticket before starting work.
-- Do not create spec files inside this repo.
-
 ## Repo layout (non-obvious bits only)
 
 - `pyfetto/perfetto_parser/` â€” query builders, trace-processing logic, complex analysis, CLI registry.
@@ -29,7 +24,7 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests â
 - Comments explain rationale or non-obvious logic only. Do not narrate the next line.
 - Use explicit unit suffixes in new internal names and DataFrame columns: `*_ns`, `*_khz`, `*_w`, `*_uws`.
 - Keep native units through the internal pipeline; convert to display units only at the graph/output boundary, unless a function documents otherwise.
-- Prefer `dur_*` for internal duration values and columns. Use `duration_*` for public API names where it improves call-site readability.
+- Prefer `dur_*` for duration values and columns. Do not introduce `duration_*` aliases solely for call-site readability.
 - Prefer named arguments for non-trivial calls; give explicit defaults to optional parameters.
 - Prefer returning a single `DataFrame` for new analysis surfaces over `dict[str, DataFrame]` unless there is a strong reason.
 - Do not rename established public APIs opportunistically. Only do so when the task explicitly covers the migration and its ripple effects.
@@ -43,10 +38,13 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests â
 
 ## Testing guidance
 
-See [`tests/README.md`](tests/README.md) for the unit/integration/visual/diff taxonomy, the `--run-diff` two-pass workflow, and the `monkeypatch`-based mocking pattern. Agent-specific rule:
+See [`tests/README.md`](tests/README.md) for the unit/integration/visual/diff taxonomy, the `--run-diff` two-pass workflow, and the `monkeypatch`-based mocking pattern.
 
+- Before running integration tests that use the CLI backend, set `TRACE_PROCESSOR_SHELL` for your local environment.
+- After completing a change set, run both integration paths locally: `uv run pytest --run-integration` and `uv run pytest --run-integration --backend api`.
+- For worktree-based merge request validation, generate the `main` visual baseline in the baseline worktree with `uv run pytest --run-visual`, then run `uv run pytest --run-diff` in the feature-branch worktree.
 - If you change test flags, graph outputs, or setup assumptions, update [`tests/README.md`](tests/README.md) and [`Jenkinsfile`](Jenkinsfile) together.
 
 ## CI notes
 
-See [`Jenkinsfile`](Jenkinsfile) for the exact stages and commands, and [`tests/README.md` Â§ CI Pipeline](tests/README.md#ci-pipeline) for the high-level stage list including the `/tmp/pyfetto-baseline` worktree mechanism used to stage main's visual baseline against the feature branch.
+See [`Jenkinsfile`](Jenkinsfile) for the exact stages and commands, and [`tests/README.md` Â§ CI Pipeline](tests/README.md#ci-pipeline) for the high-level stage list including the baseline-worktree mechanism used to stage main's visual baseline against the feature branch.
