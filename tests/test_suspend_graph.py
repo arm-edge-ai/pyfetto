@@ -5,6 +5,7 @@
 """Tests for suspend state visualisation in create_freq_and_idle_graph."""
 
 import matplotlib
+import matplotlib.pyplot as plt
 import pandas as pd
 
 matplotlib.use("Agg")
@@ -133,3 +134,40 @@ def test_suspend_saves_png(tmp_path):
     )
     pngs = list(tmp_path.glob("*.png"))
     assert len(pngs) == 1, f"Expected 1 PNG, got {len(pngs)}: {pngs}"
+
+
+def test_shallower_idle_states_are_lighter():
+    """Shallower idle states should render lighter than deeper ones."""
+    breakdown = pd.DataFrame(
+        [
+            {"name": "cpufreq_khz", "value": 1200000, "dur_s": 5.0, "cpu_id": 0},
+            {"name": "cpufreq_khz", "value": 1800000, "dur_s": 5.0, "cpu_id": 0},
+            {"name": "cpuidle", "value": 0, "dur_s": 1.0, "cpu_id": 0},
+            {"name": "cpuidle", "value": 4, "dur_s": 1.0, "cpu_id": 0},
+        ]
+    )
+
+    create_freq_and_idle_graph(
+        breakdown,
+        {"Cortex-A55": [0]},
+        freq_ranges_mhz=[(1200, 1800)],
+        show_idle=True,
+        hide_plot=True,
+        savepath=None,
+    )
+
+    main_ax = plt.gcf().axes[0]
+    idle_patches = sorted(
+        [
+            patch
+            for patch in main_ax.patches
+            if patch.get_width() < 0.3 and patch.get_height() > 0
+        ],
+        key=lambda patch: patch.get_y(),
+    )
+
+    assert len(idle_patches) == 2
+    shallow_brightness = sum(idle_patches[0].get_facecolor()[:3])
+    deep_brightness = sum(idle_patches[1].get_facecolor()[:3])
+
+    assert shallow_brightness > deep_brightness
