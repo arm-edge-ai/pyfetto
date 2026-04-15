@@ -396,7 +396,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
             safe_idx = np.maximum(thread_idx, 0)
             valid_thread &= common_ts < thread_ts_end[safe_idx]
 
-        # Map frequency via searchsorted (replaces freq_khz .loc[] + ffill)
+        # Map frequency via searchsorted (replaces freq .loc[] + ffill)
         freq_idx = np.searchsorted(freq_ts, common_ts, side="right") - 1
         valid_freq = freq_idx >= 0
 
@@ -936,7 +936,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
             ],
         )
 
-    # Find present CPUs — derive from already-fetched frequency data to avoid
+    # Find present CPUs — derive from already-fetched freq data to avoid
     # expensive full ftrace_event scan
     present_cpus = sorted(set(raw_freq_khz["cpu"]))
 

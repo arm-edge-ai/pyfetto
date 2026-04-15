@@ -19,9 +19,8 @@ from pyfetto.perfetto_parser.utils import (
 )
 from pyfetto.perfetto_parser.cli_registry import cli_function
 
-# Sentinel value assigned by the state machine when CPU frequency in kHz is
-# indeterminate (e.g. trace starts mid-execution, or back-from-idle with no
-# prior frequency event).
+# Sentinel value assigned by the state machine when CPU frequency is indeterminate
+# (e.g. trace starts mid-execution, or back-from-idle with no prior freq event).
 UNKNOWN_FREQ_VALUE = -1.0
 # ---------------------------------------------------------------------------
 # --- Transform (pure DataFrame logic) ---
@@ -333,7 +332,7 @@ def prepare_activity_breakdown_for_cores(
 
     Returns:
         DataFrame with:
-          - index = state (frequency in kHz or idle state)
+          - index = state (freq or idle state)
           - columns = MultiIndex (cluster, CPUx or type)
           - values = percentage of total time per state per CPU column
             (each CPU column sums to ~100 across all rows)
@@ -440,7 +439,7 @@ def prepare_activity_breakdown_for_cores(
     if not dfs_by_type:
         return pd.DataFrame()
 
-    # Stack frequency / idle / suspend vertically
+    # Stack freq / idle / suspend vertically
     result = pd.concat(dfs_by_type, axis=0)
 
     # Column-wise normalisation to percentages - number type excludes 'type', and 'state' is not a col
@@ -534,7 +533,7 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
         if this parameter is set to True. Otherwise, it will sort using trace B's duration.
 
     It returns a DataFrame with the following columns:
-        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about frequency or idle
+        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
         dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
         dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
@@ -760,7 +759,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
 
         The function returns a Pandas DataFrame.
         Each row of the dataframe contains the following information:
-          name: "cpufreq_khz"/"cpuidle" - identifies if this information is about frequency or idle
+          name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
           value: float - the value of the frequency or the idle state
           dur_s: float - the period of time (in seconds) the trace spent in this frequency or idle state
           cpu_id: int - the id of the core
@@ -878,7 +877,7 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
         if this parameter is set to True. Otherwise, it will sort using trace B's duration.
 
     It returns a DataFrame with the following columns:
-        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about frequency or idle
+        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
         dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
         dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
@@ -973,7 +972,7 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
 
     It returns a dictionary which consists of dataframes, each one corresponding to one cluster.
     Each dataframe consists of the following columns:
-        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about frequency or idle
+        name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
         dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
         dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state

@@ -116,6 +116,8 @@ def get_freq_ranges_mhz(
         freq_scaling_khz = pd.Series(df.loc[(df.cluster_id == cluster_id), "freq_khz"])
         freq_max_khz = int(freq_scaling_khz.max())
         freq_min_khz = int(freq_scaling_khz.min())
+        # Perfetto stores frequencies in kHz; convert to MHz using exact
+        # float division to match the thread residency pipeline.
         freq_ranges_mhz.append((freq_min_khz / 1000.0, freq_max_khz / 1000.0))
 
     return freq_ranges_mhz

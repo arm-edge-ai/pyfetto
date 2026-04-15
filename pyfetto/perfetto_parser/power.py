@@ -390,7 +390,7 @@ def _compute_thread_slice_energy_power_freq(
     pw_ts = cpu_power_df["ts"].values
     pw_ts_end = cpu_power_df["ts_end"].values
 
-    # Pre-filter frequency data in kHz: drop "Unknown" values, ensure numeric
+    # Pre-filter freq data: drop "Unknown" values, ensure numeric
     freq_clean = freq_khz_df[freq_khz_df["value"] != "Unknown"].copy()
     freq_clean["value"] = freq_clean["value"].astype(float)
 
@@ -422,7 +422,7 @@ def _compute_thread_slice_energy_power_freq(
             )
             energy_wns_arr[indices] = energy_wns
 
-        # Max frequency in kHz: overlap thread slices with this CPU's frequency data
+        # Max frequency in kHz: overlap thread slices with this CPU's freq data
         cpu_freq = freq_clean[freq_clean["cpu"] == cpu].sort_values("ts")
         if not cpu_freq.empty:
             max_freq_khz = _overlap_max(
@@ -658,7 +658,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
               cluster = which cluster this slice ran on.
     """
 
-    # Fetch raw idle+frequency data once, reused by power and OPP calculations
+    # Fetch raw idle+freq data once, reused by power and OPP calculations
     if raw_idle_and_freq_residency is None:
         raw_idle_and_freq_residency = get_raw_idle_and_freq_residency_info(
             trace_filename, trace_processor=trace_processor

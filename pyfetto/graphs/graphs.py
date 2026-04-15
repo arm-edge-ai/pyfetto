@@ -440,7 +440,7 @@ def create_freq_and_idle_graph(
         else:
             unknown_freq_data = None
 
-        # Always strip unknown frequency from main data to prevent palette misalignment
+        # Always strip unknown freq from main data to prevent palette misalignment
         if not freq_data.empty and UNKNOWN_FREQ_VALUE in freq_data.index:
             freq_data = freq_data.drop(UNKNOWN_FREQ_VALUE)
 
@@ -519,7 +519,7 @@ def create_freq_and_idle_graph(
                     if isinstance(state, int) and state < 1000
                 ]  # adding `state < 1000` for basic error handling, although we should remove it later
 
-        # Sort out frequency colour maps
+        # sort out freq colour maps
 
         all_possible_ticks = [x * 1000 for x in range(freq_min_mhz, freq_max_mhz + 1)]
         full_palette = sns.color_palette("coolwarm", len(all_possible_ticks))
@@ -570,7 +570,7 @@ def create_freq_and_idle_graph(
 
         freq_data.div(100.0).plot.bar(stacked=True, ax=ax, width=0.7, color=opp_palette)
 
-        # Plot idle data directly above frequency data with a different colour palette
+        # Plot idle data directly above freq data with a different colour palette
         if show_idle and not idle_data.empty:
             n_idle_states = len(idle_states)
             lightest_color = 0  # Higher number = darker lightest color
@@ -603,7 +603,7 @@ def create_freq_and_idle_graph(
 
                 cumulative_idle_height = cumulative_idle_height + state_data
 
-        # Plot suspend data on top of idle (or frequency if idle not shown)
+        # Plot suspend data on top of idle (or freq if idle not shown)
         if show_suspend and suspend_data.empty:
             logging.warning(
                 "show_suspend=True but no suspend data found for cluster %s", c
@@ -625,7 +625,7 @@ def create_freq_and_idle_graph(
                 label="suspend",
             )
 
-        # Plot unknown frequency on top of everything (same width as idle/suspend)
+        # Plot unknown freq on top of everything (same width as idle/suspend)
         if has_unknown_freq:
             # Determine bottom: stack on top of the highest existing layer
             if show_suspend and not suspend_data.empty:
@@ -1677,7 +1677,7 @@ def create_thread_freq_summary_graph(
     for cluster, present_freqs_khz, range_freqs_khz in zip(
         cluster_seq, cluster_freqs, freq_ranges_khz
     ):
-        # Exclude unknown frequency from the colour bar range
+        # Exclude unknown freq from the colour bar range
         known_present_khz = [f for f in present_freqs_khz if f != UNKNOWN_FREQ_VALUE]
         if range_freqs_khz is None:
             freq_list_khz = known_present_khz
@@ -2187,9 +2187,7 @@ def _create_comparison_chart_helper(
     :save_filename: (default: "comparison_savefile") The name of the file (without extension) being saved.
     :hide_plot: (Optional) If False (default), display plot interactively. If True, only save to file.
     """
-    # separate_category_plotting is False by default and is currently only
-    # passed in as True from create_freq_and_idle_comparison_graph to create a
-    # frequency/idle residency comparison chart.
+    # separate_category_plotting is False by default and currently is only passed in as True from create_freq_and_idle_comparison_graph to create a freq/idle residency comparison chart
     if separate_category_plotting:
         if freq_comparison_df is None or value_tick_labels_dict is None:
             logging.error(
