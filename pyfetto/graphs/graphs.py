@@ -440,7 +440,7 @@ def create_freq_and_idle_graph(
         else:
             unknown_freq_data = None
 
-        # Always strip unknown freq from main data to prevent palette misalignment
+        # Always strip unknown frequency from main data to prevent palette misalignment
         if not freq_data.empty and UNKNOWN_FREQ_VALUE in freq_data.index:
             freq_data = freq_data.drop(UNKNOWN_FREQ_VALUE)
 
@@ -519,7 +519,7 @@ def create_freq_and_idle_graph(
                     if isinstance(state, int) and state < 1000
                 ]  # adding `state < 1000` for basic error handling, although we should remove it later
 
-        # sort out freq colour maps
+        # Sort out frequency colour maps
 
         all_possible_ticks = [x * 1000 for x in range(freq_min_mhz, freq_max_mhz + 1)]
         full_palette = sns.color_palette("coolwarm", len(all_possible_ticks))
@@ -570,7 +570,7 @@ def create_freq_and_idle_graph(
 
         freq_data.div(100.0).plot.bar(stacked=True, ax=ax, width=0.7, color=opp_palette)
 
-        # Plot idle data directly above freq data with a different colour palette
+        # Plot idle data directly above frequency data with a different colour palette
         if show_idle and not idle_data.empty:
             n_idle_states = len(idle_states)
             lightest_color = 0  # Higher number = darker lightest color
@@ -603,7 +603,7 @@ def create_freq_and_idle_graph(
 
                 cumulative_idle_height = cumulative_idle_height + state_data
 
-        # Plot suspend data on top of idle (or freq if idle not shown)
+        # Plot suspend data on top of idle (or frequency if idle not shown)
         if show_suspend and suspend_data.empty:
             logging.warning(
                 "show_suspend=True but no suspend data found for cluster %s", c
@@ -625,7 +625,7 @@ def create_freq_and_idle_graph(
                 label="suspend",
             )
 
-        # Plot unknown freq on top of everything (same width as idle/suspend)
+        # Plot unknown frequency on top of everything (same width as idle/suspend)
         if has_unknown_freq:
             # Determine bottom: stack on top of the highest existing layer
             if show_suspend and not suspend_data.empty:
@@ -1313,9 +1313,8 @@ def create_thread_freq_summary_graph(
 
     # Report unknown frequencies (kept for diagnostics, no longer filtered)
     active_dur = sum(df_input["dur_ms"])
-    unknown_freq_khz = UNKNOWN_FREQ_VALUE * 1e3
     unknown_active_dur = sum(
-        df_input[df_input["freq_khz"] == unknown_freq_khz]["dur_ms"]
+        df_input[df_input["freq_khz"] == UNKNOWN_FREQ_VALUE]["dur_ms"]
     )
     unknown_perc = unknown_active_dur / active_dur * 100.0
     if unknown_perc == 100.0:
@@ -1458,11 +1457,11 @@ def create_thread_freq_summary_graph(
         for cluster_name, freqs_khz in zip(cluster_map.keys(), cluster_freqs):
             # Sort known freqs first, unknown last (so unknown gets top of cumsum)
             if show_unknown_freq:
-                sorted_freqs_khz = [f for f in freqs_khz if f != unknown_freq_khz] + [
-                    f for f in freqs_khz if f == unknown_freq_khz
+                sorted_freqs_khz = [f for f in freqs_khz if f != UNKNOWN_FREQ_VALUE] + [
+                    f for f in freqs_khz if f == UNKNOWN_FREQ_VALUE
                 ]
             else:
-                sorted_freqs_khz = [f for f in freqs_khz if f != unknown_freq_khz]
+                sorted_freqs_khz = [f for f in freqs_khz if f != UNKNOWN_FREQ_VALUE]
             for freq_khz in sorted_freqs_khz:
                 t_df_freq_iter = t_df_thread_iter[
                     (t_df_thread_iter["cluster"] == cluster_name)
@@ -1558,7 +1557,7 @@ def create_thread_freq_summary_graph(
     def select_color(
         val: float, max_: float, min_: float, cmap: Colormap
     ) -> str | tuple:
-        if val == unknown_freq_khz:
+        if val == UNKNOWN_FREQ_VALUE:
             return UNKNOWN_FREQ_COLOUR
         if max_ == min_:
             return cmap(1.0)
@@ -1596,10 +1595,10 @@ def create_thread_freq_summary_graph(
                 range_min, range_max = (0, 0)
 
         # Unknown freq first (largest cumsum = tallest bar, acts as background)
-        if show_unknown_freq and unknown_freq_khz in _freqs_khz:
+        if show_unknown_freq and UNKNOWN_FREQ_VALUE in _freqs_khz:
             pdf = df_plot[
                 (df_plot["cluster"] == _cluster)
-                & (df_plot["freq_khz"] == unknown_freq_khz)
+                & (df_plot["freq_khz"] == UNKNOWN_FREQ_VALUE)
             ].reset_index()
             if not landscape:
                 sns.barplot(
@@ -1630,7 +1629,7 @@ def create_thread_freq_summary_graph(
 
         # Known freqs painted on top (ascending cumsum, each covers the previous)
         for _freq_khz in _freqs_khz:
-            if _freq_khz == unknown_freq_khz:
+            if _freq_khz == UNKNOWN_FREQ_VALUE:
                 continue
             pdf = df_plot[
                 (df_plot["cluster"] == _cluster) & (df_plot["freq_khz"] == _freq_khz)
@@ -1678,8 +1677,8 @@ def create_thread_freq_summary_graph(
     for cluster, present_freqs_khz, range_freqs_khz in zip(
         cluster_seq, cluster_freqs, freq_ranges_khz
     ):
-        # Exclude unknown freq from colorbar range
-        known_present_khz = [f for f in present_freqs_khz if f != unknown_freq_khz]
+        # Exclude unknown frequency from the colour bar range
+        known_present_khz = [f for f in present_freqs_khz if f != UNKNOWN_FREQ_VALUE]
         if range_freqs_khz is None:
             freq_list_khz = known_present_khz
         else:
@@ -2188,7 +2187,9 @@ def _create_comparison_chart_helper(
     :save_filename: (default: "comparison_savefile") The name of the file (without extension) being saved.
     :hide_plot: (Optional) If False (default), display plot interactively. If True, only save to file.
     """
-    # separate_category_plotting is False by default and currently is only passed in as True from create_freq_and_idle_comparison_graph to create a freq/idle residency comparison chart
+    # separate_category_plotting is False by default and is currently only
+    # passed in as True from create_freq_and_idle_comparison_graph to create a
+    # frequency/idle residency comparison chart.
     if separate_category_plotting:
         if freq_comparison_df is None or value_tick_labels_dict is None:
             logging.error(

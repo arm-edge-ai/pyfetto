@@ -11,6 +11,7 @@ from perfetto.trace_processor import TraceProcessor
 
 from pyfetto.perfetto_parser.query_runner import run_query
 import pyfetto.perfetto_parser.query_bank as qb
+from pyfetto.perfetto_parser.idle_freq import UNKNOWN_FREQ_VALUE
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
@@ -313,8 +314,6 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
       dur_ms: float64, the time spent in this state in milliseconds.
     """
 
-    UNKNOWN_FREQ_KHZ = -1.0 * 1e3  # sentinel for unknown frequency in kHz
-
     # Pre-extract columns as numpy arrays (avoids repeated DataFrame filtering)
     rt_cpu = raw_thread["cpu"].to_numpy()
     rt_ts = raw_thread["ts"].to_numpy(dtype=np.int64)
@@ -397,11 +396,11 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
             safe_idx = np.maximum(thread_idx, 0)
             valid_thread &= common_ts < thread_ts_end[safe_idx]
 
-        # Map frequency via searchsorted (replaces freq .loc[] + ffill)
+        # Map frequency via searchsorted (replaces freq_khz .loc[] + ffill)
         freq_idx = np.searchsorted(freq_ts, common_ts, side="right") - 1
         valid_freq = freq_idx >= 0
 
-        out_freq_khz = np.full(n, UNKNOWN_FREQ_KHZ, dtype=np.float64)
+        out_freq_khz = np.full(n, UNKNOWN_FREQ_VALUE, dtype=np.float64)
         if np.any(valid_freq):
             out_freq_khz[valid_freq] = freq_khz_value[freq_idx[valid_freq]]
 
@@ -425,7 +424,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
             # Warn about unknown frequencies
             total_dur = kept_dur.sum()
-            unknown_dur = kept_dur[kept_freq_khz == UNKNOWN_FREQ_KHZ].sum()
+            unknown_dur = kept_dur[kept_freq_khz == UNKNOWN_FREQ_VALUE].sum()
             if unknown_dur > 0 and total_dur > 0:
                 logging.warning(
                     "CPU%d: Frequency is unknown for %.2f%% of CPU time",
