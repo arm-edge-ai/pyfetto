@@ -48,9 +48,9 @@ def _make_thread_sched_out_samples(entries):
     return pd.DataFrame(entries, columns=["ts", "cpu", "utid", "thread_name"])
 
 
-def _make_freq_samples(entries):
-    """entries: list of (ts, cpu, freq)"""
-    return pd.DataFrame(entries, columns=["ts", "cpu", "freq"])
+def _make_freq_khz_samples(entries):
+    """entries: list of (ts, cpu, freq_khz)"""
+    return pd.DataFrame(entries, columns=["ts", "cpu", "freq_khz"])
 
 
 class TestGetPerThreadIpc:
@@ -85,47 +85,47 @@ class TestGetPerThreadIpc:
                 (300, 4, 1, "render"),
             ]
         )
-        freq = _make_freq_samples(
+        freq_khz = _make_freq_khz_samples(
             [
                 (90, 0, 1000000),
                 (90, 4, 2000000),
             ]
         )
-        return pmu, durations, sched, freq
+        return pmu, durations, sched, freq_khz
 
-    @patch("pyfetto.perfetto_parser.perf._get_freq_samples")
+    @patch("pyfetto.perfetto_parser.perf._get_freq_khz_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_sched_out_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_durations")
     @patch("pyfetto.perfetto_parser.perf._get_pmu_samples")
     def test_returns_dataframe_with_expected_columns(
         self, mock_pmu, mock_dur, mock_sched, mock_freq
     ):
-        pmu, dur, sched, freq = self._build_mock_data()
+        pmu, dur, sched, freq_khz = self._build_mock_data()
         mock_pmu.return_value = pmu
         mock_dur.return_value = dur
         mock_sched.return_value = sched
-        mock_freq.return_value = freq
+        mock_freq.return_value = freq_khz
 
         result = get_per_thread_ipc(
             "fake_trace", CLUSTER_MAP, num_threads=2, epsilon=0.1
         )
 
         assert isinstance(result, pd.DataFrame)
-        expected_cols = {"ts", "cpu", "IPC", "freq", "thread_name", "cluster"}
+        expected_cols = {"ts", "cpu", "IPC", "freq_khz", "thread_name", "cluster"}
         assert set(result.columns) == expected_cols
 
-    @patch("pyfetto.perfetto_parser.perf._get_freq_samples")
+    @patch("pyfetto.perfetto_parser.perf._get_freq_khz_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_sched_out_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_durations")
     @patch("pyfetto.perfetto_parser.perf._get_pmu_samples")
     def test_ipc_values_are_rounded_to_epsilon(
         self, mock_pmu, mock_dur, mock_sched, mock_freq
     ):
-        pmu, dur, sched, freq = self._build_mock_data()
+        pmu, dur, sched, freq_khz = self._build_mock_data()
         mock_pmu.return_value = pmu
         mock_dur.return_value = dur
         mock_sched.return_value = sched
-        mock_freq.return_value = freq
+        mock_freq.return_value = freq_khz
         epsilon = 0.5
 
         result = get_per_thread_ipc(
@@ -136,18 +136,18 @@ class TestGetPerThreadIpc:
             remainders = result["IPC"] % epsilon
             assert all(np.isclose(remainders, 0) | np.isclose(remainders, epsilon))
 
-    @patch("pyfetto.perfetto_parser.perf._get_freq_samples")
+    @patch("pyfetto.perfetto_parser.perf._get_freq_khz_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_sched_out_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_durations")
     @patch("pyfetto.perfetto_parser.perf._get_pmu_samples")
     def test_cluster_assignment_matches_cluster_map(
         self, mock_pmu, mock_dur, mock_sched, mock_freq
     ):
-        pmu, dur, sched, freq = self._build_mock_data()
+        pmu, dur, sched, freq_khz = self._build_mock_data()
         mock_pmu.return_value = pmu
         mock_dur.return_value = dur
         mock_sched.return_value = sched
-        mock_freq.return_value = freq
+        mock_freq.return_value = freq_khz
 
         result = get_per_thread_ipc(
             "fake_trace", CLUSTER_MAP, num_threads=2, epsilon=0.1
@@ -159,16 +159,16 @@ class TestGetPerThreadIpc:
                 cluster = row["cluster"]
                 assert cpu in CLUSTER_MAP[cluster], f"cpu {cpu} not in {cluster}"
 
-    @patch("pyfetto.perfetto_parser.perf._get_freq_samples")
+    @patch("pyfetto.perfetto_parser.perf._get_freq_khz_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_sched_out_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_durations")
     @patch("pyfetto.perfetto_parser.perf._get_pmu_samples")
     def test_only_top_threads_included(self, mock_pmu, mock_dur, mock_sched, mock_freq):
-        pmu, dur, sched, freq = self._build_mock_data()
+        pmu, dur, sched, freq_khz = self._build_mock_data()
         mock_pmu.return_value = pmu
         mock_dur.return_value = dur
         mock_sched.return_value = sched
-        mock_freq.return_value = freq
+        mock_freq.return_value = freq_khz
 
         result = get_per_thread_ipc(
             "fake_trace", CLUSTER_MAP, num_threads=1, epsilon=0.1
@@ -177,16 +177,16 @@ class TestGetPerThreadIpc:
         if not result.empty:
             assert set(result["thread_name"].unique()) == {"render"}
 
-    @patch("pyfetto.perfetto_parser.perf._get_freq_samples")
+    @patch("pyfetto.perfetto_parser.perf._get_freq_khz_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_sched_out_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_durations")
     @patch("pyfetto.perfetto_parser.perf._get_pmu_samples")
     def test_no_nan_values_in_result(self, mock_pmu, mock_dur, mock_sched, mock_freq):
-        pmu, dur, sched, freq = self._build_mock_data()
+        pmu, dur, sched, freq_khz = self._build_mock_data()
         mock_pmu.return_value = pmu
         mock_dur.return_value = dur
         mock_sched.return_value = sched
-        mock_freq.return_value = freq
+        mock_freq.return_value = freq_khz
 
         result = get_per_thread_ipc(
             "fake_trace", CLUSTER_MAP, num_threads=2, epsilon=0.1
@@ -194,17 +194,17 @@ class TestGetPerThreadIpc:
 
         assert not result.isna().any().any(), "Result should not contain NaN values"
 
-    @patch("pyfetto.perfetto_parser.perf._get_freq_samples")
+    @patch("pyfetto.perfetto_parser.perf._get_freq_khz_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_sched_out_samples")
     @patch("pyfetto.perfetto_parser.perf._get_thread_durations")
     @patch("pyfetto.perfetto_parser.perf._get_pmu_samples")
     def test_ipc_is_positive(self, mock_pmu, mock_dur, mock_sched, mock_freq):
         """IPC should be positive when INST_RETIRED and CPU_CYCLES are monotonically increasing."""
-        pmu, dur, sched, freq = self._build_mock_data()
+        pmu, dur, sched, freq_khz = self._build_mock_data()
         mock_pmu.return_value = pmu
         mock_dur.return_value = dur
         mock_sched.return_value = sched
-        mock_freq.return_value = freq
+        mock_freq.return_value = freq_khz
 
         result = get_per_thread_ipc(
             "fake_trace", CLUSTER_MAP, num_threads=2, epsilon=0.1

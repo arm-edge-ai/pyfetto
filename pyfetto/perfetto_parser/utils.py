@@ -177,7 +177,7 @@ def resolve_marker_timestamps(
     return int(df["ts"].iloc[0]), int(df["ts"].iloc[-1])
 
 
-def fetch_cpufreq_counter(
+def fetch_cpufreq_khz_counter(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
     ts_start: int | None = None,
@@ -225,15 +225,15 @@ def fetch_cpuidle_counter(
     return run_query(trace_filename, query, trace_processor=trace_processor)
 
 
-def fetch_cpufreq_and_cpuidle_counters(
+def fetch_cpufreq_khz_and_cpuidle_counters(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Fetch both cpufreq and cpuidle counter events in a single query.
+    """Fetch both cpufreq (returned as cpufreq_khz) and cpuidle counter events in a single query.
 
-    Returns (cpufreq_df, cpuidle_df) tuple with columns ts, cpu, value each.
+    Returns (cpufreq_khz_df, cpuidle_df) tuple with columns ts, cpu, value each.
 
     When both ts_start and ts_end are provided, the SQL query filters at the
     database level and includes the last event per CPU per counter type before
@@ -254,9 +254,11 @@ def fetch_cpufreq_and_cpuidle_counters(
         query,
         trace_processor=trace_processor,
     )
-    cpufreq_df = combined.loc[combined["name"] == "cpufreq", ["ts", "cpu", "value"]]
+    cpufreq_khz_df = combined.loc[
+        combined["name"] == "cpufreq_khz", ["ts", "cpu", "value"]
+    ]
     cpuidle_df = combined.loc[combined["name"] == "cpuidle", ["ts", "cpu", "value"]]
-    return cpufreq_df.reset_index(drop=True), cpuidle_df.reset_index(drop=True)
+    return cpufreq_khz_df.reset_index(drop=True), cpuidle_df.reset_index(drop=True)
 
 
 def bound_dataframe(

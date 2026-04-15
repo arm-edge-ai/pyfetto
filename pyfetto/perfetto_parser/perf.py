@@ -12,9 +12,9 @@ from pyfetto.perfetto_parser.query_runner import run_query
 import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
-    fetch_cpufreq_counter,
+    fetch_cpufreq_khz_counter,
     fetch_cpuidle_counter,
-    fetch_cpufreq_and_cpuidle_counters,
+    fetch_cpufreq_khz_and_cpuidle_counters,
     resolve_timestamps,
 )
 from pyfetto.perfetto_parser.cli_registry import cli_function
@@ -31,19 +31,19 @@ def _get_pmu_samples(
 
 
 # Returns the sampled frequency of each cpu, at a certain timestamp
-def _get_freq_samples(
+def _get_freq_khz_samples(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> pd.DataFrame:
-    df = fetch_cpufreq_counter(
+    df = fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor=trace_processor,
         ts_start=ts_start,
         ts_end=ts_end,
     )
-    return df.rename(columns={"value": "freq"})
+    return df.rename(columns={"value": "freq_khz"})
 
 
 # Returns all thread utids and names, along with the total time they ran
@@ -161,20 +161,22 @@ def _prepare_utility_dfs(
 
 
 def _add_frequency_information(
-    freq_samples: pd.DataFrame,
+    freq_khz_samples: pd.DataFrame,
     pmu_thread_samples: pd.DataFrame,
     top_thread_utids: pd.Series,
 ) -> pd.DataFrame:
     """Merge frequency data with PMU thread samples and filter to top threads.
 
-    :freq_samples: CPU frequency samples DataFrame.
+    :freq_khz_samples: CPU frequency samples DataFrame in kHz.
     :pmu_thread_samples: Merged PMU + thread samples DataFrame.
     :top_thread_utids: Series of utids for the top threads.
     :returns: Filtered DataFrame with frequency information added.
     """
-    freq_samples = freq_samples.sort_values(["ts", "cpu"]).reset_index(drop=True)
+    freq_khz_samples = freq_khz_samples.sort_values(["ts", "cpu"]).reset_index(
+        drop=True
+    )
     merged_freq_samples = pd.merge_asof(
-        pmu_thread_samples, freq_samples, on="ts", by="cpu"
+        pmu_thread_samples, freq_khz_samples, on="ts", by="cpu"
     )
 
     return (
@@ -191,17 +193,17 @@ def _calculate_ipc(
 ) -> pd.DataFrame:
     """Calculate per-sample IPC from merged PMU + frequency data.
 
-    :df: DataFrame with INST_RETIRED, CPU_CYCLES, freq, thread_name columns.
+    :df: DataFrame with INST_RETIRED, CPU_CYCLES, freq_khz, thread_name columns.
     :cluster_map: Dict describing which cpus correspond to which cluster.
     :epsilon: Rounding granularity for IPC values.
-    :returns: DataFrame with ts, cpu, IPC, freq, thread_name, cluster columns.
+    :returns: DataFrame with ts, cpu, IPC, freq_khz, thread_name, cluster columns.
     """
     delta = df.copy()
     delta["DELTA_INST"] = delta.groupby("cpu")["INST_RETIRED"].diff()
     delta["DELTA_CPU_CYCLES"] = delta.groupby("cpu")["CPU_CYCLES"].diff()
     delta["IPC"] = delta["DELTA_INST"] / delta["DELTA_CPU_CYCLES"]
     ipc = (
-        delta[["ts", "cpu", "IPC", "freq", "thread_name"]]
+        delta[["ts", "cpu", "IPC", "freq_khz", "thread_name"]]
         .dropna()
         .reset_index(drop=True)
     )
@@ -351,7 +353,7 @@ def _compute_utility_activity(
 
 
 def _compute_throughput_activity(
-    raw_freq_df: pd.DataFrame,
+    raw_freq_khz_df: pd.DataFrame,
     raw_idle_df: pd.DataFrame,
     raw_inst_df: pd.DataFrame,
     present_cpus: list[int],
@@ -360,7 +362,7 @@ def _compute_throughput_activity(
 ) -> pd.DataFrame:
     """Compute throughput activity from raw DataFrames.
 
-    :raw_freq_df: CPU frequency counter DataFrame.
+    :raw_freq_khz_df: CPU frequency counter DataFrame.
     :raw_idle_df: CPU idle counter DataFrame.
     :raw_inst_df: Instruction retired PMU DataFrame.
     :present_cpus: Sorted list of present CPU IDs.
@@ -401,7 +403,7 @@ def _compute_throughput_activity(
 
         return out_df
 
-    split_freq_df = format_by_cpus(raw_freq_df, present_cpus)
+    split_freq_df = format_by_cpus(raw_freq_khz_df, present_cpus)
     split_idle_df = format_by_cpus(raw_idle_df, present_cpus)
     split_inst_df = format_by_cpus(raw_inst_df, present_cpus)
 
@@ -487,7 +489,7 @@ def _compute_throughput_activity(
             index=index,
             columns=[
                 "dur",
-                "freq",
+                "freq_khz",
                 "idle",
                 "fcycl",
                 "fcycl_sum",
@@ -499,7 +501,7 @@ def _compute_throughput_activity(
                 "mips",
             ],
         )
-        working_df["freq"] = trun_freq_df[f"{cpu}"]
+        working_df["freq_khz"] = trun_freq_df[f"{cpu}"]
         working_df["idle"] = trun_idle_df[f"{cpu}"].apply(
             lambda state: 1 if state == 4294967295 else 0
         )  # 4294967295: on, 1 & 0: off
@@ -524,7 +526,7 @@ def _compute_throughput_activity(
 
         # Calculate "fake" cycles at every interval
         working_df["fcycl"] = (
-            working_df["dur"] * working_df["freq"] * working_df["idle"] * 1e-6
+            working_df["dur"] * working_df["freq_khz"] * working_df["idle"] * 1e-6
         )
         working_df["fcycl"] = working_df["fcycl"].astype("float64")
         working_df["fcycl"] = working_df["fcycl"].round(0)
@@ -953,13 +955,13 @@ def get_cpu_throughput_activity(
     """
 
     # Query for necessary data and check — single combined query for both
-    raw_freq_df, raw_idle_df = fetch_cpufreq_and_cpuidle_counters(
+    raw_freq_khz_df, raw_idle_df = fetch_cpufreq_khz_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
         ts_start=ts_start,
         ts_end=ts_end,
     )
-    assert raw_freq_df.index.size > 0, (
+    assert raw_freq_khz_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
     )
     assert raw_idle_df.index.size > 0, (
@@ -993,10 +995,10 @@ def get_cpu_throughput_activity(
 
     # Split into cores — derive from already-fetched data to avoid
     # expensive full ftrace_event scan
-    present_cpus = sorted(set(raw_freq_df["cpu"]) | set(raw_idle_df["cpu"]))
+    present_cpus = sorted(set(raw_freq_khz_df["cpu"]) | set(raw_idle_df["cpu"]))
 
     return _compute_throughput_activity(
-        raw_freq_df, raw_idle_df, raw_inst_df, present_cpus, ts_start, ts_end
+        raw_freq_khz_df, raw_idle_df, raw_inst_df, present_cpus, ts_start, ts_end
     )
 
 
@@ -1015,13 +1017,15 @@ def get_per_thread_ipc(
     thread_samples = _get_thread_sched_out_samples(
         trace_filename, trace_processor=trace_processor
     )
-    freq_samples = _get_freq_samples(trace_filename, trace_processor=trace_processor)
+    freq_khz_samples = _get_freq_khz_samples(
+        trace_filename, trace_processor=trace_processor
+    )
     top_threads = _get_top_threads(thread_durations, num_threads)
     top_thread_utids = _get_top_thread_utids(top_threads, thread_durations)
     merged_pmu_thread_samples = _merge_pmus_and_thread_samples(
         pmu_samples, thread_samples
     )
     merged_freq_samples = _add_frequency_information(
-        freq_samples, merged_pmu_thread_samples, top_thread_utids
+        freq_khz_samples, merged_pmu_thread_samples, top_thread_utids
     )
     return _calculate_ipc(merged_freq_samples, cluster_map, epsilon)

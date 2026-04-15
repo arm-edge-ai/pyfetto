@@ -21,14 +21,14 @@ from pyfetto.perfetto_parser.thread import (  # noqa: F401
     _compute_thread_cluster_residency,
 )
 from pyfetto.perfetto_parser.utils import (  # noqa: F401
-    fetch_cpufreq_counter as _fetch_cpufreq_counter,
+    fetch_cpufreq_khz_counter as _fetch_cpufreq_khz_counter,
 )
 from pyfetto.perfetto_parser.idle_freq import (  # noqa: F401
     _compute_per_cpu_breakdown,
     build_trace_single_dfs,
 )
 from pyfetto.perfetto_parser.perf import (  # noqa: F401
-    _get_freq_samples,
+    _get_freq_khz_samples,
     _get_pmu_samples,
     _get_top_threads,
     _get_top_thread_utids,

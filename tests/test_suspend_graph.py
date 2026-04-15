@@ -16,7 +16,7 @@ CLUSTER_MAP = {
     "Cortex-A78": [2, 3],
 }
 
-FREQ_RANGES = [(1200, 1800), (2000, 2400)]
+FREQ_RANGES_MHZ = [(1200, 1800), (2000, 2400)]
 
 
 def _make_per_cpu_data(cpu_ids, include_suspend=True, include_idle=True):
@@ -29,8 +29,15 @@ def _make_per_cpu_data(cpu_ids, include_suspend=True, include_idle=True):
     }
     rows = []
     for cpu in cpu_ids:
-        for freq in freqs[cpu]:
-            rows.append({"name": "cpufreq", "value": freq, "dur_s": 5.0, "cpu_id": cpu})
+        for freq_khz in freqs[cpu]:
+            rows.append(
+                {
+                    "name": "cpufreq_khz",
+                    "value": freq_khz,
+                    "dur_s": 5.0,
+                    "cpu_id": cpu,
+                }
+            )
         if include_idle:
             rows.append({"name": "cpuidle", "value": 1, "dur_s": 1.0, "cpu_id": cpu})
         if include_suspend:
@@ -48,7 +55,7 @@ def test_suspend_with_idle():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES,
+        freq_ranges_mhz=FREQ_RANGES_MHZ,
         show_idle=True,
         show_suspend=True,
         hide_plot=True,
@@ -62,7 +69,7 @@ def test_suspend_without_idle():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES,
+        freq_ranges_mhz=FREQ_RANGES_MHZ,
         show_idle=False,
         show_suspend=True,
         hide_plot=True,
@@ -76,7 +83,7 @@ def test_suspend_no_suspend_data():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES,
+        freq_ranges_mhz=FREQ_RANGES_MHZ,
         show_idle=True,
         show_suspend=True,
         hide_plot=True,
@@ -90,7 +97,7 @@ def test_suspend_disabled_by_default():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES,
+        freq_ranges_mhz=FREQ_RANGES_MHZ,
         show_idle=True,
         hide_plot=True,
         savepath=None,
@@ -103,7 +110,7 @@ def test_suspend_darkmode():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES,
+        freq_ranges_mhz=FREQ_RANGES_MHZ,
         show_idle=True,
         show_suspend=True,
         darkmode=True,
@@ -118,7 +125,7 @@ def test_suspend_saves_png(tmp_path):
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES,
+        freq_ranges_mhz=FREQ_RANGES_MHZ,
         show_idle=True,
         show_suspend=True,
         hide_plot=True,

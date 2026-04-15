@@ -11,18 +11,18 @@ from pyfetto import perfetto_parser
 
 input_two_states_A = pd.DataFrame(
     [
-        {"name": "cpufreq", "value": 100000, "dur_s": 11, "cpu_id": 1},
+        {"name": "cpufreq_khz", "value": 100000, "dur_s": 11, "cpu_id": 1},
         {"name": "cpuidle", "value": 0, "dur_s": 9, "cpu_id": 1},
-        {"name": "cpufreq", "value": 1200000, "dur_s": 8, "cpu_id": 2},
+        {"name": "cpufreq_khz", "value": 1200000, "dur_s": 8, "cpu_id": 2},
         {"name": "cpuidle", "value": 1, "dur_s": 12, "cpu_id": 2},
     ]
 )
 
 input_two_states_B = pd.DataFrame(
     [
-        {"name": "cpufreq", "value": 100000, "dur_s": 7, "cpu_id": 1},
+        {"name": "cpufreq_khz", "value": 100000, "dur_s": 7, "cpu_id": 1},
         {"name": "cpuidle", "value": 0, "dur_s": 13, "cpu_id": 1},
-        {"name": "cpufreq", "value": 1200000, "dur_s": 15, "cpu_id": 2},
+        {"name": "cpufreq_khz", "value": 1200000, "dur_s": 15, "cpu_id": 2},
         {"name": "cpuidle", "value": 1, "dur_s": 5, "cpu_id": 2},
     ]
 )
@@ -32,7 +32,7 @@ expected_two_A_two_B_states_comparison = pd.DataFrame(
     [
         {
             "cpu_id": 1,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 100000,
             "dur_sTrace_A_": 11,
             "dur_sTrace_B_": 7,
@@ -56,7 +56,7 @@ expected_two_A_two_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 2,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 1200000,
             "dur_sTrace_A_": 8,
             "dur_sTrace_B_": 15,
@@ -67,21 +67,21 @@ expected_two_A_two_B_states_comparison = pd.DataFrame(
 
 input_three_states_A = pd.DataFrame(
     [
-        {"name": "cpufreq", "value": 100000, "dur_s": 11, "cpu_id": 1},
-        {"name": "cpufreq", "value": 200000, "dur_s": 10, "cpu_id": 1},
+        {"name": "cpufreq_khz", "value": 100000, "dur_s": 11, "cpu_id": 1},
+        {"name": "cpufreq_khz", "value": 200000, "dur_s": 10, "cpu_id": 1},
         {"name": "cpuidle", "value": 0, "dur_s": 9, "cpu_id": 1},
-        {"name": "cpufreq", "value": 1200000, "dur_s": 8, "cpu_id": 2},
-        {"name": "cpufreq", "value": 2200000, "dur_s": 15, "cpu_id": 2},
+        {"name": "cpufreq_khz", "value": 1200000, "dur_s": 8, "cpu_id": 2},
+        {"name": "cpufreq_khz", "value": 2200000, "dur_s": 15, "cpu_id": 2},
         {"name": "cpuidle", "value": 1, "dur_s": 12, "cpu_id": 2},
     ]
 )
 
 input_three_states_B = pd.DataFrame(
     [
-        {"name": "cpufreq", "value": 100000, "dur_s": 7, "cpu_id": 1},
-        {"name": "cpufreq", "value": 300000, "dur_s": 14, "cpu_id": 1},
+        {"name": "cpufreq_khz", "value": 100000, "dur_s": 7, "cpu_id": 1},
+        {"name": "cpufreq_khz", "value": 300000, "dur_s": 14, "cpu_id": 1},
         {"name": "cpuidle", "value": 0, "dur_s": 13, "cpu_id": 1},
-        {"name": "cpufreq", "value": 1200000, "dur_s": 15, "cpu_id": 2},
+        {"name": "cpufreq_khz", "value": 1200000, "dur_s": 15, "cpu_id": 2},
         {"name": "cpuidle", "value": 0, "dur_s": 10, "cpu_id": 2},
         {"name": "cpuidle", "value": 1, "dur_s": 5, "cpu_id": 2},
     ]
@@ -91,7 +91,7 @@ expected_three_A_three_B_states_comparison = pd.DataFrame(
     [
         {
             "cpu_id": 1,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 100000,
             "dur_sTrace_A_": 11.0,
             "dur_sTrace_B_": 7.0,
@@ -99,7 +99,7 @@ expected_three_A_three_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 1,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 200000,
             "dur_sTrace_A_": 10.0,
             "dur_sTrace_B_": 0.0,
@@ -115,7 +115,7 @@ expected_three_A_three_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 1,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 300000,
             "dur_sTrace_A_": 0.0,
             "dur_sTrace_B_": 14.0,
@@ -123,7 +123,7 @@ expected_three_A_three_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 2,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 2200000,
             "dur_sTrace_A_": 15.0,
             "dur_sTrace_B_": 0.0,
@@ -139,7 +139,7 @@ expected_three_A_three_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 2,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 1200000,
             "dur_sTrace_A_": 8.0,
             "dur_sTrace_B_": 15.0,
@@ -160,7 +160,7 @@ expected_two_A_three_B_states_comparison = pd.DataFrame(
     [
         {
             "cpu_id": 1,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 100000,
             "dur_sTrace_A_": 11.0,
             "dur_sTrace_B_": 7.0,
@@ -176,7 +176,7 @@ expected_two_A_three_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 1,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 300000,
             "dur_sTrace_A_": 0.0,
             "dur_sTrace_B_": 14.0,
@@ -192,7 +192,7 @@ expected_two_A_three_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 2,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 1200000,
             "dur_sTrace_A_": 8.0,
             "dur_sTrace_B_": 15.0,
@@ -213,7 +213,7 @@ expected_three_A_two_B_states_comparison = pd.DataFrame(
     [
         {
             "cpu_id": 1,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 100000,
             "dur_sTrace_A_": 11.0,
             "dur_sTrace_B_": 7.0,
@@ -221,7 +221,7 @@ expected_three_A_two_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 1,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 200000,
             "dur_sTrace_A_": 10.0,
             "dur_sTrace_B_": 0.0,
@@ -237,7 +237,7 @@ expected_three_A_two_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 2,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 2200000,
             "dur_sTrace_A_": 15.0,
             "dur_sTrace_B_": 0.0,
@@ -253,7 +253,7 @@ expected_three_A_two_B_states_comparison = pd.DataFrame(
         },
         {
             "cpu_id": 2,
-            "name": "cpufreq",
+            "name": "cpufreq_khz",
             "value": 1200000,
             "dur_sTrace_A_": 8.0,
             "dur_sTrace_B_": 15.0,

@@ -25,12 +25,14 @@ BACK_FROM_IDLE_VALUE = 4294967295.0
 def calculate_activity(
     raw_trace: pd.DataFrame, cpu_id: int, ts_start=None, ts_end=None
 ):
-    cpuidle_df, cpufreq_df, suspend_df = complex_module.build_trace_single_dfs(
+    cpuidle_df, cpufreq_khz_df, suspend_df = complex_module.build_trace_single_dfs(
         raw_trace
     )
 
     cpuidle_cpu = cpuidle_df[cpuidle_df.cpu == cpu_id].reset_index(drop=True)
-    cpufreq_cpu = cpufreq_df[cpufreq_df.cpu == cpu_id].reset_index(drop=True)
+    cpufreq_khz_cpu = cpufreq_khz_df[cpufreq_khz_df.cpu == cpu_id].reset_index(
+        drop=True
+    )
     suspend_cpu = suspend_df[suspend_df.cpu == cpu_id].reset_index(drop=True)
 
     ts_series = raw_trace["ts"]
@@ -44,7 +46,7 @@ def calculate_activity(
     return complex_module.calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         cpu_id=cpu_id,
         cpuidle_cpu=cpuidle_cpu,
-        cpufreq_cpu=cpufreq_cpu,
+        cpufreq_khz_cpu=cpufreq_khz_cpu,
         suspend_cpu=suspend_cpu,
         raw_trace_first_ts=raw_first_ts,
         raw_trace_last_ts=raw_last_ts,
@@ -57,7 +59,7 @@ def calculate_activity(
 # Expected: No unknown frequency (freq known before any active period)
 DATA_FREQ_IDLE_BACK = pd.DataFrame(
     [
-        {"ts": 1_000_000, "name": "cpufreq", "cpu": 0, "value": 800_000.0},
+        {"ts": 1_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 800_000.0},
         {"ts": 2_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
             "ts": 8_000_000,
@@ -65,7 +67,7 @@ DATA_FREQ_IDLE_BACK = pd.DataFrame(
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 10_000_000, "name": "cpufreq", "cpu": 0, "value": 600_000.0},
+        {"ts": 10_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 600_000.0},
         {"ts": 11_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
             "ts": 18_000_000,
@@ -74,8 +76,8 @@ DATA_FREQ_IDLE_BACK = pd.DataFrame(
             "value": BACK_FROM_IDLE_VALUE,
         },
         {"ts": 20_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
-        {"ts": 25_000_000, "name": "cpufreq", "cpu": 0, "value": 400_000.0},
-        {"ts": 37_000_000, "name": "cpufreq", "cpu": 0, "value": 200_000.0},
+        {"ts": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 400_000.0},
+        {"ts": 37_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
         {
             "ts": 50_000_000,
             "name": "cpuidle",
@@ -91,8 +93,8 @@ DATA_FREQ_IDLE_BACK = pd.DataFrame(
 DATA_IDLE_FREQ_BACK = pd.DataFrame(
     [
         {"ts": 20_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
-        {"ts": 25_000_000, "name": "cpufreq", "cpu": 0, "value": 400_000.0},
-        {"ts": 37_000_000, "name": "cpufreq", "cpu": 0, "value": 200_000.0},
+        {"ts": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 400_000.0},
+        {"ts": 37_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
         {
             "ts": 50_000_000,
             "name": "cpuidle",
@@ -113,7 +115,7 @@ DATA_BACK_FREQ_IDLE = pd.DataFrame(
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 2_000_000, "name": "cpufreq", "cpu": 0, "value": 200_000.0},
+        {"ts": 2_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
         {"ts": 7_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
             "ts": 9_000_000,
@@ -157,7 +159,7 @@ DATA_BACK_IDLE_FREQ = pd.DataFrame(
             "value": BACK_FROM_IDLE_VALUE,
         },
         {"ts": 3_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
-        {"ts": 25_000_000, "name": "cpufreq", "cpu": 0, "value": 1_000_000.0},
+        {"ts": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 1_000_000.0},
         {
             "ts": 31_000_000,
             "name": "cpuidle",
@@ -171,7 +173,7 @@ DATA_BACK_IDLE_FREQ = pd.DataFrame(
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 41_000_000, "name": "cpufreq", "cpu": 0, "value": 800_000.0},
+        {"ts": 41_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 800_000.0},
     ]
 )
 
@@ -182,7 +184,8 @@ def get_unknown_freq_perc(activity_df: pd.DataFrame) -> float:
     if breakdown.empty:
         return 0.0
     unknown = breakdown[
-        (breakdown["name"] == "cpufreq") & (breakdown["value"] == UNKNOWN_FREQ_VALUE)
+        (breakdown["name"] == "cpufreq_khz")
+        & (breakdown["value"] == UNKNOWN_FREQ_VALUE)
     ]
     if unknown.empty:
         return 0.0
@@ -269,7 +272,7 @@ class TestUnknownFreqPreserved:
         """back_freq_idle scenario produces unknown freq rows in breakdown."""
         result = self._get_breakdown(DATA_BACK_FREQ_IDLE)
         unknown = result[
-            (result["name"] == "cpufreq") & (result["value"] == UNKNOWN_FREQ_VALUE)
+            (result["name"] == "cpufreq_khz") & (result["value"] == UNKNOWN_FREQ_VALUE)
         ]
         assert not unknown.empty, "Unknown freq rows should be preserved"
 
@@ -277,7 +280,7 @@ class TestUnknownFreqPreserved:
         """freq_idle_back has no unknown freq -- still no -1 rows."""
         result = self._get_breakdown(DATA_FREQ_IDLE_BACK)
         unknown = result[
-            (result["name"] == "cpufreq") & (result["value"] == UNKNOWN_FREQ_VALUE)
+            (result["name"] == "cpufreq_khz") & (result["value"] == UNKNOWN_FREQ_VALUE)
         ]
         assert unknown.empty, "Should have no unknown freq rows"
 

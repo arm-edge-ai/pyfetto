@@ -65,7 +65,7 @@ cpufreq_counter = (
 )
 
 cpuidle_and_cpufreq_counter = (
-    "SELECT ts, t.name, cpu, value FROM counter AS c "
+    "SELECT ts, CASE WHEN t.name = 'cpufreq' THEN 'cpufreq_khz' ELSE t.name END AS name, cpu, value FROM counter AS c "
     "LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
     "WHERE t.name = 'cpuidle' OR t.name = 'cpufreq'"
 )
@@ -134,7 +134,7 @@ kernel_thread_pids = (
 cpu_cluster_info = "SELECT cluster_id, cpu, processor FROM cpu"
 
 cpu_available_freq_by_cluster = (
-    "SELECT cluster_id, freq FROM cpu as C "
+    "SELECT cluster_id, freq AS freq_khz FROM cpu as C "
     "LEFT JOIN cpu_available_frequencies as F "
     "ON C.cpu = F.cpu"
 )
@@ -303,13 +303,13 @@ def cpuidle_counter_with_name_bounded(ts_start: int, ts_end: int) -> str:
 def cpuidle_and_cpufreq_counter_bounded(ts_start: int, ts_end: int) -> str:
     """cpuidle_and_cpufreq_counter filtered to [ts_start, ts_end], plus last event per CPU per type before ts_start."""
     return (
-        f"SELECT ts, t.name, cpu, value FROM counter AS c "
+        f"SELECT ts, CASE WHEN t.name = 'cpufreq' THEN 'cpufreq_khz' ELSE t.name END AS name, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
         f"WHERE (t.name = 'cpuidle' OR t.name = 'cpufreq') "
         f"AND ts >= {ts_start} AND ts <= {ts_end} "
         f"UNION ALL "
         f"SELECT ts, name, cpu, value FROM ("
-        f"SELECT c.ts, t.name, t.cpu, c.value, "
+        f"SELECT c.ts, CASE WHEN t.name = 'cpufreq' THEN 'cpufreq_khz' ELSE t.name END AS name, t.cpu, c.value, "
         f"ROW_NUMBER() OVER (PARTITION BY t.cpu, t.name ORDER BY c.ts DESC) AS rn "
         f"FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures import DummyClusterMap, make_cpufreq_timeline
+from tests.fixtures import DummyClusterMap, make_cpufreq_khz_timeline
 
 PLUGINS_DIR = Path(__file__).parent / "plugins"
 
@@ -130,9 +130,9 @@ def sample_two_cluster_map():
 
 
 @pytest.fixture
-def sample_cpufreq_timeline():
-    """Sample cpufreq timeline with frequency changes on CPU 0."""
-    return make_cpufreq_timeline(
+def sample_cpufreq_khz_timeline():
+    """Sample cpufreq_khz timeline with frequency changes on CPU 0."""
+    return make_cpufreq_khz_timeline(
         [
             (100, 0, 1000),
             (200, 0, 2000),

@@ -117,19 +117,19 @@ class TestBoundedQueriesIntegration:
     """Integration tests that run bounded queries against a real trace."""
 
     def test_cpufreq_bounded_returns_fewer_rows(self, trace_and_bounds):
-        from pyfetto.perfetto_parser.utils import fetch_cpufreq_counter
+        from pyfetto.perfetto_parser.utils import fetch_cpufreq_khz_counter
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        unbounded = fetch_cpufreq_counter(trace)
-        bounded = fetch_cpufreq_counter(trace, ts_start=ts_start, ts_end=ts_end)
+        unbounded = fetch_cpufreq_khz_counter(trace)
+        bounded = fetch_cpufreq_khz_counter(trace, ts_start=ts_start, ts_end=ts_end)
         assert len(bounded) < len(unbounded)
         assert len(bounded) > 0
 
     def test_cpufreq_bounded_includes_pre_start_events(self, trace_and_bounds):
-        from pyfetto.perfetto_parser.utils import fetch_cpufreq_counter
+        from pyfetto.perfetto_parser.utils import fetch_cpufreq_khz_counter
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        bounded = fetch_cpufreq_counter(trace, ts_start=ts_start, ts_end=ts_end)
+        bounded = fetch_cpufreq_khz_counter(trace, ts_start=ts_start, ts_end=ts_end)
         pre_start = bounded[bounded["ts"] < ts_start]
         # Should have at most one event per CPU before ts_start
         assert len(pre_start) > 0
@@ -154,11 +154,11 @@ class TestBoundedQueriesIntegration:
         assert len(pre_start) == len(pre_start["cpu"].unique())
 
     def test_combined_bounded_returns_fewer_rows(self, trace_and_bounds):
-        from pyfetto.perfetto_parser.utils import fetch_cpufreq_and_cpuidle_counters
+        from pyfetto.perfetto_parser.utils import fetch_cpufreq_khz_and_cpuidle_counters
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        freq_ub, idle_ub = fetch_cpufreq_and_cpuidle_counters(trace)
-        freq_b, idle_b = fetch_cpufreq_and_cpuidle_counters(
+        freq_ub, idle_ub = fetch_cpufreq_khz_and_cpuidle_counters(trace)
+        freq_b, idle_b = fetch_cpufreq_khz_and_cpuidle_counters(
             trace, ts_start=ts_start, ts_end=ts_end
         )
         assert len(freq_b) < len(freq_ub)
@@ -185,20 +185,20 @@ class TestBoundedQueriesIntegration:
 
     def test_full_trace_bounds_match_unbounded(self, trace_and_bounds):
         """Bounded query with full trace bounds should return same data as unbounded."""
-        from pyfetto.perfetto_parser.utils import fetch_cpufreq_counter
+        from pyfetto.perfetto_parser.utils import fetch_cpufreq_khz_counter
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        unbounded = fetch_cpufreq_counter(trace)
-        full_bounded = fetch_cpufreq_counter(trace, ts_start=start, ts_end=end)
+        unbounded = fetch_cpufreq_khz_counter(trace)
+        full_bounded = fetch_cpufreq_khz_counter(trace, ts_start=start, ts_end=end)
         # Full-trace bounds should return the same rows (plus possibly the
         # last-before-start subquery returning 0 rows since nothing is before start)
         assert len(full_bounded) == len(unbounded)
 
     def test_none_bounds_match_unbounded(self, trace_and_bounds):
         """Passing None bounds should use the unbounded query path."""
-        from pyfetto.perfetto_parser.utils import fetch_cpufreq_counter
+        from pyfetto.perfetto_parser.utils import fetch_cpufreq_khz_counter
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        unbounded = fetch_cpufreq_counter(trace)
-        none_bounded = fetch_cpufreq_counter(trace, ts_start=None, ts_end=None)
+        unbounded = fetch_cpufreq_khz_counter(trace)
+        none_bounded = fetch_cpufreq_khz_counter(trace, ts_start=None, ts_end=None)
         assert len(none_bounded) == len(unbounded)

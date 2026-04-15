@@ -22,8 +22,8 @@ def execute_and_compare_per_cpu(
 ):
     assert len(expected_activity_list) == len(expected_activity_breakdown_list)
 
-    cpuidle_df, cpufreq_df, suspend_df = perfetto_parser.complex.build_trace_single_dfs(
-        read_timeline
+    cpuidle_df, cpufreq_khz_df, suspend_df = (
+        perfetto_parser.complex.build_trace_single_dfs(read_timeline)
     )
 
     ts_series = read_timeline["ts"]
@@ -36,13 +36,15 @@ def execute_and_compare_per_cpu(
 
     for cpu_id in range(len(expected_activity_list)):
         cpuidle_cpu = cpuidle_df[cpuidle_df.cpu == cpu_id].reset_index(drop=True)
-        cpufreq_cpu = cpufreq_df[cpufreq_df.cpu == cpu_id].reset_index(drop=True)
+        cpufreq_khz_cpu = cpufreq_khz_df[cpufreq_khz_df.cpu == cpu_id].reset_index(
+            drop=True
+        )
         suspend_cpu = suspend_df[suspend_df.cpu == cpu_id].reset_index(drop=True)
 
         activity = perfetto_parser.complex.calculate_idle_and_freq_residency_activity_for_cpu_bounded(
             cpu_id=cpu_id,
             cpuidle_cpu=cpuidle_cpu,
-            cpufreq_cpu=cpufreq_cpu,
+            cpufreq_khz_cpu=cpufreq_khz_cpu,
             suspend_cpu=suspend_cpu,
             raw_trace_first_ts=raw_first_ts,
             raw_trace_last_ts=raw_last_ts,
@@ -65,55 +67,55 @@ def execute_and_compare_per_cpu(
 
 INPUT_BASIC = pd.DataFrame(
     [
-        {"ts": 100, "name": "cpufreq", "cpu": 0, "value": 1000},
-        {"ts": 200, "name": "cpufreq", "cpu": 0, "value": 2000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 0, "value": 1000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 0, "value": 2000},
     ]
 )
 
 INPUT_BASIC_TWO_CPUS = pd.DataFrame(
     [
-        {"ts": 100, "name": "cpufreq", "cpu": 0, "value": 1000},
-        {"ts": 200, "name": "cpufreq", "cpu": 0, "value": 2000},
-        {"ts": 100, "name": "cpufreq", "cpu": 1, "value": 3000},
-        {"ts": 200, "name": "cpufreq", "cpu": 1, "value": 4000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 0, "value": 1000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 0, "value": 2000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 1, "value": 3000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 1, "value": 4000},
     ]
 )
 
 INPUT_TWO_FREQS_TWO_CPUS = pd.DataFrame(
     [
-        {"ts": 100, "name": "cpufreq", "cpu": 0, "value": 1000},
-        {"ts": 200, "name": "cpufreq", "cpu": 0, "value": 2000},
-        {"ts": 260, "name": "cpufreq", "cpu": 0, "value": 1000},
-        {"ts": 100, "name": "cpufreq", "cpu": 1, "value": 3000},
-        {"ts": 200, "name": "cpufreq", "cpu": 1, "value": 4000},
-        {"ts": 260, "name": "cpufreq", "cpu": 1, "value": 1000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 0, "value": 1000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 0, "value": 2000},
+        {"ts": 260, "name": "cpufreq_khz", "cpu": 0, "value": 1000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 1, "value": 3000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 1, "value": 4000},
+        {"ts": 260, "name": "cpufreq_khz", "cpu": 1, "value": 1000},
     ]
 )
 
 INPUT_FREQ_INTO_IDLE = pd.DataFrame(
     [
-        {"ts": 100, "name": "cpufreq", "cpu": 0, "value": 1000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 0, "value": 1000},
         {"ts": 150, "name": "cpuidle", "cpu": 0, "value": 0},
-        {"ts": 200, "name": "cpufreq", "cpu": 0, "value": 2000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 0, "value": 2000},
     ]
 )
 
 INPUT_FROM_IDLE_FREQ_CHANGES_DURING_IDLE = pd.DataFrame(
     [
         {"ts": 50, "name": "cpuidle", "cpu": 0, "value": 0},
-        {"ts": 100, "name": "cpufreq", "cpu": 0, "value": 1000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 0, "value": 1000},
         {"ts": 150, "name": "cpuidle", "cpu": 0, "value": BACK_FROM_IDLE_VALUE},
-        {"ts": 200, "name": "cpufreq", "cpu": 0, "value": 2000},
-        {"ts": 350, "name": "cpufreq", "cpu": 0, "value": 4000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 0, "value": 2000},
+        {"ts": 350, "name": "cpufreq_khz", "cpu": 0, "value": 4000},
     ]
 )
 
 INPUT_FROM_IDLE_INFER_WAS_IDLE = pd.DataFrame(
     [
-        {"ts": 100, "name": "cpufreq", "cpu": 0, "value": 1000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 0, "value": 1000},
         {"ts": 150, "name": "cpuidle", "cpu": 0, "value": BACK_FROM_IDLE_VALUE},
-        {"ts": 200, "name": "cpufreq", "cpu": 0, "value": 2000},
-        {"ts": 350, "name": "cpufreq", "cpu": 0, "value": 4000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 0, "value": 2000},
+        {"ts": 350, "name": "cpufreq_khz", "cpu": 0, "value": 4000},
     ]
 )
 
@@ -121,8 +123,8 @@ INPUT_FROM_IDLE_UNKNOWN_INITIAL_FREQ = pd.DataFrame(
     [
         {"ts": 50, "name": "cpuidle", "cpu": 0, "value": 0},
         {"ts": 150, "name": "cpuidle", "cpu": 0, "value": BACK_FROM_IDLE_VALUE},
-        {"ts": 200, "name": "cpufreq", "cpu": 0, "value": 2000},
-        {"ts": 350, "name": "cpufreq", "cpu": 0, "value": 4000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 0, "value": 2000},
+        {"ts": 350, "name": "cpufreq_khz", "cpu": 0, "value": 4000},
     ]
 )
 
@@ -135,14 +137,14 @@ INPUT_NO_FREQ_INFO = pd.DataFrame(
 
 INPUT_LONGER_FILTERING = pd.DataFrame(
     [
-        {"ts": 0, "name": "cpufreq", "cpu": 0, "value": 1000},
-        {"ts": 100, "name": "cpufreq", "cpu": 0, "value": 2000},
-        {"ts": 200, "name": "cpufreq", "cpu": 0, "value": 3000},
-        {"ts": 300, "name": "cpufreq", "cpu": 0, "value": 4000},
-        {"ts": 400, "name": "cpufreq", "cpu": 0, "value": 5000},
-        {"ts": 500, "name": "cpufreq", "cpu": 0, "value": 6000},
-        {"ts": 600, "name": "cpufreq", "cpu": 0, "value": 7000},
-        {"ts": 700, "name": "cpufreq", "cpu": 0, "value": 8000},
+        {"ts": 0, "name": "cpufreq_khz", "cpu": 0, "value": 1000},
+        {"ts": 100, "name": "cpufreq_khz", "cpu": 0, "value": 2000},
+        {"ts": 200, "name": "cpufreq_khz", "cpu": 0, "value": 3000},
+        {"ts": 300, "name": "cpufreq_khz", "cpu": 0, "value": 4000},
+        {"ts": 400, "name": "cpufreq_khz", "cpu": 0, "value": 5000},
+        {"ts": 500, "name": "cpufreq_khz", "cpu": 0, "value": 6000},
+        {"ts": 600, "name": "cpufreq_khz", "cpu": 0, "value": 7000},
+        {"ts": 700, "name": "cpufreq_khz", "cpu": 0, "value": 8000},
     ]
 )
 
@@ -165,7 +167,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 100,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 100.0,
@@ -177,7 +179,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 1000,
                             "dur_s": 100 / 1e9,
                             "cpu_id": 0,
@@ -196,7 +198,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 140,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 60.0,
@@ -206,7 +208,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
             ],
             [
                 pd.DataFrame(
-                    [{"name": "cpufreq", "value": 1000, "dur_s": 60 / 1e9, "cpu_id": 0}]
+                    [
+                        {
+                            "name": "cpufreq_khz",
+                            "value": 1000,
+                            "dur_s": 60 / 1e9,
+                            "cpu_id": 0,
+                        }
+                    ]
                 )
             ],
             140,
@@ -220,7 +229,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 140,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 20.0,
@@ -230,7 +239,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
             ],
             [
                 pd.DataFrame(
-                    [{"name": "cpufreq", "value": 1000, "dur_s": 20 / 1e9, "cpu_id": 0}]
+                    [
+                        {
+                            "name": "cpufreq_khz",
+                            "value": 1000,
+                            "dur_s": 20 / 1e9,
+                            "cpu_id": 0,
+                        }
+                    ]
                 )
             ],
             140,
@@ -244,7 +260,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 100,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 60.0,
@@ -254,7 +270,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
             ],
             [
                 pd.DataFrame(
-                    [{"name": "cpufreq", "value": 1000, "dur_s": 60 / 1e9, "cpu_id": 0}]
+                    [
+                        {
+                            "name": "cpufreq_khz",
+                            "value": 1000,
+                            "dur_s": 60 / 1e9,
+                            "cpu_id": 0,
+                        }
+                    ]
                 )
             ],
             None,
@@ -268,7 +291,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 100,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 100.0,
@@ -279,7 +302,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 100,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 1,
                             "value": 3000,
                             "dur": 100.0,
@@ -291,7 +314,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 1000,
                             "dur_s": 100 / 1e9,
                             "cpu_id": 0,
@@ -301,7 +324,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 3000,
                             "dur_s": 100 / 1e9,
                             "cpu_id": 1,
@@ -320,14 +343,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 100,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 100.0,
                         },
                         {
                             "ts": 200,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 2000,
                             "dur": 60.0,
@@ -338,14 +361,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 100,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 1,
                             "value": 3000,
                             "dur": 100.0,
                         },
                         {
                             "ts": 200,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 1,
                             "value": 4000,
                             "dur": 60.0,
@@ -357,13 +380,13 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 1000,
                             "dur_s": 100 / 1e9,
                             "cpu_id": 0,
                         },
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 2000,
                             "dur_s": 60 / 1e9,
                             "cpu_id": 0,
@@ -373,13 +396,13 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 3000,
                             "dur_s": 100 / 1e9,
                             "cpu_id": 1,
                         },
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 4000,
                             "dur_s": 60 / 1e9,
                             "cpu_id": 1,
@@ -398,7 +421,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 100,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 50.0,
@@ -417,7 +440,7 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 1000,
                             "dur_s": 50 / 1e9,
                             "cpu_id": 0,
@@ -444,14 +467,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                         },
                         {
                             "ts": 150,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 50.0,
                         },
                         {
                             "ts": 200,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 2000,
                             "dur": 150.0,
@@ -463,13 +486,13 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 1000,
                             "dur_s": 50 / 1e9,
                             "cpu_id": 0,
                         },
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 2000,
                             "dur_s": 150 / 1e9,
                             "cpu_id": 0,
@@ -501,14 +524,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                         },
                         {
                             "ts": 150,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 1000,
                             "dur": 50.0,
                         },
                         {
                             "ts": 200,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 2000,
                             "dur": 150.0,
@@ -520,13 +543,13 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 1000,
                             "dur_s": 50 / 1e9,
                             "cpu_id": 0,
                         },
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 2000,
                             "dur_s": 150 / 1e9,
                             "cpu_id": 0,
@@ -553,14 +576,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                         },
                         {
                             "ts": 150,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": -1,
                             "dur": 50.0,
                         },
                         {
                             "ts": 200,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 2000,
                             "dur": 150.0,
@@ -572,13 +595,13 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": -1,
                             "dur_s": 50 / 1e9,
                             "cpu_id": 0,
                         },
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 2000,
                             "dur_s": 150 / 1e9,
                             "cpu_id": 0,
@@ -611,14 +634,14 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                     [
                         {
                             "ts": 300,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 4000,
                             "dur": 100.0,
                         },
                         {
                             "ts": 400,
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "cpu": 0,
                             "value": 5000,
                             "dur": 100.0,
@@ -630,13 +653,13 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
                 pd.DataFrame(
                     [
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 4000,
                             "dur_s": 100 / 1e9,
                             "cpu_id": 0,
                         },
                         {
-                            "name": "cpufreq",
+                            "name": "cpufreq_khz",
                             "value": 5000,
                             "dur_s": 100 / 1e9,
                             "cpu_id": 0,

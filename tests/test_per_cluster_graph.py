@@ -24,7 +24,7 @@ CLUSTER_MAP = {
     "Cortex-X1": [6, 7],
 }
 
-FREQ_RANGES = [(1200, 1800), (2000, 2400), (2500, 3000)]
+FREQ_RANGES_MHZ = [(1200, 1800), (2000, 2400), (2500, 3000)]
 
 
 def _make_per_cpu_data(cpu_ids):
@@ -39,8 +39,15 @@ def _make_per_cpu_data(cpu_ids):
     }
     rows = []
     for cpu in cpu_ids:
-        for freq in freqs[cpu]:
-            rows.append({"name": "cpufreq", "value": freq, "dur_s": 5.0, "cpu_id": cpu})
+        for freq_khz in freqs[cpu]:
+            rows.append(
+                {
+                    "name": "cpufreq_khz",
+                    "value": freq_khz,
+                    "dur_s": 5.0,
+                    "cpu_id": cpu,
+                }
+            )
         rows.append({"name": "cpuidle", "value": 1, "dur_s": 1.0, "cpu_id": cpu})
     return pd.DataFrame(rows)
 
@@ -56,7 +63,7 @@ def test_per_cluster_missing_cluster():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES[:2],
+        freq_ranges_mhz=FREQ_RANGES_MHZ[:2],
         per_cluster=True,
         hide_plot=True,
         savepath=None,
@@ -74,7 +81,7 @@ def test_per_cluster_single_cluster():
     create_freq_and_idle_graph(
         breakdown,
         CLUSTER_MAP,
-        freq_ranges=FREQ_RANGES[:1],
+        freq_ranges_mhz=FREQ_RANGES_MHZ[:1],
         per_cluster=True,
         hide_plot=True,
         savepath=None,
