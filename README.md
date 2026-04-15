@@ -67,7 +67,7 @@ perfetto_trace = "path/to/trace.perfetto-trace"
 
 # Auto-detect device configuration from trace
 cluster_map = device_config.get_cluster_map(perfetto_trace)
-frequency_ranges = device_config.get_freq_ranges(perfetto_trace)
+frequency_ranges_mhz = device_config.get_freq_ranges_mhz(perfetto_trace)
 
 # Run a query
 df = run_query(perfetto_trace, qb.pid_tgid_map)

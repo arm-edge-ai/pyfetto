@@ -62,7 +62,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
       ts: int - the timestamp of the activity (measured in nanoseconds)
       name:  "cpuidle"/"cpufreq_khz" - indicates if this event was a change in frequency or idle state
       cpu: int - which CPU id this event relates to.
-      value: float - the value of the frequency or the idle state, -1.0 means unknown frequency.
+      value: float - the value of the frequency (in kHz for "cpufreq_khz" rows) or the idle state, -1.0 means unknown frequency.
       dur_s: float - the period of time (in nanoseconds) the event was in this frequency or idle state
     """
 

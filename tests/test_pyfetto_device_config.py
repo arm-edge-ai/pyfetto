@@ -12,7 +12,6 @@ from pyfetto.perfetto_parser.device_config import (
     get_device_build,
     get_cluster_map,
     get_freq_ranges_mhz,
-    get_freq_ranges,
 )
 
 # Mark all tests in this module as integration tests (require trace files)
@@ -49,10 +48,6 @@ def test_get_freq_ranges_pass():
     ], "freq_ranges_mhz not matched"
 
 
-def test_get_freq_ranges_wrapper_pass():
-    assert get_freq_ranges(YES_SYSINFO_TRACE) == get_freq_ranges_mhz(YES_SYSINFO_TRACE)
-
-
 def test_get_cluster_map_fail():
     with pytest.raises(ValueError) as err:
         get_cluster_map(NO_SYSINFO_TRACE)
@@ -61,5 +56,5 @@ def test_get_cluster_map_fail():
 
 def test_get_freq_ranges_fail():
     with pytest.raises(ValueError) as err:
-        get_freq_ranges(NO_SYSINFO_TRACE)
+        get_freq_ranges_mhz(NO_SYSINFO_TRACE)
     assert err.type is ValueError, "raised error not matched"

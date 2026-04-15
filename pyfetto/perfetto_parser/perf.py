@@ -12,9 +12,9 @@ from pyfetto.perfetto_parser.query_runner import run_query
 import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
-    fetch_freq_khz_counter,
+    fetch_cpufreq_khz_counter,
     fetch_cpuidle_counter,
-    fetch_freq_khz_and_cpuidle_counters,
+    fetch_cpufreq_khz_and_cpuidle_counters,
     resolve_timestamps,
 )
 from pyfetto.perfetto_parser.cli_registry import cli_function
@@ -37,7 +37,7 @@ def _get_freq_khz_samples(
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> pd.DataFrame:
-    df = fetch_freq_khz_counter(
+    df = fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor=trace_processor,
         ts_start=ts_start,
@@ -955,7 +955,7 @@ def get_cpu_throughput_activity(
     """
 
     # Query for necessary data and check — single combined query for both
-    raw_freq_khz_df, raw_idle_df = fetch_freq_khz_and_cpuidle_counters(
+    raw_freq_khz_df, raw_idle_df = fetch_cpufreq_khz_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
         ts_start=ts_start,

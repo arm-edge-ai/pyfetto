@@ -99,7 +99,7 @@ def get_freq_ranges_mhz(
     )
     if df.empty or (not _valid(df.cluster_id)) or (not _valid(df.freq_khz)):
         raise ValueError(
-            "get_freq_ranges: provided trace has missing values in "
+            "get_freq_ranges_mhz: provided trace has missing values in "
             'cpu_available_frequencies table, make sure config contains "linux'
             '.system_info"'
         )
@@ -121,10 +121,3 @@ def get_freq_ranges_mhz(
         freq_ranges_mhz.append((freq_min_khz / 1000.0, freq_max_khz / 1000.0))
 
     return freq_ranges_mhz
-
-
-def get_freq_ranges(
-    trace: str, trace_processor: TraceProcessor | None = None
-) -> List[Tuple[float, float]]:
-    """Backward-compatible wrapper for |get_freq_ranges_mhz|."""
-    return get_freq_ranges_mhz(trace, trace_processor=trace_processor)

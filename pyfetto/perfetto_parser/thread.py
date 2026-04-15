@@ -15,7 +15,7 @@ from pyfetto.perfetto_parser.idle_freq import UNKNOWN_FREQ_VALUE
 from pyfetto.perfetto_parser.utility import append_df_with_overwrite_check
 from pyfetto.perfetto_parser.utils import (
     get_cluster,
-    fetch_freq_khz_counter,
+    fetch_cpufreq_khz_counter,
     resolve_timestamps,
     update_cluster_map,
 )
@@ -911,7 +911,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         )
 
     # Query for frequency info — use bounded query only when bounds were given
-    raw_freq_khz = fetch_freq_khz_counter(
+    raw_freq_khz = fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor,
         ts_start=ts_start if caller_provided_bounds else None,
