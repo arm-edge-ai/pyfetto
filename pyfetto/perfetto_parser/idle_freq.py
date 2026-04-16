@@ -582,25 +582,23 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
 
 
 def _compute_per_cpu_breakdown(
-    raw_trace: pd.DataFrame,
+    trace_df: pd.DataFrame,
     cpus_present: list[int],
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> pd.DataFrame:
-    """Compute per-CPU idle and frequency breakdown from prepared raw trace data.
+    """Compute per-CPU idle and frequency breakdown from trace data.
 
-    :raw_trace: Raw trace DataFrame (with initial states already appended).
+    :trace_df: Trace DataFrame, optionally with initial-state rows appended.
     :cpus_present: List of present CPU IDs.
     :ts_start: Start timestamp in nanoseconds.
     :ts_end: End timestamp in nanoseconds.
     """
     cpu_activity_dfs = []
 
-    # Build single DFs from raw_trace once
-    cpuidle_df, cpufreq_khz_df, suspend_df = build_trace_single_dfs(raw_trace)
+    cpuidle_df, cpufreq_khz_df, suspend_df = build_trace_single_dfs(trace_df)
 
-    # find start and end depending on if raw_trace is sorted
-    ts_series = raw_trace["ts"]
+    ts_series = trace_df["ts"]
     if ts_series.is_monotonic_increasing:
         raw_first_ts = int(ts_series.iloc[0])
         raw_last_ts = int(ts_series.iloc[-1])
