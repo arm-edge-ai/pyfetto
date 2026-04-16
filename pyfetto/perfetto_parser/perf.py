@@ -37,13 +37,12 @@ def _get_freq_khz_samples(
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> pd.DataFrame:
-    df = fetch_cpufreq_khz_counter(
+    return fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor=trace_processor,
         ts_start=ts_start,
         ts_end=ts_end,
     )
-    return df.rename(columns={"value": "freq_khz"})
 
 
 # Returns all thread utids and names, along with the total time they ran
@@ -373,7 +372,9 @@ def _compute_throughput_activity(
         data=[[ts_start, "start"], [ts_end, "end"]], columns=["ts", "name"]
     )
 
-    def format_by_cpus(in_df: pd.DataFrame, cpus: list[int]) -> pd.DataFrame:
+    def format_by_cpus(
+        in_df: pd.DataFrame, cpus: list[int], value_col: str = "value"
+    ) -> pd.DataFrame:
         """
         Format |in_df| from a series of CPU events into the state of each CPU at any time using ffill.
         Considers only the CPUs listed in |cpus|.
@@ -384,7 +385,7 @@ def _compute_throughput_activity(
         for cpu in cpus:
             cpu_df = in_df[in_df["cpu"] == cpu].copy()
             cpu_df.index = cpu_df["ts"]
-            cpu_df = cpu_df[["value"]]
+            cpu_df = cpu_df[[value_col]]
             common_idx = common_idx.union(cpu_df.index)
             cpu_df_dict[f"{cpu}"] = cpu_df
 
@@ -396,14 +397,14 @@ def _compute_throughput_activity(
         for cpu in cpus:
             cpu_df = cpu_df_dict[f"{cpu}"]
             cpu_df = cpu_df.reindex(index=common_idx, method="ffill")
-            out_df[f"{cpu}"] = cpu_df["value"]
+            out_df[f"{cpu}"] = cpu_df[value_col]
 
         # Remove no-change reporting rows
         out_df = out_df[(out_df.shift(-1) != out_df).any(axis=1)]
 
         return out_df
 
-    split_freq_df = format_by_cpus(raw_freq_khz_df, present_cpus)
+    split_freq_df = format_by_cpus(raw_freq_khz_df, present_cpus, value_col="freq_khz")
     split_idle_df = format_by_cpus(raw_idle_df, present_cpus)
     split_inst_df = format_by_cpus(raw_inst_df, present_cpus)
 

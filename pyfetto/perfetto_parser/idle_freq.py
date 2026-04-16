@@ -28,16 +28,16 @@ UNKNOWN_FREQ_VALUE = -1.0
 
 
 def build_trace_single_dfs(
-    raw_trace: pd.DataFrame,
+    trace_df: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Experimental version: return 3 single DataFrames instead of dicts.
     """
-    cpuidle_df = raw_trace[raw_trace["name"] == "cpuidle"].reset_index(drop=True)
-    cpufreq_khz_df = raw_trace[raw_trace["name"] == "cpufreq_khz"].reset_index(
+    cpuidle_df = trace_df[trace_df["name"] == "cpuidle"].reset_index(drop=True)
+    cpufreq_khz_df = trace_df[trace_df["name"] == "cpufreq_khz"].reset_index(
         drop=True
     )
-    suspend_df = raw_trace[raw_trace["name"] == "suspend"].reset_index(drop=True)
+    suspend_df = trace_df[trace_df["name"] == "suspend"].reset_index(drop=True)
 
     return cpuidle_df, cpufreq_khz_df, suspend_df
 
@@ -47,8 +47,8 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     cpuidle_cpu: pd.DataFrame | None,
     cpufreq_khz_cpu: pd.DataFrame | None,
     suspend_cpu: pd.DataFrame | None,
-    raw_trace_first_ts: int,
-    raw_trace_last_ts: int,
+    trace_first_ts: int,
+    trace_last_ts: int,
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> pd.DataFrame:
@@ -152,8 +152,8 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     if not skip_idle:
         first_idle_index = int(np.flatnonzero(idle_keep_mask)[0])
 
-        real_ts_start = raw_trace_first_ts if ts_start is None else ts_start
-        real_ts_end = raw_trace_last_ts if ts_end is None else ts_end
+        real_ts_start = trace_first_ts if ts_start is None else ts_start
+        real_ts_end = trace_last_ts if ts_end is None else ts_end
         trace_dur = real_ts_end - real_ts_start if real_ts_end > real_ts_start else 0
 
         first_idle_state = value[first_idle_index]
@@ -582,25 +582,23 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
 
 
 def _compute_per_cpu_breakdown(
-    raw_trace: pd.DataFrame,
+    trace_df: pd.DataFrame,
     cpus_present: list[int],
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> pd.DataFrame:
-    """Compute per-CPU idle and frequency breakdown from prepared raw trace data.
+    """Compute per-CPU idle and frequency breakdown from trace data.
 
-    :raw_trace: Raw trace DataFrame (with initial states already appended).
+    :trace_df: Trace DataFrame, optionally with initial-state rows appended.
     :cpus_present: List of present CPU IDs.
     :ts_start: Start timestamp in nanoseconds.
     :ts_end: End timestamp in nanoseconds.
     """
     cpu_activity_dfs = []
 
-    # Build single DFs from raw_trace once
-    cpuidle_df, cpufreq_khz_df, suspend_df = build_trace_single_dfs(raw_trace)
+    cpuidle_df, cpufreq_khz_df, suspend_df = build_trace_single_dfs(trace_df)
 
-    # find start and end depending on if raw_trace is sorted
-    ts_series = raw_trace["ts"]
+    ts_series = trace_df["ts"]
     if ts_series.is_monotonic_increasing:
         raw_first_ts = int(ts_series.iloc[0])
         raw_last_ts = int(ts_series.iloc[-1])
@@ -645,8 +643,8 @@ def _compute_per_cpu_breakdown(
             cpuidle_cpu=cpuidle_cpu,
             cpufreq_khz_cpu=cpufreq_khz_cpu,
             suspend_cpu=suspend_cpu,
-            raw_trace_first_ts=raw_first_ts,
-            raw_trace_last_ts=raw_last_ts,
+            trace_first_ts=raw_first_ts,
+            trace_last_ts=raw_last_ts,
             ts_start=ts_start,
             ts_end=ts_end,
         )

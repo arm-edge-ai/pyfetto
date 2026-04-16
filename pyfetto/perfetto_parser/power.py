@@ -703,8 +703,8 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             cpufreq_khz_cpu=raw_freq_khz_df,
             cpuidle_cpu=None,
             suspend_cpu=None,
-            raw_trace_first_ts=ts_start,
-            raw_trace_last_ts=ts_end,
+            trace_first_ts=ts_start,
+            trace_last_ts=ts_end,
         )
         curr_cpu_df = curr_cpu_df[curr_cpu_df["name"] == "cpufreq_khz"]
         curr_cpu_df["ts_end"] = curr_cpu_df["ts"] + curr_cpu_df["dur"]
