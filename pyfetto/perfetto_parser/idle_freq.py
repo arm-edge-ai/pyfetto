@@ -47,8 +47,8 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     cpuidle_cpu: pd.DataFrame | None,
     cpufreq_khz_cpu: pd.DataFrame | None,
     suspend_cpu: pd.DataFrame | None,
-    raw_trace_first_ts: int,
-    raw_trace_last_ts: int,
+    trace_first_ts: int,
+    trace_last_ts: int,
     ts_start: int | None = None,
     ts_end: int | None = None,
 ) -> pd.DataFrame:
@@ -152,8 +152,8 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     if not skip_idle:
         first_idle_index = int(np.flatnonzero(idle_keep_mask)[0])
 
-        real_ts_start = raw_trace_first_ts if ts_start is None else ts_start
-        real_ts_end = raw_trace_last_ts if ts_end is None else ts_end
+        real_ts_start = trace_first_ts if ts_start is None else ts_start
+        real_ts_end = trace_last_ts if ts_end is None else ts_end
         trace_dur = real_ts_end - real_ts_start if real_ts_end > real_ts_start else 0
 
         first_idle_state = value[first_idle_index]
@@ -643,8 +643,8 @@ def _compute_per_cpu_breakdown(
             cpuidle_cpu=cpuidle_cpu,
             cpufreq_khz_cpu=cpufreq_khz_cpu,
             suspend_cpu=suspend_cpu,
-            raw_trace_first_ts=raw_first_ts,
-            raw_trace_last_ts=raw_last_ts,
+            trace_first_ts=raw_first_ts,
+            trace_last_ts=raw_last_ts,
             ts_start=ts_start,
             ts_end=ts_end,
         )

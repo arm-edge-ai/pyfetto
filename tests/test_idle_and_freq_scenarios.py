@@ -48,8 +48,8 @@ def calculate_activity(
         cpuidle_cpu=cpuidle_cpu,
         cpufreq_khz_cpu=cpufreq_khz_cpu,
         suspend_cpu=suspend_cpu,
-        raw_trace_first_ts=raw_first_ts,
-        raw_trace_last_ts=raw_last_ts,
+        trace_first_ts=raw_first_ts,
+        trace_last_ts=raw_last_ts,
         ts_start=ts_start,
         ts_end=ts_end,
     )
