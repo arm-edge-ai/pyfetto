@@ -40,9 +40,9 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests â
 
 See [`tests/README.md`](tests/README.md) for the unit/integration/visual/diff taxonomy, the `--run-diff` two-pass workflow, and the `monkeypatch`-based mocking pattern.
 
-- Before running integration tests that use the CLI backend, set `TRACE_PROCESSOR_SHELL` for your local environment.
+- Before running integration tests that use the CLI backend, set `TRACE_PROCESSOR_SHELL` for your local environment. `conftest.py` calls `load_dotenv()`, so adding the var to `.env` is enough â€” no shell export needed (see `.env.example`).
 - After completing a change set, run both integration paths locally: `uv run pytest --run-integration` and `uv run pytest --run-integration --backend api`.
-- For worktree-based merge request validation, generate the `main` visual baseline in the baseline worktree with `uv run pytest --run-visual`, then run `uv run pytest --run-diff` in the feature-branch worktree.
+- For worktree-based merge request validation, generate the `main` visual baseline in the baseline worktree with `uv run pytest --run-visual`, then run `uv run pytest --run-diff` in the feature-branch worktree. Fresh worktrees need symlinks back to the source repo for `.env`, `.venv`, and `tests/traces/`; `tests/graph_output/` must be **shared** between baseline and feature worktrees (symlink the feature worktree's `tests/graph_output` to the baseline's), so `--run-diff` finds `tests/graph_output/main/` from the feature side.
 - If you change test flags, graph outputs, or setup assumptions, update [`tests/README.md`](tests/README.md) and [`Jenkinsfile`](Jenkinsfile) together.
 
 ## CI notes

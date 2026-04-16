@@ -3,8 +3,11 @@
 from pathlib import Path
 
 import pytest
+from dotenv import load_dotenv
 
 from tests.fixtures import DummyClusterMap, make_cpufreq_khz_timeline
+
+load_dotenv()
 
 PLUGINS_DIR = Path(__file__).parent / "plugins"
 
