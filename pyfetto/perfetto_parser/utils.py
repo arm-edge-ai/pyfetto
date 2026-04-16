@@ -185,6 +185,8 @@ def fetch_cpufreq_khz_counter(
 ) -> pd.DataFrame:
     """Fetch CPU frequency counter events, optionally bounded to [ts_start, ts_end].
 
+    Returns a DataFrame with columns ts, cpu, freq_khz.
+
     When both ts_start and ts_end are provided, the SQL query filters at the
     database level and includes the last event per CPU before ts_start for
     state initialisation.  When either is None the full trace is returned.
@@ -198,7 +200,8 @@ def fetch_cpufreq_khz_counter(
         query = qb.cpufreq_counter_bounded(ts_start, ts_end)
     else:
         query = qb.cpufreq_counter
-    return run_query(trace_filename, query, trace_processor=trace_processor)
+    df = run_query(trace_filename, query, trace_processor=trace_processor)
+    return df.rename(columns={"value": "freq_khz"})
 
 
 def fetch_cpuidle_counter(
@@ -233,7 +236,8 @@ def fetch_cpufreq_khz_and_cpuidle_counters(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fetch both cpufreq (returned as cpufreq_khz) and cpuidle counter events in a single query.
 
-    Returns (cpufreq_khz_df, cpuidle_df) tuple with columns ts, cpu, value each.
+    Returns (cpufreq_khz_df, cpuidle_df) tuple. The freq DataFrame has columns
+    ts, cpu, freq_khz; the idle DataFrame has columns ts, cpu, value.
 
     When both ts_start and ts_end are provided, the SQL query filters at the
     database level and includes the last event per CPU per counter type before
@@ -256,7 +260,7 @@ def fetch_cpufreq_khz_and_cpuidle_counters(
     )
     cpufreq_khz_df = combined.loc[
         combined["name"] == "cpufreq_khz", ["ts", "cpu", "value"]
-    ]
+    ].rename(columns={"value": "freq_khz"})
     cpuidle_df = combined.loc[combined["name"] == "cpuidle", ["ts", "cpu", "value"]]
     return cpufreq_khz_df.reset_index(drop=True), cpuidle_df.reset_index(drop=True)
 

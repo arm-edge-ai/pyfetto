@@ -322,7 +322,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
     rf_cpu = raw_freq_khz["cpu"].to_numpy()
     rf_ts = raw_freq_khz["ts"].to_numpy(dtype=np.int64)
-    rf_value = raw_freq_khz["value"].to_numpy(dtype=np.float64)
+    rf_freq_khz = raw_freq_khz["freq_khz"].to_numpy(dtype=np.float64)
 
     # Build a utid -> (process_name, thread_name, tid, pid) lookup table.
     # utid uniquely identifies a thread in Perfetto, so we use it as a cheap
@@ -349,7 +349,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
         f_mask = rf_cpu == cpu
         freq_ts = rf_ts[f_mask]
-        freq_khz_value = rf_value[f_mask]
+        freq_khz_value = rf_freq_khz[f_mask]
 
         # Deduplicate frequency events at the same timestamp (keep last)
         if len(freq_ts) > 0:
@@ -949,7 +949,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     # Add initial frequency information if provided
     if len(initial_freqs) != 0:
         freq_khz_rows_data = [
-            {"ts": ts_start, "cpu": cpu, "value": freq_khz}
+            {"ts": ts_start, "cpu": cpu, "freq_khz": freq_khz}
             for (cpu, freq_khz) in initial_freqs.items()
             if cpu in present_cpus
         ]
