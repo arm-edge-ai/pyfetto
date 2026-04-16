@@ -28,16 +28,16 @@ UNKNOWN_FREQ_VALUE = -1.0
 
 
 def build_trace_single_dfs(
-    raw_trace: pd.DataFrame,
+    trace_df: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Experimental version: return 3 single DataFrames instead of dicts.
     """
-    cpuidle_df = raw_trace[raw_trace["name"] == "cpuidle"].reset_index(drop=True)
-    cpufreq_khz_df = raw_trace[raw_trace["name"] == "cpufreq_khz"].reset_index(
+    cpuidle_df = trace_df[trace_df["name"] == "cpuidle"].reset_index(drop=True)
+    cpufreq_khz_df = trace_df[trace_df["name"] == "cpufreq_khz"].reset_index(
         drop=True
     )
-    suspend_df = raw_trace[raw_trace["name"] == "suspend"].reset_index(drop=True)
+    suspend_df = trace_df[trace_df["name"] == "suspend"].reset_index(drop=True)
 
     return cpuidle_df, cpufreq_khz_df, suspend_df
 
