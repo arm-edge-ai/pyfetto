@@ -10,7 +10,7 @@ services:
     volumes:
       - .:/app
     env_file:
-      - .env
+      - .env.docker
     command: >
       bash -c "
         uv run python tests/download-traces.py &&
