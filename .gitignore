@@ -7,6 +7,7 @@ dist/
 .idea/
 .idea/pyfetto.iml
 .env
+.env.docker
 tests/traces/
 trace_processor
 .coverage
