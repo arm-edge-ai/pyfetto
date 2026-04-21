@@ -627,8 +627,8 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
     cluster_map: dict[str, list[int]],
     *,
     trace_processor: TraceProcessor | None = None,
-    ts_start: Optional[int] = None,
-    ts_end: Optional[int] = None,
+    ts_start_ns: Optional[int] = None,
+    ts_end_ns: Optional[int] = None,
     perc_threshold: float = 1.0,
     raw_idle_and_freq_residency: Optional[pd.DataFrame] = None,
     energy_and_power_activity_per_cluster: Optional[pd.DataFrame] = None,
@@ -640,8 +640,8 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
 
     :param trace_filename: Path of the trace to be parsed.
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
-    :param ts_start: Optional start timestamp in nanoseconds.
-    :param ts_end: Optional end timestamp in nanoseconds.
+    :param ts_start_ns: Optional start timestamp in nanoseconds.
+    :param ts_end_ns: Optional end timestamp in nanoseconds.
     :param perc_threshold: Optional runtime threshold for threads to be featured in analysis (default: 1.0).
     :param raw_idle_and_freq_residency: Optional dataframe from |pyfetto.complex.get_raw_idle_and_freq_residency_info|, will run function if not provided.
     :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.perfetto_parser.complex.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
@@ -689,8 +689,8 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             energy_and_power_activity_per_cluster=energy_and_power_activity_per_cluster,
         )
     # 02. utility to find OPP within a slice
-    ts_start, ts_end = resolve_timestamps(
-        trace_filename, ts_start, ts_end, trace_processor
+    ts_start_ns, ts_end_ns = resolve_timestamps(
+        trace_filename, ts_start_ns, ts_end_ns, trace_processor
     )
 
     raw_freq_khz_df = raw_idle_and_freq_residency
@@ -703,8 +703,8 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             cpufreq_khz_cpu=raw_freq_khz_df,
             cpuidle_cpu=None,
             suspend_cpu=None,
-            trace_first_ts=ts_start,
-            trace_last_ts=ts_end,
+            trace_first_ts=ts_start_ns,
+            trace_last_ts=ts_end_ns,
         )
         curr_cpu_df = curr_cpu_df[curr_cpu_df["name"] == "cpufreq_khz"]
         curr_cpu_df["ts_end_ns"] = curr_cpu_df["ts_ns"] + curr_cpu_df["dur_ns"]
@@ -719,7 +719,10 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
         thread_df = thread_activity_bounded
     else:
         thread_df = get_thread_activity_bounded(
-            trace_filename, ts_start, ts_end, trace_processor=trace_processor
+            trace_filename,
+            ts_start_ns=ts_start_ns,
+            ts_end_ns=ts_end_ns,
+            trace_processor=trace_processor,
         )
 
     if thread_time_and_cluster_residency_bounded is not None:
@@ -729,8 +732,8 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             trace_filename,
             cluster_map,
             trace_processor=trace_processor,
-            ts_start=ts_start,
-            ts_end=ts_end,
+            ts_start_ns=ts_start_ns,
+            ts_end_ns=ts_end_ns,
             perc_threshold=perc_threshold,
             thread_activity=thread_df,
         )
@@ -745,8 +748,8 @@ def get_thread_energy_cluster_residency_summary(
     cluster_map: dict[str, list[int]],
     trace_processor: TraceProcessor | None = None,
     *,
-    ts_start: Optional[int] = None,
-    ts_end: Optional[int] = None,
+    ts_start_ns: Optional[int] = None,
+    ts_end_ns: Optional[int] = None,
     perc_threshold: float = 1.0,
     raw_thread_slice_freq_energy_power_and_cluster_residency_info: Optional[
         pd.DataFrame
@@ -762,8 +765,8 @@ def get_thread_energy_cluster_residency_summary(
     :param trace_filename: Path of the trace to be parsed.
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :param trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :param ts_start: Optional start timestamp in nanoseconds.
-    :param ts_end: Optional end timestamp in nanoseconds.
+    :param ts_start_ns: Optional start timestamp in nanoseconds.
+    :param ts_end_ns: Optional end timestamp in nanoseconds.
     :param perc_threshold: Optional runtime threshold for threads to be featured in analysis (default: 1.0).
     :param raw_thread_slice_freq_energy_power_and_cluster_residency_info: Optional dataframe from |pyfetto.perfetto_parser.complex.get_raw_thread_slice_freq_energy_power_and_cluster_residency_info|, will run function if not provided.
     :param raw_idle_and_freq_residency: Optional dataframe from |pyfetto.complex.get_raw_idle_and_freq_residency_info|, will run function if not provided.
@@ -785,8 +788,8 @@ def get_thread_energy_cluster_residency_summary(
             trace_filename,
             cluster_map,
             trace_processor=trace_processor,
-            ts_start=ts_start,
-            ts_end=ts_end,
+            ts_start_ns=ts_start_ns,
+            ts_end_ns=ts_end_ns,
             perc_threshold=perc_threshold,
             raw_idle_and_freq_residency=raw_idle_and_freq_residency,
             energy_and_power_activity_per_cluster=energy_and_power_activity_per_cluster,

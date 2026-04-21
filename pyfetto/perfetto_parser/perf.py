@@ -880,8 +880,8 @@ def get_cpu_utility_activity(
     util_ftrace_event_list: list[str],
     util_arg_set_key_list: list[str],
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Get throughput and idle information for every CPU at any point in time.
 
@@ -889,8 +889,8 @@ def get_cpu_utility_activity(
     :util_ftrace_event_list: List of ftrace event names to use. Analysis sums all utility reported by events in list.
     :util_arg_set_key_list: List of argument set keys to use.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :ts_start: Optional start timestamp in nanoseconds.
-    :ts_end: Optional end timestamp in nanoseconds.
+    :ts_start_ns: Optional start timestamp in nanoseconds.
+    :ts_end_ns: Optional end timestamp in nanoseconds.
 
     This function returns a pandas.DataFrame. For every bit of time, it reports:
       ts (index, starting timestamp of time range in nanoseconds),
@@ -902,12 +902,12 @@ def get_cpu_utility_activity(
 
     # 1. Obtain utility information for any CPU at any time
     # Find starting and ending time
-    if ts_start is None or ts_end is None:
-        if ts_start is not None:
+    if ts_start_ns is None or ts_end_ns is None:
+        if ts_start_ns is not None:
             logging.warning(
                 "No end timestamp information provided, inferring automatically from trace"
             )
-        elif ts_end is not None:
+        elif ts_end_ns is not None:
             logging.warning(
                 "No start timestamp information provided, inferring automatically from trace"
             )
@@ -916,11 +916,8 @@ def get_cpu_utility_activity(
                 "No start and stop timestamp information provided, inferring automatically from trace"
             )
         ts_start_ns, ts_end_ns = resolve_timestamps(
-            trace_filename, ts_start, ts_end, trace_processor
+            trace_filename, ts_start_ns, ts_end_ns, trace_processor
         )
-    else:
-        ts_start_ns = ts_start
-        ts_end_ns = ts_end
 
     # Obtain raw utility information
     raw_util_dfs = []
@@ -952,15 +949,15 @@ def get_cpu_utility_activity(
 def get_cpu_throughput_activity(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Get throughput and idle information for every CPU at any point in time.
 
     :trace_filename: Path to a Perfetto trace with 'cpufreq' and 'cpuidle' ftrace events and 'armv8_pmuv3-inst_retired' PMU counter.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :ts_start: Optional start timestamp in nanoseconds.
-    :ts_end: Optional end timestamp in nanoseconds.
+    :ts_start_ns: Optional start timestamp in nanoseconds.
+    :ts_end_ns: Optional end timestamp in nanoseconds.
 
     This function returns a pandas.DataFrame. For every bit of time, it reports:
       index (starting timestamp of time range in nanoseconds),
@@ -975,8 +972,8 @@ def get_cpu_throughput_activity(
     raw_freq_khz_df, raw_idle_df = fetch_cpufreq_khz_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
-        ts_start_ns=ts_start,
-        ts_end_ns=ts_end,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )
     assert raw_freq_khz_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
@@ -993,12 +990,12 @@ def get_cpu_throughput_activity(
         "Provided trace does not contain any armv8_pmuv3-inst_retired information"
     )
 
-    if ts_start is None or ts_end is None:
-        if ts_start is not None:
+    if ts_start_ns is None or ts_end_ns is None:
+        if ts_start_ns is not None:
             logging.warning(
                 "No end timestamp information provided, inferring automatically from trace"
             )
-        elif ts_end is not None:
+        elif ts_end_ns is not None:
             logging.warning(
                 "No start timestamp information provided, inferring automatically from trace"
             )
@@ -1007,11 +1004,8 @@ def get_cpu_throughput_activity(
                 "No start and stop timestamp information provided, inferring automatically from trace"
             )
         ts_start_ns, ts_end_ns = resolve_timestamps(
-            trace_filename, ts_start, ts_end, trace_processor
+            trace_filename, ts_start_ns, ts_end_ns, trace_processor
         )
-    else:
-        ts_start_ns = ts_start
-        ts_end_ns = ts_end
 
     # Split into cores — derive from already-fetched data to avoid
     # expensive full ftrace_event scan

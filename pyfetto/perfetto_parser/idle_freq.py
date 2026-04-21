@@ -688,25 +688,25 @@ def _compute_per_cpu_breakdown(
 def get_raw_idle_and_freq_residency_info(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Call this function to extract the raw freq/idle info that is needed to be passed
     to calculate_idle_and_freq_residency_activity_for_cpu.
 
     :trace_filename: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :ts_start: Optional start timestamp in nanoseconds.
-    :ts_end: Optional end timestamp in nanoseconds.
+    :ts_start_ns: Optional start timestamp in nanoseconds.
+    :ts_end_ns: Optional end timestamp in nanoseconds.
 
-    When both ts_start and ts_end are provided, the SQL query filters at the
+    When both ts_start_ns and ts_end_ns are provided, the SQL query filters at the
     database level and includes the last event per CPU per counter type before
-    ts_start for state initialisation.
+    ts_start_ns for state initialisation.
 
     Returns a pandas DataFrame.
     """
-    if ts_start is not None and ts_end is not None:
-        query = qb.cpuidle_and_cpufreq_counter_bounded(ts_start, ts_end)
+    if ts_start_ns is not None and ts_end_ns is not None:
+        query = qb.cpuidle_and_cpufreq_counter_bounded(ts_start_ns, ts_end_ns)
     else:
         query = qb.cpuidle_and_cpufreq_counter
     raw_trace = run_query(trace_filename, query, trace_processor=trace_processor)
@@ -740,8 +740,8 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
     raw_trace: pd.DataFrame | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     initial_freqs: dict[int, int] | None = None,
     initial_idle_states: dict[int, int] | None = None,
 ) -> pd.DataFrame:
@@ -751,10 +751,10 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         :trace_filename: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events.
         :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
         :raw_trace: The pandas DataFrame returned by get_raw_idle_and_freq_residency_info. Will be calculated automatically if not provided.
-        :ts_start: Optional start timestamp in nanoseconds
-        :ts_end: Optional end timestamp in nanoseconds
-        :initial_freqs: Optional dictionary with initial frequencies for each core at ts_start
-        :initial_idle_states: Optional dictionary with initial idle state for each core at ts_start:
+        :ts_start_ns: Optional start timestamp in nanoseconds
+        :ts_end_ns: Optional end timestamp in nanoseconds
+        :initial_freqs: Optional dictionary with initial frequencies for each core at ts_start_ns
+        :initial_idle_states: Optional dictionary with initial idle state for each core at ts_start_ns:
             BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
 
         The function returns a Pandas DataFrame.
@@ -774,8 +774,8 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         raw_trace = get_raw_idle_and_freq_residency_info(
             trace_filename,
             trace_processor=trace_processor,
-            ts_start=ts_start,
-            ts_end=ts_end,
+            ts_start_ns=ts_start_ns,
+            ts_end_ns=ts_end_ns,
         )
     else:
         raw_trace = raw_trace.copy(deep=True)
@@ -784,15 +784,15 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         raw_trace=raw_trace, trace_processor=trace_processor
     )
     # Set first and last timestamps if not given
-    ts_start, ts_end = resolve_timestamps(
-        trace_filename, ts_start, ts_end, trace_processor
+    ts_start_ns, ts_end_ns = resolve_timestamps(
+        trace_filename, ts_start_ns, ts_end_ns, trace_processor
     )
 
     # Append initial state for each core that is present in cpus_present
     if len(initial_freqs) != 0:
         freq_rows_data = [
             {
-                "ts_ns": ts_start,
+                "ts_ns": ts_start_ns,
                 "name": "cpufreq_khz",
                 "cpu": cpu,
                 "value": freq_khz,
@@ -802,7 +802,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         ]
         freq_rows_msgs = [
             f"CPU{cpu} frequency information already exists for "
-            "ts_start, overwriting period with initial_freqs"
+            "ts_start_ns, overwriting period with initial_freqs"
             for cpu in initial_freqs.keys()
             if cpu in cpus_present
         ]
@@ -815,13 +815,13 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
 
     if len(initial_idle_states) != 0:
         idle_rows_data = [
-            {"ts_ns": ts_start, "name": "cpuidle", "cpu": cpu, "value": idle}
+            {"ts_ns": ts_start_ns, "name": "cpuidle", "cpu": cpu, "value": idle}
             for (cpu, idle) in initial_idle_states.items()
             if cpu in cpus_present
         ]
         idle_rows_msgs = [
             f"CPU{cpu} frequency information already exists for "
-            "ts_start, overwriting period with initial_idle_states"
+            "ts_start_ns, overwriting period with initial_idle_states"
             for cpu in initial_idle_states.keys()
             if cpu in cpus_present
         ]
@@ -832,7 +832,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
             rows_msgs=idle_rows_msgs,
         )
 
-    return _compute_per_cpu_breakdown(raw_trace, cpus_present, ts_start, ts_end)
+    return _compute_per_cpu_breakdown(raw_trace, cpus_present, ts_start_ns, ts_end_ns)
 
 
 def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
@@ -841,13 +841,13 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     trace_processor_a: TraceProcessor | None = None,
     trace_processor_b: TraceProcessor | None = None,
     raw_trace_A: pd.DataFrame | None = None,
-    ts_start_A: int | None = None,
-    ts_end_A: int | None = None,
+    ts_start_A_ns: int | None = None,
+    ts_end_A_ns: int | None = None,
     initial_freqs_A: dict[int, int] | None = None,
     initial_idle_states_A: dict[int, int] | None = None,
     raw_trace_B: pd.DataFrame | None = None,
-    ts_start_B: int | None = None,
-    ts_end_B: int | None = None,
+    ts_start_B_ns: int | None = None,
+    ts_end_B_ns: int | None = None,
     initial_freqs_B: dict[int, int] | None = None,
     initial_idle_states_B: dict[int, int] | None = None,
     trace_A_name: str = "Trace_A_",
@@ -862,16 +862,16 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     :trace_processor_a: Optional TraceProcessor instance for trace A (from query_runner.get_trace_processor(trace_path_A)).
     :trace_processor_b: Optional TraceProcessor instance for trace B (from query_runner.get_trace_processor(trace_path_B)).
     :raw_trace_A: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace A. Will be calculated automatically if not provided.
-    :ts_start_A: Optional start timestamp in nanoseconds for trace A.
-    :ts_end_A: Optional end timestamp in nanoseconds for trace A.
-    :initial_freqs_A: Optional dictionary with initial frequencies for each core at ts_start for trace A.
-    :initial_idle_states_A: Optional dictionary with initial idle state for each core at ts_start_A:
+    :ts_start_A_ns: Optional start timestamp in nanoseconds for trace A.
+    :ts_end_A_ns: Optional end timestamp in nanoseconds for trace A.
+    :initial_freqs_A: Optional dictionary with initial frequencies for each core at ts_start_ns for trace A.
+    :initial_idle_states_A: Optional dictionary with initial idle state for each core at ts_start_A_ns:
         BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
     :raw_trace_B: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace B. Will be calculated automatically if not provided.
-    :ts_start_B: Optional start timestamp in nanoseconds for trace B.
-    :ts_end_B: Optional end timestamp in nanoseconds for trace B.
-    :initial_freqs_B: Optional dictionary with initial frequencies for each core at ts_start for trace B.
-    :initial_idle_states_B: Optional dictionary with initial idle state for each core at ts_start_B:
+    :ts_start_B_ns: Optional start timestamp in nanoseconds for trace B.
+    :ts_end_B_ns: Optional end timestamp in nanoseconds for trace B.
+    :initial_freqs_B: Optional dictionary with initial frequencies for each core at ts_start_ns for trace B.
+    :initial_idle_states_B: Optional dictionary with initial idle state for each core at ts_start_B_ns:
         BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
     :trace_A_name: (default: "Trace_A_") trace name used to append column names for trace A breakdown dataframes in returning dict to resolve conflicts.
                    If it starts with an underscore (_), then it will not appear in the legend of a subsequent graph made using the returning df.
@@ -902,8 +902,8 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
         trace_path_A,
         trace_processor=trace_processor_a,
         raw_trace=raw_trace_A,
-        ts_start=ts_start_A,
-        ts_end=ts_end_A,
+        ts_start_ns=ts_start_A_ns,
+        ts_end_ns=ts_end_A_ns,
         initial_freqs=initial_freqs_A,
         initial_idle_states=initial_idle_states_A,
     )
@@ -911,8 +911,8 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
         trace_path_B,
         trace_processor=trace_processor_b,
         raw_trace=raw_trace_B,
-        ts_start=ts_start_B,
-        ts_end=ts_end_B,
+        ts_start_ns=ts_start_B_ns,
+        ts_end_ns=ts_end_B_ns,
         initial_freqs=initial_freqs_B,
         initial_idle_states=initial_idle_states_B,
     )
@@ -934,13 +934,13 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     trace_processor_a: TraceProcessor | None = None,
     trace_processor_b: TraceProcessor | None = None,
     raw_trace_A: pd.DataFrame | None = None,
-    ts_start_A: int | None = None,
-    ts_end_A: int | None = None,
+    ts_start_A_ns: int | None = None,
+    ts_end_A_ns: int | None = None,
     initial_freqs_A: dict[int, int] | None = None,
     initial_idle_states_A: dict[int, int] | None = None,
     raw_trace_B: pd.DataFrame | None = None,
-    ts_start_B: int | None = None,
-    ts_end_B: int | None = None,
+    ts_start_B_ns: int | None = None,
+    ts_end_B_ns: int | None = None,
     initial_freqs_B: dict[int, int] | None = None,
     initial_idle_states_B: dict[int, int] | None = None,
     trace_A_name: str = "Trace_A_",
@@ -956,16 +956,16 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     :trace_processor_a: Optional TraceProcessor instance for trace A (from query_runner.get_trace_processor(trace_filename_A)).
     :trace_processor_b: Optional TraceProcessor instance for trace B (from query_runner.get_trace_processor(trace_filename_B)).
     :raw_trace_A: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace A. Will be calculated automatically if not provided.
-    :ts_start_A: Optional start timestamp in nanoseconds for trace A.
-    :ts_end_A: Optional end timestamp in nanoseconds for trace A.
-    :initial_freqs_A: Optional dictionary with initial frequencies for each core at ts_start for trace A.
-    :initial_idle_states_A: Optional dictionary with initial idle state for each core at ts_start_A:
+    :ts_start_A_ns: Optional start timestamp in nanoseconds for trace A.
+    :ts_end_A_ns: Optional end timestamp in nanoseconds for trace A.
+    :initial_freqs_A: Optional dictionary with initial frequencies for each core at ts_start_ns for trace A.
+    :initial_idle_states_A: Optional dictionary with initial idle state for each core at ts_start_A_ns:
         BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
     :raw_trace_B: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace B. Will be calculated automatically if not provided.
-    :ts_start_B: Optional start timestamp in nanoseconds for trace B.
-    :ts_end_B: Optional end timestamp in nanoseconds for trace B.
-    :initial_freqs_B: Optional dictionary with initial frequencies for each core at ts_start for trace B.
-    :initial_idle_states_B: Optional dictionary with initial idle state for each core at ts_start_B:
+    :ts_start_B_ns: Optional start timestamp in nanoseconds for trace B.
+    :ts_end_B_ns: Optional end timestamp in nanoseconds for trace B.
+    :initial_freqs_B: Optional dictionary with initial frequencies for each core at ts_start_ns for trace B.
+    :initial_idle_states_B: Optional dictionary with initial idle state for each core at ts_start_B_ns:
         BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
     :trace_A_name: (default: "Trace_A_") trace name used to append column names for trace A breakdown dataframes in returning dict to resolve conflicts.
                    If it starts with an underscore (_), then it will not appear in the legend of a subsequent graph made using the returning df.
@@ -997,8 +997,8 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
         trace_filename_A,
         trace_processor=trace_processor_a,
         raw_trace=raw_trace_A,
-        ts_start=ts_start_A,
-        ts_end=ts_end_A,
+        ts_start_ns=ts_start_A_ns,
+        ts_end_ns=ts_end_A_ns,
         initial_freqs=initial_freqs_A,
         initial_idle_states=initial_idle_states_A,
     )
@@ -1006,8 +1006,8 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
         trace_filename_B,
         trace_processor=trace_processor_b,
         raw_trace=raw_trace_B,
-        ts_start=ts_start_B,
-        ts_end=ts_end_B,
+        ts_start_ns=ts_start_B_ns,
+        ts_end_ns=ts_end_B_ns,
         initial_freqs=initial_freqs_B,
         initial_idle_states=initial_idle_states_B,
     )

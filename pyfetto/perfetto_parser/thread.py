@@ -703,14 +703,16 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
 @cli_function
 def get_thread_activity_bounded(
     trace_filename: str,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     sched = _fetch_sched_thread_activity(
-        trace_filename, trace_processor, ts_start_ns=ts_start, ts_end_ns=ts_end
+        trace_filename, trace_processor, ts_start_ns=ts_start_ns, ts_end_ns=ts_end_ns
     )
-    return _transform_thread_activity(sched, ts_start_ns=ts_start, ts_end_ns=ts_end)
+    return _transform_thread_activity(
+        sched, ts_start_ns=ts_start_ns, ts_end_ns=ts_end_ns
+    )
 
 
 @cli_function
@@ -718,8 +720,8 @@ def get_thread_time_and_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     perc_threshold: float = 1.0,
     thread_activity: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
@@ -729,10 +731,10 @@ def get_thread_time_and_cluster_residency_bounded(
     :trace_filename: The path to a perfetto trace that has 'sched_switch' ftrace events.
     :cluster_map: A dict describing which cpus correspond to which cluster.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :ts_start: Optional start timestamp in nanoseconds
-    :ts_end: Optional end timestamp in nanoseconds
+    :ts_start_ns: Optional start timestamp in nanoseconds
+    :ts_end_ns: Optional end timestamp in nanoseconds
     :perc_threshold: (default: 1.0) Only include threads whose percentage of the bounds period is greater than this
-                     (i.e. if your ts_start to ts_end cover exactly 1000ms, only threads that had CPUtime greater
+                     (i.e. if your ts_start_ns to ts_end_ns cover exactly 1000ms, only threads that had CPUtime greater
                      than 10ms will be returned)
     :thread_activity: Output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
 
@@ -754,13 +756,20 @@ def get_thread_time_and_cluster_residency_bounded(
 
     if thread_activity is None:
         sched = get_thread_activity_bounded(
-            trace_filename, ts_start, ts_end, trace_processor=trace_processor
+            trace_filename,
+            ts_start_ns,
+            ts_end_ns,
+            trace_processor=trace_processor,
         )
     else:
         sched = thread_activity
 
     return _compute_thread_cluster_residency(
-        sched, cluster_map, perc_threshold, ts_start_ns=ts_start, ts_end_ns=ts_end
+        sched,
+        cluster_map,
+        perc_threshold,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )
 
 
@@ -770,10 +779,10 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
     cluster_map: dict[str, list[int]],
     trace_processor_a: TraceProcessor | None = None,
     trace_processor_b: TraceProcessor | None = None,
-    ts_start_A: int | None = None,
-    ts_end_A: int | None = None,
-    ts_start_B: int | None = None,
-    ts_end_B: int | None = None,
+    ts_start_A_ns: int | None = None,
+    ts_end_A_ns: int | None = None,
+    ts_start_B_ns: int | None = None,
+    ts_end_B_ns: int | None = None,
     perc_threshold_A: float = 1.0,
     perc_threshold_B: float = 1.0,
     thread_activity_A: pd.DataFrame | None = None,
@@ -792,15 +801,15 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
     :cluster_map: A dict describing which cpus correspond to which cluster.
     :trace_processor_a: Optional TraceProcessor instance for trace A (from query_runner.get_trace_processor(trace_filename_A)).
     :trace_processor_b: Optional TraceProcessor instance for trace B (from query_runner.get_trace_processor(trace_filename_B)).
-    :ts_start_A: Optional start timestamp in nanoseconds for trace A
-    :ts_end_A: Optional end timestamp in nanoseconds for trace A
-    :ts_start_B: Optional start timestamp in nanoseconds for trace B
-    :ts_end_B: Optional end timestamp in nanoseconds for trace B
+    :ts_start_A_ns: Optional start timestamp in nanoseconds for trace A
+    :ts_end_A_ns: Optional end timestamp in nanoseconds for trace A
+    :ts_start_B_ns: Optional start timestamp in nanoseconds for trace B
+    :ts_end_B_ns: Optional end timestamp in nanoseconds for trace B
     :perc_threshold_A: (default: 1.0) For trace A: Only include threads whose percentage of the bounds period is greater than this
-                     (i.e. if your ts_start to ts_end cover exactly 1000ms, only threads that had CPUtime greater
+                     (i.e. if your ts_start_A_ns to ts_end_A_ns cover exactly 1000ms, only threads that had CPUtime greater
                      than 10ms will be returned)
     :perc_threshold_B: (default: 1.0) For trace B: Only include threads whose percentage of the bounds period is greater than this
-                     (i.e. if your ts_start to ts_end cover exactly 1000ms, only threads that had CPUtime greater
+                     (i.e. if your ts_start_B_ns to ts_end_B_ns cover exactly 1000ms, only threads that had CPUtime greater
                      than 10ms will be returned)
     :thread_activity_A: (Optional) For trace A: Output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
     :thread_activity_B: (Optional) For trace B: Output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
@@ -834,8 +843,8 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
         trace_filename_A,
         cluster_map,
         trace_processor=trace_processor_a,
-        ts_start=ts_start_A,
-        ts_end=ts_end_A,
+        ts_start_ns=ts_start_A_ns,
+        ts_end_ns=ts_end_A_ns,
         perc_threshold=perc_threshold_A,
         thread_activity=thread_activity_A,
     )
@@ -844,8 +853,8 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
         trace_filename_B,
         cluster_map,
         trace_processor=trace_processor_b,
-        ts_start=ts_start_B,
-        ts_end=ts_end_B,
+        ts_start_ns=ts_start_B_ns,
+        ts_end_ns=ts_end_B_ns,
         perc_threshold=perc_threshold_B,
         thread_activity=thread_activity_B,
     )
@@ -866,8 +875,8 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     trace_filename: str,
     cluster_map: dict[str, list[int]],
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     initial_freqs: dict[int, int] | None = None,
     perc_threshold: float = 1.0,
     thread_activity: pd.DataFrame | None = None,
@@ -878,11 +887,11 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     :trace_filename: The path to a perfetto trace with 'cpufreq' and 'sched' ftrace events.
     :cluster_map: Dict describing which CPUs correspond to which cluster.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :ts_start: Optional start timestamp in nanoseconds.
-    :ts_end: Optional end timestamp in nanoseconds.
-    :initial_freqs: Optional dictionary with initial frequencies for each core at ts_start (in kHz).
+    :ts_start_ns: Optional start timestamp in nanoseconds.
+    :ts_end_ns: Optional end timestamp in nanoseconds.
+    :initial_freqs: Optional dictionary with initial frequencies for each core at ts_start_ns (in kHz).
     :perc_threshold: (Default: 1.0) Only include threads whose percentage of the bounds period is greater than this,
-                     i.e. if your ts_start to ts_end cover exactly 1000ms, only threads that had CPU time greater
+                     i.e. if your ts_start_ns to ts_end_ns cover exactly 1000ms, only threads that had CPU time greater
                      than 10ms will be returned.
     :thread_activity: Optional output from |get_thread_activity_bounded|. Will be calculated automatically if not provided.
 
@@ -901,10 +910,10 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     # When bounds are provided, resolve any missing one and use bounded SQL
     # queries. When both are None, fetch unbounded and derive bounds from the
     # data (preserving original behaviour).
-    caller_provided_bounds = ts_start is not None or ts_end is not None
+    caller_provided_bounds = ts_start_ns is not None or ts_end_ns is not None
     if caller_provided_bounds:
-        ts_start, ts_end = resolve_timestamps(
-            trace_filename, ts_start, ts_end, trace_processor
+        ts_start_ns, ts_end_ns = resolve_timestamps(
+            trace_filename, ts_start_ns, ts_end_ns, trace_processor
         )
 
     # Query for thread info
@@ -912,15 +921,18 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         raw_thread = thread_activity.copy()
     else:
         raw_thread = get_thread_activity_bounded(
-            trace_filename, ts_start, ts_end, trace_processor=trace_processor
+            trace_filename,
+            ts_start_ns,
+            ts_end_ns,
+            trace_processor=trace_processor,
         )
 
     # Query for frequency info — use bounded query only when bounds were given
     raw_freq_khz = fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor,
-        ts_start_ns=ts_start if caller_provided_bounds else None,
-        ts_end_ns=ts_end if caller_provided_bounds else None,
+        ts_start_ns=ts_start_ns if caller_provided_bounds else None,
+        ts_end_ns=ts_end_ns if caller_provided_bounds else None,
     )
     if raw_freq_khz.empty and initial_freqs is None:
         logging.error(
@@ -946,20 +958,20 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     present_cpus = sorted(set(raw_freq_khz["cpu"]))
 
     # Derive bounds from data when caller didn't provide them
-    if ts_start is None:
-        ts_start = min(raw_thread["ts_ns"].min(), raw_freq_khz["ts_ns"].min())
-    if ts_end is None:
-        ts_end = max(raw_thread["ts_end_ns"].max(), raw_freq_khz["ts_ns"].max())
+    if ts_start_ns is None:
+        ts_start_ns = min(raw_thread["ts_ns"].min(), raw_freq_khz["ts_ns"].min())
+    if ts_end_ns is None:
+        ts_end_ns = max(raw_thread["ts_end_ns"].max(), raw_freq_khz["ts_ns"].max())
 
     # Add initial frequency information if provided
     if len(initial_freqs) != 0:
         freq_khz_rows_data = [
-            {"ts_ns": ts_start, "cpu": cpu, "freq_khz": freq_khz}
+            {"ts_ns": ts_start_ns, "cpu": cpu, "freq_khz": freq_khz}
             for (cpu, freq_khz) in initial_freqs.items()
             if cpu in present_cpus
         ]
         freq_khz_rows_msgs = [
-            f"CPU{cpu} frequency information already exists for ts_start, "
+            f"CPU{cpu} frequency information already exists for ts_start_ns, "
             "overwriting period with initial_freqs"
             for cpu in initial_freqs.keys()
             if cpu in present_cpus
@@ -976,8 +988,8 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         raw_freq_khz,
         cluster_map,
         present_cpus,
-        ts_start_ns=ts_start,
-        ts_end_ns=ts_end,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
         perc_threshold=perc_threshold,
     )
 
