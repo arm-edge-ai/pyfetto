@@ -20,7 +20,7 @@ thread_cpu_runtime_ms = (
 )
 
 actual_frame_timeline = (
-    "SELECT ts, dur, actual_frame_timeline_slice.name AS slice_name, display_frame_token, jank_type, on_time_finish, present_type, process.name AS process_name, process.pid AS pid "
+    "SELECT ts AS ts_ns, dur AS dur_ns, actual_frame_timeline_slice.name AS slice_name, display_frame_token, jank_type, on_time_finish, present_type, process.name AS process_name, process.pid AS pid "
     "FROM actual_frame_timeline_slice LEFT JOIN process USING(upid)"
 )
 
@@ -141,8 +141,8 @@ cpu_available_freq_by_cluster = (
 
 per_frame_metrics = (
     "INCLUDE PERFETTO MODULE android.frames.per_frame_metrics;\n"
-    "SELECT c.frame_id, f.overrun, c.app_vsync_delay, f.ui_time, c.do_frame_dur, c.draw_frame_dur,\n"
-    "c.cpu_time, f.was_jank, f.was_slow_frame, f.was_big_jank, f.was_huge_jank \n"
+    "SELECT c.frame_id, f.overrun AS overrun_ns, c.app_vsync_delay AS app_vsync_delay_ns, f.ui_time AS ui_time_ns, c.do_frame_dur AS do_frame_dur_ns, c.draw_frame_dur AS draw_frame_dur_ns,\n"
+    "c.cpu_time AS cpu_time_ns, f.was_jank, f.was_slow_frame, f.was_big_jank, f.was_huge_jank \n"
     "FROM android_cpu_time_per_frame as c INNER JOIN android_frame_stats f on c.frame_id=f.frame_id"
 )
 
@@ -150,7 +150,7 @@ android_frames = (
     "INCLUDE PERFETTO MODULE android.frames.timeline;\nSELECT * FROM android_frames"
 )
 
-all_slices = "SELECT * from slice"
+all_slices = "SELECT id AS slice_id, ts AS ts_ns, dur AS dur_ns FROM slice"
 
 wattson_estimates = (
     "INCLUDE PERFETTO MODULE wattson.estimates; SELECT * FROM _system_state_mw"
@@ -190,7 +190,7 @@ def logs_with_msg(msg: str) -> str:
 
 def slices_by_thread_name_str(thread_name_str: str) -> str:
     return (
-        f"SELECT id AS slice_id, name AS slice_name, ts, dur, ttid, utid, upid, pid, thread_name, process_name FROM slice "
+        f"SELECT id AS slice_id, name AS slice_name, ts AS ts_ns, dur AS dur_ns, ttid, utid, upid, pid, thread_name, process_name FROM slice "
         f"INNER JOIN "
         f"(SELECT thread_track.id AS ttid, thread.utid AS utid, thread.upid AS upid, "
         f"thread.name AS thread_name, process.pid AS pid, process.name AS process_name "
