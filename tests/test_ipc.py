@@ -49,8 +49,8 @@ def _make_thread_sched_out_samples(entries):
 
 
 def _make_freq_khz_samples(entries):
-    """entries: list of (ts, cpu, freq_khz)"""
-    return pd.DataFrame(entries, columns=["ts", "cpu", "freq_khz"])
+    """entries: list of (ts_ns, cpu, freq_khz)"""
+    return pd.DataFrame(entries, columns=["ts_ns", "cpu", "freq_khz"])
 
 
 class TestGetPerThreadIpc:

@@ -40,8 +40,8 @@ def _get_freq_khz_samples(
     return fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor=trace_processor,
-        ts_start=ts_start,
-        ts_end=ts_end,
+        ts_start_ns=ts_start,
+        ts_end_ns=ts_end,
     )
 
 
@@ -171,12 +171,17 @@ def _add_frequency_information(
     :top_thread_utids: Series of utids for the top threads.
     :returns: Filtered DataFrame with frequency information added.
     """
-    freq_khz_samples = freq_khz_samples.sort_values(["ts", "cpu"]).reset_index(
+    freq_khz_samples = freq_khz_samples.sort_values(["ts_ns", "cpu"]).reset_index(
         drop=True
     )
     merged_freq_samples = pd.merge_asof(
-        pmu_thread_samples, freq_khz_samples, on="ts", by="cpu"
+        pmu_thread_samples,
+        freq_khz_samples,
+        left_on="ts",
+        right_on="ts_ns",
+        by="cpu",
     )
+    merged_freq_samples.drop(columns=["ts_ns"], inplace=True)
 
     return (
         merged_freq_samples[merged_freq_samples["utid"].isin(top_thread_utids)]
@@ -264,9 +269,9 @@ def _compute_utility_activity(
 
     # 2. Obtain idle information for any CPU at any point in time
     # Get raw idle information
-    raw_idle_df.index = raw_idle_df["ts"]
+    raw_idle_df.index = raw_idle_df["ts_ns"]
     raw_idle_df["on"] = raw_idle_df["value"] == 4294967295
-    raw_idle_df = raw_idle_df[["ts", "cpu", "on"]]
+    raw_idle_df = raw_idle_df[["ts_ns", "cpu", "on"]]
 
     # Split into ts/0, 1, 2, ... (similar to split into core)
     split_idle_df = pd.DataFrame(index=raw_idle_df.index, columns=["_"], dtype="float")
@@ -279,9 +284,9 @@ def _compute_utility_activity(
 
     # 3. Merge and reformat
     # Merge with utility info
-    split_idle_df["ts"] = split_idle_df.index
+    split_idle_df["ts_ns"] = split_idle_df.index
     split_idle_df.drop_duplicates(keep="first", inplace=True)
-    summed_util_df["ts"] = summed_util_df.index
+    summed_util_df["ts_ns"] = summed_util_df.index
     summed_util_df.drop_duplicates(keep="first", inplace=True)
 
     common_index = summed_util_df.index
@@ -298,7 +303,7 @@ def _compute_utility_activity(
     )
     for cpu in present_cpus:
         combined_idle_util_df[f"{cpu}_on"] = common_split_idle_df[cpu]
-    combined_idle_util_df.drop(columns=["ts"], inplace=True)
+    combined_idle_util_df.drop(columns=["ts_ns"], inplace=True)
 
     # Check for nan values
     combined_idle_util_df = combined_idle_util_df.where(
@@ -329,24 +334,24 @@ def _compute_utility_activity(
         )
 
     # Find duration
-    combined_idle_util_df["ts"] = combined_idle_util_df.index
+    combined_idle_util_df["ts_ns"] = combined_idle_util_df.index
     combined_idle_util_df["dur"] = (
-        combined_idle_util_df["ts"].shift(-1) - combined_idle_util_df["ts"]
+        combined_idle_util_df["ts_ns"].shift(-1) - combined_idle_util_df["ts_ns"]
     )
     combined_idle_util_df.dropna(inplace=True)
-    combined_idle_util_df.drop(columns=["ts"], inplace=True)
+    combined_idle_util_df.drop(columns=["ts_ns"], inplace=True)
 
     # Format dataframe
     combined_idle_util_df = combined_idle_util_df.reset_index()
-    combined_idle_util_df.rename(columns={"index": "ts"}, inplace=True)
+    combined_idle_util_df.rename(columns={"index": "ts_ns"}, inplace=True)
 
     # Truncate dataframe with start and end timestamps
     combined_idle_util_df = combined_idle_util_df[
-        (ts_start <= combined_idle_util_df["ts"])
-        & (combined_idle_util_df["ts"] < ts_end)
+        (ts_start <= combined_idle_util_df["ts_ns"])
+        & (combined_idle_util_df["ts_ns"] < ts_end)
     ]
 
-    combined_idle_util_df.set_index(["ts"], inplace=True)
+    combined_idle_util_df.set_index(["ts_ns"], inplace=True)
 
     return combined_idle_util_df
 
@@ -369,11 +374,15 @@ def _compute_throughput_activity(
     :ts_end: End timestamp in nanoseconds.
     """
     ts_df = pd.DataFrame(
-        data=[[ts_start, "start"], [ts_end, "end"]], columns=["ts", "name"]
+        data=[[ts_start, "start"], [ts_end, "end"]], columns=["ts_ns", "name"]
     )
 
     def format_by_cpus(
-        in_df: pd.DataFrame, cpus: list[int], value_col: str = "value"
+        in_df: pd.DataFrame,
+        cpus: list[int],
+        *,
+        value_col: str = "value",
+        ts_col: str = "ts_ns",
     ) -> pd.DataFrame:
         """
         Format |in_df| from a series of CPU events into the state of each CPU at any time using ffill.
@@ -384,7 +393,7 @@ def _compute_throughput_activity(
         cpu_df_dict = {}
         for cpu in cpus:
             cpu_df = in_df[in_df["cpu"] == cpu].copy()
-            cpu_df.index = cpu_df["ts"]
+            cpu_df.index = cpu_df[ts_col]
             cpu_df = cpu_df[[value_col]]
             common_idx = common_idx.union(cpu_df.index)
             cpu_df_dict[f"{cpu}"] = cpu_df
@@ -393,7 +402,7 @@ def _compute_throughput_activity(
         out_df = pd.DataFrame(
             0, index=common_idx, columns=[f"{cpu}" for cpu in present_cpus]
         )
-        out_df.index.name = "ts"
+        out_df.index.name = "ts_ns"
         for cpu in cpus:
             cpu_df = cpu_df_dict[f"{cpu}"]
             cpu_df = cpu_df.reindex(index=common_idx, method="ffill")
@@ -404,9 +413,11 @@ def _compute_throughput_activity(
 
         return out_df
 
-    split_freq_df = format_by_cpus(raw_freq_khz_df, present_cpus, value_col="freq_khz")
-    split_idle_df = format_by_cpus(raw_idle_df, present_cpus)
-    split_inst_df = format_by_cpus(raw_inst_df, present_cpus)
+    split_freq_df = format_by_cpus(
+        raw_freq_khz_df, present_cpus, value_col="freq_khz", ts_col="ts_ns"
+    )
+    split_idle_df = format_by_cpus(raw_idle_df, present_cpus, ts_col="ts_ns")
+    split_inst_df = format_by_cpus(raw_inst_df, present_cpus, ts_col="ts")
 
     # Reindex all together
     index = pd.Index([])
@@ -414,8 +425,8 @@ def _compute_throughput_activity(
     index = index.union(split_idle_df.index, sort=True)
     index = index.union(split_inst_df.index, sort=True)
 
-    ts_start = min(ts_df["ts"])
-    ts_end = max(ts_df["ts"])
+    ts_start = min(ts_df["ts_ns"])
+    ts_end = max(ts_df["ts_ns"])
     index = index.union([ts_start, ts_end], sort=True)
 
     com_freq_df = split_freq_df.reindex(index=index, method="ffill")
@@ -925,8 +936,8 @@ def get_cpu_utility_activity(
     raw_idle_df = fetch_cpuidle_counter(
         trace_filename,
         trace_processor=trace_processor,
-        ts_start=ts_start,
-        ts_end=ts_end,
+        ts_start_ns=ts_start,
+        ts_end_ns=ts_end,
     )
 
     return _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end)
@@ -959,8 +970,8 @@ def get_cpu_throughput_activity(
     raw_freq_khz_df, raw_idle_df = fetch_cpufreq_khz_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
-        ts_start=ts_start,
-        ts_end=ts_end,
+        ts_start_ns=ts_start,
+        ts_end_ns=ts_end,
     )
     assert raw_freq_khz_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"

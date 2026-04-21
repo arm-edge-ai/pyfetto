@@ -43,41 +43,43 @@ class TestGetOfflineCpus:
         assert result == EXPECTED_OFFLINE_CPUS
 
     def test_with_ts_start_only(self):
-        """Test with ts_start parameter only."""
-        # Get trace start time to use as ts_start
+        """Test with ts_start_ns parameter only."""
+        # Get trace start time to use as ts_start_ns
         from pyfetto import perfetto_parser
 
-        start_ts = perfetto_parser.run_query(
+        start_ts_ns = perfetto_parser.run_query(
             CPU_OFFLINE_TRACE, perfetto_parser.query_bank.start_ts
         ).iloc[0, 0]
 
-        result = complex_module.get_offline_cpus(CPU_OFFLINE_TRACE, ts_start=start_ts)
+        result = complex_module.get_offline_cpus(
+            CPU_OFFLINE_TRACE, ts_start_ns=start_ts_ns
+        )
         assert result == EXPECTED_OFFLINE_CPUS
 
     def test_with_ts_end_only(self):
-        """Test with ts_end parameter only."""
+        """Test with ts_end_ns parameter only."""
         from pyfetto import perfetto_parser
 
-        end_ts = perfetto_parser.run_query(
+        end_ts_ns = perfetto_parser.run_query(
             CPU_OFFLINE_TRACE, perfetto_parser.query_bank.end_ts
         ).iloc[0, 0]
 
-        result = complex_module.get_offline_cpus(CPU_OFFLINE_TRACE, ts_end=end_ts)
+        result = complex_module.get_offline_cpus(CPU_OFFLINE_TRACE, ts_end_ns=end_ts_ns)
         assert result == EXPECTED_OFFLINE_CPUS
 
     def test_with_both_bounds(self):
-        """Test with both ts_start and ts_end parameters."""
+        """Test with both ts_start_ns and ts_end_ns parameters."""
         from pyfetto import perfetto_parser
 
-        start_ts = perfetto_parser.run_query(
+        start_ts_ns = perfetto_parser.run_query(
             CPU_OFFLINE_TRACE, perfetto_parser.query_bank.start_ts
         ).iloc[0, 0]
-        end_ts = perfetto_parser.run_query(
+        end_ts_ns = perfetto_parser.run_query(
             CPU_OFFLINE_TRACE, perfetto_parser.query_bank.end_ts
         ).iloc[0, 0]
 
         result = complex_module.get_offline_cpus(
-            CPU_OFFLINE_TRACE, ts_start=start_ts, ts_end=end_ts
+            CPU_OFFLINE_TRACE, ts_start_ns=start_ts_ns, ts_end_ns=end_ts_ns
         )
         assert result == EXPECTED_OFFLINE_CPUS
 
@@ -85,22 +87,22 @@ class TestGetOfflineCpus:
         """Test with a subset of the trace time range."""
         from pyfetto import perfetto_parser
 
-        start_ts = perfetto_parser.run_query(
+        start_ts_ns = perfetto_parser.run_query(
             CPU_OFFLINE_TRACE, perfetto_parser.query_bank.start_ts
         ).iloc[0, 0]
-        end_ts = perfetto_parser.run_query(
+        end_ts_ns = perfetto_parser.run_query(
             CPU_OFFLINE_TRACE, perfetto_parser.query_bank.end_ts
         ).iloc[0, 0]
-        mid_ts = (start_ts + end_ts) // 2
+        mid_ts_ns = (start_ts_ns + end_ts_ns) // 2
 
         # First half
         result = complex_module.get_offline_cpus(
-            CPU_OFFLINE_TRACE, ts_start=start_ts, ts_end=mid_ts
+            CPU_OFFLINE_TRACE, ts_start_ns=start_ts_ns, ts_end_ns=mid_ts_ns
         )
         assert result == EXPECTED_OFFLINE_CPUS
 
         # Second half
         result = complex_module.get_offline_cpus(
-            CPU_OFFLINE_TRACE, ts_start=mid_ts, ts_end=end_ts
+            CPU_OFFLINE_TRACE, ts_start_ns=mid_ts_ns, ts_end_ns=end_ts_ns
         )
         assert result == EXPECTED_OFFLINE_CPUS

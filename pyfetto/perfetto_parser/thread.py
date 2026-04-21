@@ -88,17 +88,17 @@ def _transform_thread_activity(
     # Now do the filtering based on |ts_start| and |ts_end|
     if ts_start is not None:
         # Keep anything that _ends_ after |ts_start|
-        sched = sched.loc[sched.ts_end > ts_start]
-        # Adjust the ts of any slice that overlaps |ts_start|
-        sched.loc[sched.ts < ts_start, "ts"] = ts_start
+        sched = sched.loc[sched.ts_end_ns > ts_start]
+        # Adjust the ts_ns of any slice that overlaps |ts_start|
+        sched.loc[sched.ts_ns < ts_start, "ts_ns"] = ts_start
     if ts_end is not None:
         # Keep anything that _starts_ before |ts_end|
-        sched = sched.loc[sched.ts < ts_end]
-        # Adjust the ts_end of any slice that overlaps |ts_end|
-        sched.loc[sched.ts_end > ts_end, "ts_end"] = ts_end
+        sched = sched.loc[sched.ts_ns < ts_end]
+        # Adjust the ts_end_ns of any slice that overlaps |ts_end|
+        sched.loc[sched.ts_end_ns > ts_end, "ts_end_ns"] = ts_end
 
-    # Recalculate the duration now that we have adjusted ts / ts_end
-    sched["dur"] = sched.ts_end - sched.ts
+    # Recalculate the duration now that we have adjusted ts_ns / ts_end_ns
+    sched["dur"] = sched.ts_end_ns - sched.ts_ns
 
     # Remove entries with no valid duration
     sched = sched.loc[sched.dur >= 0]
@@ -130,11 +130,11 @@ def _compute_thread_cluster_residency(
     :perc_threshold: Only include threads above this percentage of bounds.
     """
     if ts_start is None:
-        # ts_start not set; take the first ts seen in sched
-        ts_start = sched.ts.min()
+        # ts_start not set; take the first ts_ns seen in sched
+        ts_start = sched.ts_ns.min()
     if ts_end is None:
-        # ts_end not set; take the last ts_end seen in sched
-        ts_end = sched.ts_end.max()
+        # ts_end not set; take the last ts_end_ns seen in sched
+        ts_end = sched.ts_end_ns.max()
 
     # Aggregate all slices to show the descending sorted runtime (in ms) for every thread.
     thread_time = sched[["process_name", "thread_name", "tid", "pid", "utid", "dur"]]
@@ -316,12 +316,12 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
     # Pre-extract columns as numpy arrays (avoids repeated DataFrame filtering)
     rt_cpu = raw_thread["cpu"].to_numpy()
-    rt_ts = raw_thread["ts"].to_numpy(dtype=np.int64)
-    rt_ts_end = raw_thread["ts_end"].to_numpy(dtype=np.int64)
+    rt_ts = raw_thread["ts_ns"].to_numpy(dtype=np.int64)
+    rt_ts_end = raw_thread["ts_end_ns"].to_numpy(dtype=np.int64)
     rt_utid = raw_thread["utid"].to_numpy(dtype=np.int64)
 
     rf_cpu = raw_freq_khz["cpu"].to_numpy()
-    rf_ts = raw_freq_khz["ts"].to_numpy(dtype=np.int64)
+    rf_ts = raw_freq_khz["ts_ns"].to_numpy(dtype=np.int64)
     rf_freq_khz = raw_freq_khz["freq_khz"].to_numpy(dtype=np.float64)
 
     # Build a utid -> (process_name, thread_name, tid, pid) lookup table.
@@ -914,8 +914,8 @@ def get_thread_time_and_freq_cluster_residency_bounded(
     raw_freq_khz = fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor,
-        ts_start=ts_start if caller_provided_bounds else None,
-        ts_end=ts_end if caller_provided_bounds else None,
+        ts_start_ns=ts_start if caller_provided_bounds else None,
+        ts_end_ns=ts_end if caller_provided_bounds else None,
     )
     if raw_freq_khz.empty and initial_freqs is None:
         logging.error(
@@ -942,14 +942,14 @@ def get_thread_time_and_freq_cluster_residency_bounded(
 
     # Derive bounds from data when caller didn't provide them
     if ts_start is None:
-        ts_start = min(raw_thread["ts"].min(), raw_freq_khz["ts"].min())
+        ts_start = min(raw_thread["ts_ns"].min(), raw_freq_khz["ts_ns"].min())
     if ts_end is None:
-        ts_end = max(raw_thread["ts_end"].max(), raw_freq_khz["ts"].max())
+        ts_end = max(raw_thread["ts_end_ns"].max(), raw_freq_khz["ts_ns"].max())
 
     # Add initial frequency information if provided
     if len(initial_freqs) != 0:
         freq_khz_rows_data = [
-            {"ts": ts_start, "cpu": cpu, "freq_khz": freq_khz}
+            {"ts_ns": ts_start, "cpu": cpu, "freq_khz": freq_khz}
             for (cpu, freq_khz) in initial_freqs.items()
             if cpu in present_cpus
         ]

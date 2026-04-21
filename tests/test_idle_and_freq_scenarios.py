@@ -35,7 +35,7 @@ def calculate_activity(
     )
     suspend_cpu = suspend_df[suspend_df.cpu == cpu_id].reset_index(drop=True)
 
-    ts_series = raw_trace["ts"]
+    ts_series = raw_trace["ts_ns"]
     if ts_series.is_monotonic_increasing:
         raw_first_ts = int(ts_series.iloc[0])
         raw_last_ts = int(ts_series.iloc[-1])
@@ -59,32 +59,32 @@ def calculate_activity(
 # Expected: No unknown frequency (freq known before any active period)
 DATA_FREQ_IDLE_BACK = pd.DataFrame(
     [
-        {"ts": 1_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 800_000.0},
-        {"ts": 2_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 1_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 800_000.0},
+        {"ts_ns": 2_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
-            "ts": 8_000_000,
+            "ts_ns": 8_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 10_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 600_000.0},
-        {"ts": 11_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 10_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 600_000.0},
+        {"ts_ns": 11_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
-            "ts": 18_000_000,
+            "ts_ns": 18_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 20_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
-        {"ts": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 400_000.0},
-        {"ts": 37_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
+        {"ts_ns": 20_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 400_000.0},
+        {"ts_ns": 37_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
         {
-            "ts": 50_000_000,
+            "ts_ns": 50_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 53_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 53_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
     ]
 )
 
@@ -92,16 +92,16 @@ DATA_FREQ_IDLE_BACK = pd.DataFrame(
 # Expected: No unknown frequency (freq known before back-from-idle)
 DATA_IDLE_FREQ_BACK = pd.DataFrame(
     [
-        {"ts": 20_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
-        {"ts": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 400_000.0},
-        {"ts": 37_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
+        {"ts_ns": 20_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 400_000.0},
+        {"ts_ns": 37_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
         {
-            "ts": 50_000_000,
+            "ts_ns": 50_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 53_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 53_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
     ]
 )
 
@@ -110,41 +110,41 @@ DATA_IDLE_FREQ_BACK = pd.DataFrame(
 DATA_BACK_FREQ_IDLE = pd.DataFrame(
     [
         {
-            "ts": 1_000_000,
+            "ts_ns": 1_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 2_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
-        {"ts": 7_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 2_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 200_000.0},
+        {"ts_ns": 7_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
-            "ts": 9_000_000,
+            "ts_ns": 9_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 10_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 10_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
-            "ts": 14_000_000,
+            "ts_ns": 14_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 17_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 17_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
-            "ts": 23_000_000,
+            "ts_ns": 23_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 29_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 29_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
-            "ts": 31_000_000,
+            "ts_ns": 31_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 33_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 33_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
     ]
 )
 
@@ -153,27 +153,27 @@ DATA_BACK_FREQ_IDLE = pd.DataFrame(
 DATA_BACK_IDLE_FREQ = pd.DataFrame(
     [
         {
-            "ts": 1_000_000,
+            "ts_ns": 1_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 3_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
-        {"ts": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 1_000_000.0},
+        {"ts_ns": 3_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 25_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 1_000_000.0},
         {
-            "ts": 31_000_000,
+            "ts_ns": 31_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 33_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
+        {"ts_ns": 33_000_000, "name": "cpuidle", "cpu": 0, "value": 1.0},
         {
-            "ts": 37_000_000,
+            "ts_ns": 37_000_000,
             "name": "cpuidle",
             "cpu": 0,
             "value": BACK_FROM_IDLE_VALUE,
         },
-        {"ts": 41_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 800_000.0},
+        {"ts_ns": 41_000_000, "name": "cpufreq_khz", "cpu": 0, "value": 800_000.0},
     ]
 )
 
@@ -251,12 +251,12 @@ def test_activity_has_valid_structure(
     """Test that activity DataFrame has expected columns and non-empty result."""
     activity = calculate_activity(raw_trace, cpu_id)
     assert not activity.empty
-    assert "ts" in activity.columns
+    assert "ts_ns" in activity.columns
     assert "name" in activity.columns
     assert "cpu" in activity.columns
     assert "value" in activity.columns
-    assert "dur" in activity.columns
-    assert (activity["dur"] >= 0).all()
+    assert "dur_ns" in activity.columns
+    assert (activity["dur_ns"] >= 0).all()
 
 
 class TestUnknownFreqPreserved:
@@ -264,8 +264,8 @@ class TestUnknownFreqPreserved:
 
     def _get_breakdown(self, raw_trace, cpu_id=0):
         """Run the full _compute_per_cpu_breakdown for a single-CPU trace."""
-        ts_start = int(raw_trace["ts"].min())
-        ts_end = int(raw_trace["ts"].max())
+        ts_start = int(raw_trace["ts_ns"].min())
+        ts_end = int(raw_trace["ts_ns"].max())
         return _compute_per_cpu_breakdown(raw_trace, [cpu_id], ts_start, ts_end)
 
     def test_unknown_freq_preserved_in_breakdown(self):
@@ -287,8 +287,8 @@ class TestUnknownFreqPreserved:
     def test_breakdown_durations_sum_correctly(self):
         """Total duration (known + unknown) should match the trace window."""
         raw = DATA_BACK_FREQ_IDLE
-        ts_start = int(raw["ts"].min())
-        ts_end = int(raw["ts"].max())
+        ts_start = int(raw["ts_ns"].min())
+        ts_end = int(raw["ts_ns"].max())
         result = self._get_breakdown(raw)
         total_dur = result["dur_s"].sum()
         expected_dur = (ts_end - ts_start) / 1e9

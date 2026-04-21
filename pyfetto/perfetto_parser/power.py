@@ -234,7 +234,7 @@ def _compute_power_per_cpu(
     # Old code looped over every idle event maintaining a cpu_states[] list.
     # New approach: for each CPU, put its events into a column and forward-fill.
     # ffill() propagates the last known value forward — same semantics, no loop.
-    idle_df = idle_df.sort_values("ts").reset_index(drop=True)
+    idle_df = idle_df.sort_values("ts_ns").reset_index(drop=True)
     n = len(idle_df)
     cpu_arr = idle_df["cpu"].values.astype(int)
     val_arr = idle_df["value"].values.astype(np.float64)
@@ -247,7 +247,7 @@ def _compute_power_per_cpu(
         col = pd.Series(col).ffill().fillna(0.0).values
         cpu_cols[f"cpu_{cpu}"] = col
 
-    ts_values = idle_df["ts"].values
+    ts_values = idle_df["ts_ns"].values
     ts_end_values = np.empty_like(ts_values)
     ts_end_values[:-1] = ts_values[1:]
     ts_end_values[-1] = ts_values[-1]
@@ -355,7 +355,7 @@ def _compute_thread_slice_energy_power_freq(
     """Compute per-thread-slice energy, power, and frequency from pre-fetched data.
 
     :param cpu_power_df: Per-CPU power DataFrame (from calculate_power_activity_per_cpu).
-    :param freq_khz_df: Per-CPU frequency activity DataFrame in kHz (concatenated, with ts_end column).
+    :param freq_khz_df: Per-CPU frequency activity DataFrame in kHz (concatenated, with ts_end_ns column).
     :param thread_df: Thread activity DataFrame (from get_thread_activity_bounded).
     :param thread_cluster_df: Thread cluster residency (from get_thread_time_and_cluster_residency_bounded).
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
@@ -407,8 +407,8 @@ def _compute_thread_slice_energy_power_freq(
             continue
 
         indices = np.where(cpu_mask)[0]
-        q_ts = filt.loc[indices, "ts"].values
-        q_ts_end = filt.loc[indices, "ts_end"].values
+        q_ts = filt.loc[indices, "ts_ns"].values
+        q_ts_end = filt.loc[indices, "ts_end_ns"].values
 
         # Energy: overlap thread slices with this CPU's power column
         cpu_col = f"cpu_{cpu}"
@@ -423,13 +423,13 @@ def _compute_thread_slice_energy_power_freq(
             energy_wns_arr[indices] = energy_wns
 
         # Max frequency in kHz: overlap thread slices with this CPU's freq data
-        cpu_freq = freq_clean[freq_clean["cpu"] == cpu].sort_values("ts")
+        cpu_freq = freq_clean[freq_clean["cpu"] == cpu].sort_values("ts_ns")
         if not cpu_freq.empty:
             max_freq_khz = _overlap_max(
                 q_ts,
                 q_ts_end,
-                cpu_freq["ts"].values,
-                cpu_freq["ts_end"].values,
+                cpu_freq["ts_ns"].values,
+                cpu_freq["ts_end_ns"].values,
                 cpu_freq["value"].values.astype(np.float64),
             )
             max_freq_khz_arr[indices] = max_freq_khz
@@ -616,7 +616,7 @@ def calculate_power_activity_per_cpu(
     idle_df = freq_idle_df[freq_idle_df["name"] == "cpuidle"]
     idle_df.drop(columns="name", inplace=True)  # drop event name to avoid confusion
     idle_df.replace(4294967295.0, 1.0, inplace=True)
-    idle_df.sort_values(by=["ts", "cpu"], inplace=True)
+    idle_df.sort_values(by=["ts_ns", "cpu"], inplace=True)
     idle_df.reset_index(drop=True, inplace=True)
 
     return _compute_power_per_cpu(power_df, idle_df, cluster_map)
@@ -707,7 +707,7 @@ def get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
             trace_last_ts=ts_end,
         )
         curr_cpu_df = curr_cpu_df[curr_cpu_df["name"] == "cpufreq_khz"]
-        curr_cpu_df["ts_end"] = curr_cpu_df["ts"] + curr_cpu_df["dur"]
+        curr_cpu_df["ts_end_ns"] = curr_cpu_df["ts_ns"] + curr_cpu_df["dur_ns"]
         curr_cpu_df.reset_index(drop=True, inplace=True)
         freq_khz_df_list.append(curr_cpu_df)
 

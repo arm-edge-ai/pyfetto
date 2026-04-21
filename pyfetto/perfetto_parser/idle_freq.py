@@ -34,9 +34,7 @@ def build_trace_single_dfs(
     Experimental version: return 3 single DataFrames instead of dicts.
     """
     cpuidle_df = trace_df[trace_df["name"] == "cpuidle"].reset_index(drop=True)
-    cpufreq_khz_df = trace_df[trace_df["name"] == "cpufreq_khz"].reset_index(
-        drop=True
-    )
+    cpufreq_khz_df = trace_df[trace_df["name"] == "cpufreq_khz"].reset_index(drop=True)
     suspend_df = trace_df[trace_df["name"] == "suspend"].reset_index(drop=True)
 
     return cpuidle_df, cpufreq_khz_df, suspend_df
@@ -56,46 +54,48 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     UPDATED version of calculate_idle_and_freq_residency_activity_for_cpu_bounded.
 
     Inputs are already filtered per CPU and per event type, each containing:
-      ts, name, cpu, value
+      ts_ns, name, cpu, value
 
     Each row of the dataframe contains the following information:
-      ts: int - the timestamp of the activity (measured in nanoseconds)
+      ts_ns: int - the timestamp of the activity (measured in nanoseconds)
       name:  "cpuidle"/"cpufreq_khz" - indicates if this event was a change in frequency or idle state
       cpu: int - which CPU id this event relates to.
       value: float - the value of the frequency (in kHz for "cpufreq_khz" rows) or the idle state, -1.0 means unknown frequency.
-      dur_s: float - the period of time (in nanoseconds) the event was in this frequency or idle state
+      dur_ns: int - the period of time (in nanoseconds) the event was in this frequency or idle state
     """
 
     def _preprocess_keep(
         df: pd.DataFrame | None, ts_start_: int | None, ts_end_: int | None
     ) -> pd.DataFrame:
         if df is None or df.empty:
-            return pd.DataFrame(columns=["ts", "name", "cpu", "value", "keep_this_row"])
+            return pd.DataFrame(
+                columns=["ts_ns", "name", "cpu", "value", "keep_this_row"]
+            )
 
-        df = df[["ts", "name", "cpu", "value"]].copy()
+        df = df[["ts_ns", "name", "cpu", "value"]].copy()
 
-        ts_arr = df["ts"].to_numpy(dtype=np.int64)
+        ts_ns_arr = df["ts_ns"].to_numpy(dtype=np.int64)
 
         # create NumPy array of durations in order to calculate each row's end ts
-        dur = np.empty_like(ts_arr)
-        if len(ts_arr) > 1:
-            dur[:-1] = ts_arr[1:] - ts_arr[:-1]
-        dur[-1] = 0
+        dur_ns = np.empty_like(ts_ns_arr)
+        if len(ts_ns_arr) > 1:
+            dur_ns[:-1] = ts_ns_arr[1:] - ts_ns_arr[:-1]
+        dur_ns[-1] = 0
 
         # create NumPy array of ts end times
-        ts_end_arr = ts_arr + dur
+        ts_end_ns_arr = ts_ns_arr + dur_ns
         # create NumPy array Boolean mask with all True values
         keep_col = np.ones(len(df), dtype=bool)
 
         if ts_start_ is not None:
             # keep_col value for each row remains True unless ts_start is after current row's end ts
-            keep_col &= ts_end_arr >= ts_start_
-            if ts_arr[-1] < ts_start_:
+            keep_col &= ts_end_ns_arr >= ts_start_
+            if ts_ns_arr[-1] < ts_start_:
                 keep_col[-1] = True
 
         if ts_end_ is not None:
             # keep_col value for each row remains True (if it currently is) unless ts_end_ is before the current row's ts
-            keep_col &= ts_arr <= ts_end_
+            keep_col &= ts_ns_arr <= ts_end_
 
         df["keep_this_row"] = keep_col
         return df
@@ -115,13 +115,13 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         return pd.DataFrame()
 
     activity_df = pd.concat(df_list, ignore_index=True)
-    activity_df.sort_values("ts", inplace=True, ignore_index=True)
+    activity_df.sort_values("ts_ns", inplace=True, ignore_index=True)
 
     # Move to numpy for fast state-machine processing
     keep = activity_df["keep_this_row"].to_numpy(dtype=bool, copy=True)
     name = activity_df["name"].to_numpy(dtype=object, copy=True)
     value = activity_df["value"].to_numpy(dtype=float, copy=True)
-    ts = activity_df["ts"].to_numpy(dtype=np.int64)
+    ts_ns = activity_df["ts_ns"].to_numpy(dtype=np.int64)
 
     freq_keep_mask = keep & (name == "cpufreq_khz")
     idle_keep_mask = keep & (name == "cpuidle")
@@ -160,7 +160,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         missing_idle_perc = 0.0
         if trace_dur > 0:
             missing_idle_perc = (
-                (ts[first_idle_index] - real_ts_start) / trace_dur * 100.0
+                (ts_ns[first_idle_index] - real_ts_start) / trace_dur * 100.0
             )
 
         if first_idle_state == BACK_FROM_IDLE_VALUE:
@@ -182,7 +182,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         first_index = first_freq_index
 
     # If first event appears after ts_start, insert unknown frequency at ts_start
-    if ts_start is not None and len(ts) > 0 and ts[0] > ts_start:
+    if ts_start is not None and len(ts_ns) > 0 and ts_ns[0] > ts_start:
         activity_df.loc[len(activity_df)] = [
             ts_start,
             "cpufreq_khz",
@@ -190,12 +190,12 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
             UNKNOWN_FREQ_VALUE,
             True,
         ]
-        activity_df.sort_values("ts", inplace=True, ignore_index=True)
+        activity_df.sort_values("ts_ns", inplace=True, ignore_index=True)
 
         keep = activity_df["keep_this_row"].to_numpy(dtype=bool, copy=True)
         name = activity_df["name"].to_numpy(dtype=object, copy=True)
         value = activity_df["value"].to_numpy(dtype=float, copy=True)
-        ts = activity_df["ts"].to_numpy(dtype=np.int64)
+        ts_ns = activity_df["ts_ns"].to_numpy(dtype=np.int64)
 
         freq_keep_mask = keep & (name == "cpufreq_khz")
         first_freq_index = int(np.flatnonzero(freq_keep_mask)[0])
@@ -211,7 +211,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     last_seen_freq: float | None = None
 
     # State-machine over events (fast: numpy arrays, no df.loc/df.at)
-    for i in range(first_index, len(ts)):
+    for i in range(first_index, len(ts_ns)):
         if name[i] == "cpufreq_khz":
             last_seen_freq = float(value[i])
             if currently_idle:
@@ -254,16 +254,16 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         )
 
     if ts_end is None:
-        ts_end = int(ts[-1]) if len(ts) else None
+        ts_end = int(ts_ns[-1]) if len(ts_ns) else None
 
     # Adjust any rows before ts_start
-    kept_ts = ts[keep]
-    if ts_start is not None and len(kept_ts) > 0:
-        kept_ts[kept_ts < ts_start] = ts_start
+    kept_ts_ns = ts_ns[keep]
+    if ts_start is not None and len(kept_ts_ns) > 0:
+        kept_ts_ns[kept_ts_ns < ts_start] = ts_start
 
     output_activity_df = pd.DataFrame(
         {
-            "ts": kept_ts,
+            "ts_ns": kept_ts_ns,
             "name": name[keep],
             "cpu": cpu_id,
             "value": value[keep],
@@ -274,20 +274,20 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         return output_activity_df
 
     # Compute duration to next row
-    dur = np.empty_like(kept_ts)
-    if len(kept_ts) > 1:
-        dur[:-1] = kept_ts[1:] - kept_ts[:-1]
+    dur_ns = np.empty_like(kept_ts_ns)
+    if len(kept_ts_ns) > 1:
+        dur_ns[:-1] = kept_ts_ns[1:] - kept_ts_ns[:-1]
     else:
-        dur[-1] = 0
+        dur_ns[-1] = 0
 
     # Adjust last duration using ts_end (matches original behaviour)
-    if ts_end is not None and len(kept_ts) > 0:
-        dur[-1] = int(ts_end) - kept_ts[-1]
+    if ts_end is not None and len(kept_ts_ns) > 0:
+        dur_ns[-1] = int(ts_end) - kept_ts_ns[-1]
 
-    output_activity_df["dur"] = dur
-    output_activity_df = output_activity_df[output_activity_df["dur"] > 0].reset_index(
-        drop=True
-    )
+    output_activity_df["dur_ns"] = dur_ns
+    output_activity_df = output_activity_df[
+        output_activity_df["dur_ns"] > 0
+    ].reset_index(drop=True)
 
     return output_activity_df
 
@@ -308,12 +308,12 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
 
     df = (
-        activity_df[["name", "value", "dur", "cpu"]]
+        activity_df[["name", "value", "dur_ns", "cpu"]]
         .groupby(["cpu", "name", "value"], as_index=False)
         .sum()
     )
 
-    df["dur_s"] = df.pop("dur") / 1e9
+    df["dur_s"] = df.pop("dur_ns") / 1e9
     # df["cpu_ID"] = df["cpu"].astype(int)
     df["cpu_id"] = df.pop("cpu")
 
@@ -598,7 +598,7 @@ def _compute_per_cpu_breakdown(
 
     cpuidle_df, cpufreq_khz_df, suspend_df = build_trace_single_dfs(trace_df)
 
-    ts_series = trace_df["ts"]
+    ts_series = trace_df["ts_ns"]
     if ts_series.is_monotonic_increasing:
         raw_first_ts = int(ts_series.iloc[0])
         raw_last_ts = int(ts_series.iloc[-1])
@@ -609,7 +609,7 @@ def _compute_per_cpu_breakdown(
     # typed empty DataFrame to preserve schema/dtypes when a CPU has no events
     _EMPTY_PER_CPU = pd.DataFrame(
         {
-            "ts": pd.Series(dtype="int64"),
+            "ts_ns": pd.Series(dtype="int64"),
             "name": pd.Series(dtype="object"),
             "cpu": pd.Series(dtype="int64"),
             "value": pd.Series(dtype="float64"),
@@ -715,17 +715,17 @@ def get_raw_idle_and_freq_residency_info(
         trace_filename, qb.suspend_resume_slices, trace_processor=trace_processor
     )
     if len(suspend_df) != 0:
-        cols = ["ts", "name", "cpu", "value"]
+        cols = ["ts_ns", "name", "cpu", "value"]
         mrts = pd.DataFrame(columns=cols)
         for cpu in raw_trace["cpu"].unique():
             rts = pd.DataFrame(columns=cols)
-            rts["ts"] = suspend_df["ts"]
+            rts["ts_ns"] = suspend_df["ts"]
             rts["name"] = "suspend"
             rts["cpu"] = cpu
             rts["value"] = 0
 
             wts = pd.DataFrame(columns=cols)
-            wts["ts"] = suspend_df["ts"] + suspend_df["dur"]
+            wts["ts_ns"] = suspend_df["ts"] + suspend_df["dur"]
             wts["name"] = "cpuidle"
             wts["value"] = 0xFFFFFFFF
             wts["cpu"] = cpu
@@ -791,7 +791,12 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
     # Append initial state for each core that is present in cpus_present
     if len(initial_freqs) != 0:
         freq_rows_data = [
-            {"ts": ts_start, "name": "cpufreq_khz", "cpu": cpu, "value": freq_khz}
+            {
+                "ts_ns": ts_start,
+                "name": "cpufreq_khz",
+                "cpu": cpu,
+                "value": freq_khz,
+            }
             for (cpu, freq_khz) in initial_freqs.items()
             if cpu in cpus_present
         ]
@@ -810,7 +815,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
 
     if len(initial_idle_states) != 0:
         idle_rows_data = [
-            {"ts": ts_start, "name": "cpuidle", "cpu": cpu, "value": idle}
+            {"ts_ns": ts_start, "name": "cpuidle", "cpu": cpu, "value": idle}
             for (cpu, idle) in initial_idle_states.items()
             if cpu in cpus_present
         ]
