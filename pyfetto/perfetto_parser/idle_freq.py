@@ -719,13 +719,13 @@ def get_raw_idle_and_freq_residency_info(
         mrts = pd.DataFrame(columns=cols)
         for cpu in raw_trace["cpu"].unique():
             rts = pd.DataFrame(columns=cols)
-            rts["ts_ns"] = suspend_df["ts"]
+            rts["ts_ns"] = suspend_df["ts_ns"]
             rts["name"] = "suspend"
             rts["cpu"] = cpu
             rts["value"] = 0
 
             wts = pd.DataFrame(columns=cols)
-            wts["ts_ns"] = suspend_df["ts"] + suspend_df["dur"]
+            wts["ts_ns"] = suspend_df["ts_ns"] + suspend_df["dur_ns"]
             wts["name"] = "cpuidle"
             wts["value"] = 0xFFFFFFFF
             wts["cpu"] = cpu

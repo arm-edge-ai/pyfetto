@@ -71,7 +71,7 @@ cpuidle_and_cpufreq_counter = (
 )
 
 suspend_resume_slices = (
-    "SELECT * FROM slice WHERE category='Suspend/Resume Latency' "
+    "SELECT ts AS ts_ns, dur AS dur_ns FROM slice WHERE category='Suspend/Resume Latency' "
     "AND (name LIKE '%syscore_resume%' OR name LIKE '%timekeeping_freeze%')"
 )
 
