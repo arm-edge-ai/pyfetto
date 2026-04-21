@@ -32,7 +32,11 @@ def test_pid_reuse_cluster_residency():
     cluster_map = {"little": [0, 1, 2, 3], "big": [4, 5, 6, 7]}
 
     result = _compute_thread_cluster_residency(
-        sched, cluster_map, ts_start=0, ts_end=200_000_000, perc_threshold=0.0
+        sched,
+        cluster_map,
+        ts_start_ns=0,
+        ts_end_ns=200_000_000,
+        perc_threshold=0.0,
     )
 
     app_row = result[result["thread_name"] == "main"].iloc[0]

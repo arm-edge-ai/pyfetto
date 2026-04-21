@@ -173,7 +173,9 @@ class TestBoundedQueriesIntegration:
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
         unbounded = _fetch_sched_thread_activity(trace)
-        bounded = _fetch_sched_thread_activity(trace, ts_start=ts_start, ts_end=ts_end)
+        bounded = _fetch_sched_thread_activity(
+            trace, ts_start_ns=ts_start, ts_end_ns=ts_end
+        )
         assert len(bounded) < len(unbounded)
         assert len(bounded) > 0
 
@@ -181,7 +183,9 @@ class TestBoundedQueriesIntegration:
         from pyfetto.perfetto_parser.thread import _fetch_sched_thread_activity
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        bounded = _fetch_sched_thread_activity(trace, ts_start=ts_start, ts_end=ts_end)
+        bounded = _fetch_sched_thread_activity(
+            trace, ts_start_ns=ts_start, ts_end_ns=ts_end
+        )
         # Slices that started before ts_start but end after should be included
         overlapping = bounded[bounded["ts_ns"] < ts_start]
         if len(overlapping) > 0:

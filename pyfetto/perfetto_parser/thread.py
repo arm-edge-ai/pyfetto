@@ -37,17 +37,17 @@ def _fetch_sched_switch_error(
 def _fetch_sched_thread_activity(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
-    """Fetch raw scheduling thread activity, optionally bounded to [ts_start, ts_end].
+    """Fetch raw scheduling thread activity, optionally bounded to [ts_start_ns, ts_end_ns].
 
     When both bounds are provided the SQL query uses an overlap filter,
     returning only slices that intersect the window.  When either is None the
     full trace is returned.
     """
-    if ts_start is not None and ts_end is not None:
-        query = qb.sched_thread_activity_bounded(ts_start, ts_end)
+    if ts_start_ns is not None and ts_end_ns is not None:
+        query = qb.sched_thread_activity_bounded(ts_start_ns, ts_end_ns)
     else:
         query = qb.sched_thread_activity
     return run_query(trace_filename, query, trace_processor=trace_processor)
@@ -73,29 +73,31 @@ def fetch_kernel_thread_pids(
 
 
 def _transform_thread_activity(
-    sched: pd.DataFrame, ts_start: int | None = None, ts_end: int | None = None
+    sched: pd.DataFrame,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Filter and adjust thread activity DataFrame by time bounds.
 
     :sched: Raw sched_thread_activity DataFrame.
-    :ts_start: Optional start timestamp in nanoseconds.
-    :ts_end: Optional end timestamp in nanoseconds.
+    :ts_start_ns: Optional start timestamp in nanoseconds.
+    :ts_end_ns: Optional end timestamp in nanoseconds.
     """
     # We do not care about the swapper thread to calculate any of this info -
     # remove it.
     sched = sched.loc[sched.tid != 0]
 
-    # Now do the filtering based on |ts_start| and |ts_end|
-    if ts_start is not None:
-        # Keep anything that _ends_ after |ts_start|
-        sched = sched.loc[sched.ts_end_ns > ts_start]
-        # Adjust the ts_ns of any slice that overlaps |ts_start|
-        sched.loc[sched.ts_ns < ts_start, "ts_ns"] = ts_start
-    if ts_end is not None:
-        # Keep anything that _starts_ before |ts_end|
-        sched = sched.loc[sched.ts_ns < ts_end]
-        # Adjust the ts_end_ns of any slice that overlaps |ts_end|
-        sched.loc[sched.ts_end_ns > ts_end, "ts_end_ns"] = ts_end
+    # Now do the filtering based on |ts_start_ns| and |ts_end_ns|
+    if ts_start_ns is not None:
+        # Keep anything that _ends_ after |ts_start_ns|
+        sched = sched.loc[sched.ts_end_ns > ts_start_ns]
+        # Adjust the ts_ns of any slice that overlaps |ts_start_ns|
+        sched.loc[sched.ts_ns < ts_start_ns, "ts_ns"] = ts_start_ns
+    if ts_end_ns is not None:
+        # Keep anything that _starts_ before |ts_end_ns|
+        sched = sched.loc[sched.ts_ns < ts_end_ns]
+        # Adjust the ts_end_ns of any slice that overlaps |ts_end_ns|
+        sched.loc[sched.ts_end_ns > ts_end_ns, "ts_end_ns"] = ts_end_ns
 
     # Recalculate the duration now that we have adjusted ts_ns / ts_end_ns
     sched["dur_ns"] = sched.ts_end_ns - sched.ts_ns
@@ -118,23 +120,23 @@ def _compute_thread_cluster_residency(
     sched: pd.DataFrame,
     cluster_map: dict[str, list[int]],
     perc_threshold: float,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Compute thread time and cluster residency from thread activity.
 
     :sched: Thread activity DataFrame (from get_thread_activity_bounded).
     :cluster_map: Dict describing which cpus correspond to which cluster.
-    :ts_start: Start timestamp (or None, will be inferred from sched).
-    :ts_end: End timestamp (or None, will be inferred from sched).
+    :ts_start_ns: Start timestamp (or None, will be inferred from sched).
+    :ts_end_ns: End timestamp (or None, will be inferred from sched).
     :perc_threshold: Only include threads above this percentage of bounds.
     """
-    if ts_start is None:
-        # ts_start not set; take the first ts_ns seen in sched
-        ts_start = sched.ts_ns.min()
-    if ts_end is None:
-        # ts_end not set; take the last ts_end_ns seen in sched
-        ts_end = sched.ts_end_ns.max()
+    if ts_start_ns is None:
+        # ts_start_ns not set; take the first ts_ns seen in sched
+        ts_start_ns = sched.ts_ns.min()
+    if ts_end_ns is None:
+        # ts_end_ns not set; take the last ts_end_ns seen in sched
+        ts_end_ns = sched.ts_end_ns.max()
 
     # Aggregate all slices to show the descending sorted runtime (in ms) for every thread.
     thread_time = sched[["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]]
@@ -147,7 +149,7 @@ def _compute_thread_cluster_residency(
     del thread_time["dur_ns"]
 
     # Calculate some extra statistics for each thread.
-    duration_ms = (ts_end - ts_start) / 1e6
+    duration_ms = (ts_end_ns - ts_start_ns) / 1e6
     thread_time["perc_of_bounds"] = (thread_time["runtime_ms"] / duration_ms) * 100.0
     thread_time["perc_of_cputime"] = (
         thread_time["runtime_ms"] / sum(thread_time["runtime_ms"])
@@ -285,8 +287,8 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     raw_freq_khz: pd.DataFrame,
     cluster_map: dict[str, list[int]],
     present_cpus: list[int],
-    ts_start: int,
-    ts_end: int,
+    ts_start_ns: int,
+    ts_end_ns: int,
     perc_threshold: float = 1.0,
 ) -> pd.DataFrame:
     """
@@ -297,11 +299,11 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     :raw_freq_khz: Obtain with query in |get_thread_time_and_freq_cluster_residency_bounded|.
     :cluster_map: Dict describing which CPUs correspond to which cluster.
     :present_cpus: List describing which CPUs are present.
-    :ts_start: Start timestamp in nanoseconds.
-    :ts_end: End timestamp in nanoseconds.
+    :ts_start_ns: Start timestamp in nanoseconds.
+    :ts_end_ns: End timestamp in nanoseconds.
     :perc_threshold: (Default: 1.0) Only include threads whose percentage of the
-                     bounds period is greater than this, i.e. if your ts_start
-                     to ts_end cover exactly 1000ms, only threads that had CPU
+                     bounds period is greater than this, i.e. if your ts_start_ns
+                     to ts_end_ns cover exactly 1000ms, only threads that had CPU
                      time greater than 10ms will be returned.
 
     This function returns a pandas.DataFrame. For each thread, it reports:
@@ -379,7 +381,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 thread_ts,
                 thread_ts_end,
                 freq_ts,
-                np.array([ts_start, ts_end], dtype=np.int64),
+                np.array([ts_start_ns, ts_end_ns], dtype=np.int64),
             ]
         )
         all_ts.sort(kind="stable")
@@ -414,8 +416,8 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
 
         # Keep rows within bounds, with an active thread, and positive duration
         keep = (
-            (common_ts >= ts_start)
-            & (common_ts <= ts_end)
+            (common_ts >= ts_start_ns)
+            & (common_ts <= ts_end_ns)
             & valid_thread
             & (dur_ns > 0)
         )
@@ -515,7 +517,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         )
 
     # Filter threads based on perc_threshold
-    bound_time = ts_end - ts_start
+    bound_time = ts_end_ns - ts_start_ns
     df = all_cpu_summary.copy()
     df = (
         df[["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]]
@@ -706,9 +708,9 @@ def get_thread_activity_bounded(
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     sched = _fetch_sched_thread_activity(
-        trace_filename, trace_processor, ts_start=ts_start, ts_end=ts_end
+        trace_filename, trace_processor, ts_start_ns=ts_start, ts_end_ns=ts_end
     )
-    return _transform_thread_activity(sched, ts_start, ts_end)
+    return _transform_thread_activity(sched, ts_start_ns=ts_start, ts_end_ns=ts_end)
 
 
 @cli_function
@@ -758,7 +760,7 @@ def get_thread_time_and_cluster_residency_bounded(
         sched = thread_activity
 
     return _compute_thread_cluster_residency(
-        sched, cluster_map, perc_threshold, ts_start, ts_end
+        sched, cluster_map, perc_threshold, ts_start_ns=ts_start, ts_end_ns=ts_end
     )
 
 
@@ -974,9 +976,9 @@ def get_thread_time_and_freq_cluster_residency_bounded(
         raw_freq_khz,
         cluster_map,
         present_cpus,
-        ts_start,
-        ts_end,
-        perc_threshold,
+        ts_start_ns=ts_start,
+        ts_end_ns=ts_end,
+        perc_threshold=perc_threshold,
     )
 
     return df_summary

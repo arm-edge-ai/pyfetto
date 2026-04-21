@@ -55,8 +55,8 @@ def test_duplicate_freq_timestamps_does_not_crash():
         raw_freq_khz=raw_freq_khz,
         cluster_map=cluster_map,
         present_cpus=[0],
-        ts_start=0,
-        ts_end=300,
+        ts_start_ns=0,
+        ts_end_ns=300,
     )
 
     assert isinstance(result, pd.DataFrame)
