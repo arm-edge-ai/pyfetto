@@ -440,7 +440,7 @@ def _compute_thread_slice_energy_power_freq(
     filt_valid = filt[valid].reset_index(drop=True)
     energy_wns_valid = energy_wns_arr[valid]
     max_freq_khz_valid = max_freq_khz_arr[valid]
-    dur_valid = filt_valid["dur"].values.astype(np.float64)
+    dur_valid = filt_valid["dur_ns"].values.astype(np.float64)
 
     power_w_valid = np.where(dur_valid > 0, energy_wns_valid / dur_valid, 0.0)
     names = filt_valid["process_name"].values + ":" + filt_valid["thread_name"].values

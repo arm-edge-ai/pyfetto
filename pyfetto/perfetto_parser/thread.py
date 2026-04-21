@@ -98,10 +98,10 @@ def _transform_thread_activity(
         sched.loc[sched.ts_end_ns > ts_end, "ts_end_ns"] = ts_end
 
     # Recalculate the duration now that we have adjusted ts_ns / ts_end_ns
-    sched["dur"] = sched.ts_end_ns - sched.ts_ns
+    sched["dur_ns"] = sched.ts_end_ns - sched.ts_ns
 
     # Remove entries with no valid duration
-    sched = sched.loc[sched.dur >= 0]
+    sched = sched.loc[sched.dur_ns >= 0]
 
     # Replace missing process names with PID
     null_mask = sched["process_name"].isna()
@@ -137,14 +137,14 @@ def _compute_thread_cluster_residency(
         ts_end = sched.ts_end_ns.max()
 
     # Aggregate all slices to show the descending sorted runtime (in ms) for every thread.
-    thread_time = sched[["process_name", "thread_name", "tid", "pid", "utid", "dur"]]
+    thread_time = sched[["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]]
     thread_time = (
         thread_time.groupby(["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
         .reset_index()
     )
-    thread_time["runtime_ms"] = thread_time.dur / 1e6
-    del thread_time["dur"]
+    thread_time["runtime_ms"] = thread_time.dur_ns / 1e6
+    del thread_time["dur_ns"]
 
     # Calculate some extra statistics for each thread.
     duration_ms = (ts_end - ts_start) / 1e6
@@ -153,7 +153,7 @@ def _compute_thread_cluster_residency(
         thread_time["runtime_ms"] / sum(thread_time["runtime_ms"])
     ) * 100.0
 
-    cpu_breakdowns = sched[["utid", "cpu", "dur"]].groupby(["utid", "cpu"]).sum()
+    cpu_breakdowns = sched[["utid", "cpu", "dur_ns"]].groupby(["utid", "cpu"]).sum()
 
     present_cpus = list(set(sched["cpu"]))
     cluster_map = update_cluster_map(cluster_map, present_cpus=present_cpus)
@@ -168,7 +168,7 @@ def _compute_thread_cluster_residency(
     cpu_pct = cpu_pct.reset_index()
     cpu_pct["cluster"] = cpu_pct["cpu"].map(cpu_to_cluster)
     cluster_pct = (
-        cpu_pct.groupby(["utid", "cluster"])["dur"].sum().unstack(fill_value=0)
+        cpu_pct.groupby(["utid", "cluster"])["dur_ns"].sum().unstack(fill_value=0)
     )
 
     thread_time = thread_time.merge(
@@ -337,7 +337,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     cluster_names = sorted(cluster_map.keys())
     cluster_to_int = {name: i for i, name in enumerate(cluster_names)}
 
-    # Accumulate per-CPU results as numeric arrays: (utid, cluster_int, freq_khz, dur)
+    # Accumulate per-CPU results as numeric arrays: (utid, cluster_int, freq_khz, dur_ns)
     cpu_results = []
 
     for cpu in present_cpus:
@@ -407,36 +407,39 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         cluster_int = cluster_to_int[get_cluster(cluster_map, cpu)]
 
         # Vectorised duration (replaces shift(-1) on DataFrame)
-        dur = np.empty(n, dtype=np.int64)
+        dur_ns = np.empty(n, dtype=np.int64)
         if n > 1:
-            dur[:-1] = common_ts[1:] - common_ts[:-1]
-        dur[-1] = 0
+            dur_ns[:-1] = common_ts[1:] - common_ts[:-1]
+        dur_ns[-1] = 0
 
         # Keep rows within bounds, with an active thread, and positive duration
         keep = (
-            (common_ts >= ts_start) & (common_ts <= ts_end) & valid_thread & (dur > 0)
+            (common_ts >= ts_start)
+            & (common_ts <= ts_end)
+            & valid_thread
+            & (dur_ns > 0)
         )
         n_keep = int(np.sum(keep))
 
         if n_keep > 0:
-            kept_dur = dur[keep]
+            kept_dur_ns = dur_ns[keep]
             kept_freq_khz = out_freq_khz[keep]
 
             # Warn about unknown frequencies
-            total_dur = kept_dur.sum()
-            unknown_dur = kept_dur[kept_freq_khz == UNKNOWN_FREQ_VALUE].sum()
-            if unknown_dur > 0 and total_dur > 0:
+            total_dur_ns = kept_dur_ns.sum()
+            unknown_dur_ns = kept_dur_ns[kept_freq_khz == UNKNOWN_FREQ_VALUE].sum()
+            if unknown_dur_ns > 0 and total_dur_ns > 0:
                 logging.warning(
                     "CPU%d: Frequency is unknown for %.2f%% of CPU time",
                     cpu,
-                    unknown_dur / total_dur * 100,
+                    unknown_dur_ns / total_dur_ns * 100,
                 )
                 logging.warning(
                     "CPU%d: Provide frequency at the start of trace to avoid this",
                     cpu,
                 )
 
-            # Store only numeric columns: (utid, cluster_int, freq_khz, dur).
+            # Store only numeric columns: (utid, cluster_int, freq_khz, dur_ns).
             # String columns are resolved once on the small grouped result.
             kept_utid = thread_utid[thread_idx[keep]]
 
@@ -445,7 +448,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                     kept_utid,
                     np.full(n_keep, cluster_int, dtype=np.int8),
                     kept_freq_khz,
-                    kept_dur,
+                    kept_dur_ns,
                 )
             )
 
@@ -462,7 +465,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 "utid",
                 "cluster",
                 "freq_khz",
-                "dur",
+                "dur_ns",
             ]
         )
     else:
@@ -471,11 +474,11 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 "utid": np.concatenate([r[0] for r in cpu_results]),
                 "cluster_int": np.concatenate([r[1] for r in cpu_results]),
                 "freq_khz": np.concatenate([r[2] for r in cpu_results]),
-                "dur": np.concatenate([r[3] for r in cpu_results]),
+                "dur_ns": np.concatenate([r[3] for r in cpu_results]),
             }
         )
         agg_df = (
-            agg_df.groupby(["utid", "cluster_int", "freq_khz"], sort=False)["dur"]
+            agg_df.groupby(["utid", "cluster_int", "freq_khz"], sort=False)["dur_ns"]
             .sum()
             .reset_index()
         )
@@ -494,7 +497,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                     "utid",
                     "cluster",
                     "freq_khz",
-                    "dur",
+                    "dur_ns",
                 ]
             ]
             .sort_values(
@@ -515,12 +518,12 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     bound_time = ts_end - ts_start
     df = all_cpu_summary.copy()
     df = (
-        df[["process_name", "thread_name", "tid", "pid", "utid", "dur"]]
+        df[["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]]
         .groupby(["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
     )
     df = df.reset_index()
-    df.loc[:, "perc_of_bounds"] = df["dur"] / bound_time * 100
+    df.loc[:, "perc_of_bounds"] = df["dur_ns"] / bound_time * 100
     df = df[df["perc_of_bounds"] >= perc_threshold]
     df = df.sort_values(by="perc_of_bounds", ascending=False)
     key_thread_idx = df.set_index(
@@ -534,7 +537,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     all_cpu_summary = all_cpu_summary.reset_index(drop=True)
 
     # Format units (column assignment allows int64 -> float64 promotion)
-    all_cpu_summary["dur"] = all_cpu_summary["dur"] / 1e6  # ns to ms
+    all_cpu_summary["dur_ns"] = all_cpu_summary["dur_ns"] / 1e6  # ns to ms
 
     # Format types
     all_cpu_summary = all_cpu_summary.astype(
@@ -546,10 +549,10 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
             "utid": "str",
             "cluster": "str",
             "freq_khz": "float",
-            "dur": "float",
+            "dur_ns": "float",
         },
     )
-    all_cpu_summary = all_cpu_summary.rename(columns={"dur": "dur_ms"})
+    all_cpu_summary = all_cpu_summary.rename(columns={"dur_ns": "dur_ms"})
 
     return all_cpu_summary
 

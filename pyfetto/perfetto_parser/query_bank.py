@@ -52,7 +52,7 @@ cpuidle_counter_with_name = (
 
 sched_thread_activity = (
     "SELECT process.name AS process_name, thread.name AS thread_name, "
-    "ts AS ts_ns, ts_end AS ts_end_ns, cpu, thread.tid AS tid, process.pid AS pid, thread.utid AS utid "
+    "ts AS ts_ns, ts_end AS ts_end_ns, dur AS dur_ns, cpu, thread.tid AS tid, process.pid AS pid, thread.utid AS utid "
     "FROM sched "
     "LEFT JOIN thread USING(utid) "
     "LEFT JOIN process USING(upid) ORDER BY ts_ns ASC"
@@ -237,7 +237,7 @@ def sched_thread_activity_bounded(ts_start: int, ts_end: int) -> str:
     """sched_thread_activity with overlap filter: keeps slices that intersect [ts_start, ts_end]."""
     return (
         f"SELECT process.name AS process_name, thread.name AS thread_name, "
-        f"ts AS ts_ns, ts_end AS ts_end_ns, cpu, thread.tid AS tid, process.pid AS pid, thread.utid AS utid "
+        f"ts AS ts_ns, ts_end AS ts_end_ns, dur AS dur_ns, cpu, thread.tid AS tid, process.pid AS pid, thread.utid AS utid "
         f"FROM sched "
         f"LEFT JOIN thread USING(utid) "
         f"LEFT JOIN process USING(upid) "
