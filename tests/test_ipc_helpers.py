@@ -98,7 +98,7 @@ class TestMergePmusAndThreadSamples:
     def test_merges_and_pivots_correctly(self):
         pmu_samples = pd.DataFrame(
             {
-                "ts": [100, 100, 200, 200],
+                "ts_ns": [100, 100, 200, 200],
                 "cpu": [0, 0, 0, 0],
                 "counter_name": [
                     "INST_RETIRED",
@@ -111,7 +111,7 @@ class TestMergePmusAndThreadSamples:
         )
         thread_samples = pd.DataFrame(
             {
-                "ts": [90, 190],
+                "ts_ns": [90, 190],
                 "cpu": [0, 0],
                 "utid": [1, 1],
                 "thread_name": ["main", "main"],
@@ -126,7 +126,7 @@ class TestMergePmusAndThreadSamples:
     def test_drops_sched_switch_column(self):
         pmu_samples = pd.DataFrame(
             {
-                "ts": [100, 100, 100],
+                "ts_ns": [100, 100, 100],
                 "cpu": [0, 0, 0],
                 "counter_name": ["INST_RETIRED", "CPU_CYCLES", "sched/sched_switch"],
                 "counter_value": [1000, 500, 1],
@@ -134,7 +134,7 @@ class TestMergePmusAndThreadSamples:
         )
         thread_samples = pd.DataFrame(
             {
-                "ts": [90],
+                "ts_ns": [90],
                 "cpu": [0],
                 "utid": [1],
                 "thread_name": ["main"],
@@ -146,7 +146,7 @@ class TestMergePmusAndThreadSamples:
     def test_empty_after_dropna(self):
         pmu_samples = pd.DataFrame(
             {
-                "ts": [100, 100],
+                "ts_ns": [100, 100],
                 "cpu": [0, 0],
                 "counter_name": ["INST_RETIRED", "CPU_CYCLES"],
                 "counter_value": [1000, 500],
@@ -155,7 +155,7 @@ class TestMergePmusAndThreadSamples:
         # Thread sample on different cpu -- merge_asof by="cpu" won't match
         thread_samples = pd.DataFrame(
             {
-                "ts": [90],
+                "ts_ns": [90],
                 "cpu": [5],
                 "utid": [1],
                 "thread_name": ["main"],

@@ -82,7 +82,7 @@ counter_track_names = (
 )
 
 pmu_samples = (
-    "SELECT ts, cpu, t.name as counter_name, value as counter_value "
+    "SELECT ts AS ts_ns, cpu, t.name as counter_name, value as counter_value "
     "FROM counter c "
     "JOIN perf_counter_track t ON c.track_id = t.id "
     "WHERE counter_name != 'sched/sched_switch'"
@@ -98,7 +98,7 @@ thread_durations = (
 )
 
 thread_sched_out_samples = (
-    "SELECT ts_end AS ts, cpu, t.utid AS utid, t.name AS thread_name "
+    "SELECT ts_end AS ts_ns, cpu, t.utid AS utid, t.name AS thread_name "
     "FROM sched AS s JOIN thread AS t ON s.utid = t.utid"
 )
 
@@ -109,7 +109,7 @@ cpuidle_counter = (
 )
 
 inst_retired_pmu = (
-    "SELECT ts, cpu, value FROM counters AS c "
+    "SELECT ts AS ts_ns, cpu, value FROM counters AS c "
     "JOIN perf_counter_track AS t ON c.track_id = t.id "
     "WHERE c.name = 'armv8_pmuv3-inst_retired'"
 )
@@ -219,7 +219,7 @@ def energy_rail_by_name(rail_name: str) -> str:
 
 def ftrace_event_util(name: str, key: str) -> str:
     return (
-        f"SELECT ts, EXTRACT_ARG(arg_set_id, 'cpu') AS cpu, "
+        f"SELECT ts AS ts_ns, EXTRACT_ARG(arg_set_id, 'cpu') AS cpu, "
         f"EXTRACT_ARG(arg_set_id, '{key}') AS util "
         f"FROM ftrace_event WHERE name='{name}'"
     )

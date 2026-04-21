@@ -112,23 +112,25 @@ def _merge_pmus_and_thread_samples(
     # Associate PMU values with their respective thread and cpu
     pivoted_samples = (
         pmu_samples.pivot(
-            index=["ts", "cpu"], columns="counter_name", values="counter_value"
+            index=["ts_ns", "cpu"], columns="counter_name", values="counter_value"
         )
         .reset_index()
-        .sort_values(["ts", "cpu"])
+        .sort_values(["ts_ns", "cpu"])
     )
     pivoted_samples.columns.name = None
     if "sched/sched_switch" in pivoted_samples.columns:
         pivoted_samples = pivoted_samples.drop(columns=["sched/sched_switch"])
-    thread_samples = thread_samples.sort_values(["ts", "cpu"]).reset_index(drop=True)
-    merged_samples = pd.merge_asof(pivoted_samples, thread_samples, on="ts", by="cpu")
+    thread_samples = thread_samples.sort_values(["ts_ns", "cpu"]).reset_index(drop=True)
+    merged_samples = pd.merge_asof(
+        pivoted_samples, thread_samples, on="ts_ns", by="cpu"
+    )
     return merged_samples.dropna().reset_index(drop=True)
 
 
 def _prepare_utility_dfs(
     raw_util_dfs: list[pd.DataFrame], util_ftrace_event_list: list[str]
 ) -> list[pd.DataFrame]:
-    """Clean raw utility DataFrames: ffill NaN, deduplicate, set ts as index.
+    """Clean raw utility DataFrames: ffill NaN, deduplicate, set ts_ns as index.
 
     :raw_util_dfs: List of raw utility DataFrames (one per ftrace event).
     :util_ftrace_event_list: Event names (for warning messages).
@@ -153,8 +155,8 @@ def _prepare_utility_dfs(
     # Remove duplicates: multiple host cpus can report on the same target cpus at the same time
     for df in raw_util_dfs:
         df.drop_duplicates(keep="first", inplace=True)
-        df.index = df["ts"]
-        df.drop(columns=["ts"], inplace=True)
+        df.index = df["ts_ns"]
+        df.drop(columns=["ts_ns"], inplace=True)
 
     return raw_util_dfs
 
@@ -177,11 +179,10 @@ def _add_frequency_information(
     merged_freq_samples = pd.merge_asof(
         pmu_thread_samples,
         freq_khz_samples,
-        left_on="ts",
+        left_on="ts_ns",
         right_on="ts_ns",
         by="cpu",
     )
-    merged_freq_samples.drop(columns=["ts_ns"], inplace=True)
 
     return (
         merged_freq_samples[merged_freq_samples["utid"].isin(top_thread_utids)]
@@ -200,14 +201,14 @@ def _calculate_ipc(
     :df: DataFrame with INST_RETIRED, CPU_CYCLES, freq_khz, thread_name columns.
     :cluster_map: Dict describing which cpus correspond to which cluster.
     :epsilon: Rounding granularity for IPC values.
-    :returns: DataFrame with ts, cpu, IPC, freq_khz, thread_name, cluster columns.
+    :returns: DataFrame with ts_ns, cpu, IPC, freq_khz, thread_name, cluster columns.
     """
     delta = df.copy()
     delta["DELTA_INST"] = delta.groupby("cpu")["INST_RETIRED"].diff()
     delta["DELTA_CPU_CYCLES"] = delta.groupby("cpu")["CPU_CYCLES"].diff()
     delta["IPC"] = delta["DELTA_INST"] / delta["DELTA_CPU_CYCLES"]
     ipc = (
-        delta[["ts", "cpu", "IPC", "freq_khz", "thread_name"]]
+        delta[["ts_ns", "cpu", "IPC", "freq_khz", "thread_name"]]
         .dropna()
         .reset_index(drop=True)
     )
@@ -224,8 +225,8 @@ def _compute_utility_activity(
 ) -> pd.DataFrame:
     """Compute utility activity from raw DataFrames.
 
-    :raw_util_dfs: List of per-event utility DataFrames (validated, ffilled, deduped, ts as index).
-    :raw_idle_df: Raw idle counter DataFrame (ts, cpu, value columns).
+    :raw_util_dfs: List of per-event utility DataFrames (validated, ffilled, deduped, ts_ns as index).
+    :raw_idle_df: Raw idle counter DataFrame (ts_ns, cpu, value columns).
     :ts_start_ns: Start timestamp in nanoseconds.
     :ts_end_ns: End timestamp in nanoseconds.
     """
@@ -417,7 +418,7 @@ def _compute_throughput_activity(
         raw_freq_khz_df, present_cpus, value_col="freq_khz", ts_col="ts_ns"
     )
     split_idle_df = format_by_cpus(raw_idle_df, present_cpus, ts_col="ts_ns")
-    split_inst_df = format_by_cpus(raw_inst_df, present_cpus, ts_col="ts")
+    split_inst_df = format_by_cpus(raw_inst_df, present_cpus, ts_col="ts_ns")
 
     # Reindex all together
     index = pd.Index([])
@@ -893,7 +894,7 @@ def get_cpu_utility_activity(
     :ts_end_ns: Optional end timestamp in nanoseconds.
 
     This function returns a pandas.DataFrame. For every bit of time, it reports:
-      ts (index, starting timestamp of time range in nanoseconds),
+      ts_ns (index, starting timestamp of time range in nanoseconds),
       {cpu}_util (CPU utility as reported by the scheduler within the time range).
       {cpu}_on (CPU is idle or not within time range),
       dur_ns (duration of time range in nanoseconds),
