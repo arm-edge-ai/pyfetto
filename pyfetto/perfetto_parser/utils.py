@@ -161,7 +161,7 @@ def resolve_marker_timestamps(
     """Query ftrace print events matching marker_pattern, return (first_ts_ns, last_ts_ns).
 
     :param marker_pattern: A SQL LIKE pattern (e.g. ``'ARM_%'``).
-    :returns: ``(first_ts, last_ts)`` in nanoseconds, or ``(None, None)`` if no
+    :returns: ``(first_ts_ns, last_ts_ns)`` in nanoseconds, or ``(None, None)`` if no
         matching events are found.
     """
     df = run_query(
@@ -174,7 +174,7 @@ def resolve_marker_timestamps(
             "No ftrace marker events found matching pattern %r", marker_pattern
         )
         return None, None
-    return int(df["ts"].iloc[0]), int(df["ts"].iloc[-1])
+    return int(df["ts_ns"].iloc[0]), int(df["ts_ns"].iloc[-1])
 
 
 def fetch_cpufreq_khz_counter(
@@ -269,10 +269,10 @@ def bound_dataframe(
     df: pd.DataFrame,
     ts_start_ns: int | None = None,
     ts_end_ns: int | None = None,
-    ts_col: str = "ts",
-    ts_end_col: str = "ts_end",
+    ts_col: str = "ts_ns",
+    ts_end_col: str = "ts_end_ns",
 ) -> pd.DataFrame:
-    """Filter DataFrame rows to [ts_start_ns, ts_end_ns] and recalculate dur."""
+    """Filter DataFrame rows to [ts_start_ns, ts_end_ns] and recalculate dur_ns."""
     if df.empty:
         return df
     df = df.copy()
@@ -282,8 +282,8 @@ def bound_dataframe(
     if ts_end_ns is not None:
         df = df.loc[df[ts_col] < ts_end_ns]
         df.loc[df[ts_end_col] > ts_end_ns, ts_end_col] = ts_end_ns
-    df["dur"] = df[ts_end_col] - df[ts_col]
-    return df.loc[df["dur"] >= 0].reset_index(drop=True)
+    df["dur_ns"] = df[ts_end_col] - df[ts_col]
+    return df.loc[df["dur_ns"] >= 0].reset_index(drop=True)
 
 
 def compare_traces(
