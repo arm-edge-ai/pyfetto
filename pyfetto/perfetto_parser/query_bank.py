@@ -24,9 +24,9 @@ actual_frame_timeline = (
     "FROM actual_frame_timeline_slice LEFT JOIN process USING(upid)"
 )
 
-battery_capacity = "SELECT ts, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name = 'batt.capacity_pct'"
+battery_capacity = "SELECT ts AS ts_ns, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name = 'batt.capacity_pct'"
 
-battery_current = "SELECT ts, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name = 'batt.current_ua'"
+battery_current = "SELECT ts AS ts_ns, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name = 'batt.current_ua'"
 
 sched_switch_error = (
     "SELECT * FROM stats WHERE name = 'mismatched_sched_switch_tids' AND value != 0"
@@ -121,7 +121,7 @@ power_rails_cpu_energy = (
     "AND counter_track.name LIKE '%power.rails.cpu%')"
 )
 
-android_logs = "SELECT * FROM android_logs"
+android_logs = "SELECT ts AS ts_ns, utid, prio, tag, msg FROM android_logs"
 
 machine_build_fingerprint = "SELECT android_build_fingerprint FROM machine"
 
@@ -177,15 +177,18 @@ def thread_info_by_name(name: str) -> str:
 
 
 def logs_with_tag_and_msg(tag: str, msg: str) -> str:
-    return f"SELECT * FROM android_logs WHERE tag = '{tag}' AND msg = '{msg}'"
+    return (
+        f"SELECT ts AS ts_ns, utid, prio, tag, msg "
+        f"FROM android_logs WHERE tag = '{tag}' AND msg = '{msg}'"
+    )
 
 
 def logs_with_tag(tag: str) -> str:
-    return f"SELECT * FROM android_logs WHERE tag = '{tag}';"
+    return f"SELECT ts AS ts_ns, utid, prio, tag, msg FROM android_logs WHERE tag = '{tag}';"
 
 
 def logs_with_msg(msg: str) -> str:
-    return f"SELECT * FROM android_logs WHERE msg = '{msg}';"
+    return f"SELECT ts AS ts_ns, utid, prio, tag, msg FROM android_logs WHERE msg = '{msg}';"
 
 
 def slices_by_thread_name_str(thread_name_str: str) -> str:
@@ -230,7 +233,11 @@ def thread_utid_by_tid(tid: int) -> str:
 
 
 def sched_by_utid(utid: int) -> str:
-    return f"SELECT * FROM sched WHERE utid = {utid} ORDER BY ts;"
+    return (
+        f"SELECT ts AS ts_ns, ts_end AS ts_end_ns, dur AS dur_ns, "
+        f"cpu, utid, end_state "
+        f"FROM sched WHERE utid = {utid} ORDER BY ts_ns;"
+    )
 
 
 def sched_thread_activity_bounded(ts_start: int, ts_end: int) -> str:
