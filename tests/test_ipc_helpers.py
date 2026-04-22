@@ -31,12 +31,12 @@ class TestGetCluster:
 
 
 class TestGetTopThreads:
-    def test_returns_top_n_by_duration(self):
+    def test_returns_top_n_by_dur_ns(self):
         df = pd.DataFrame(
             {
                 "thread_name": ["A", "B", "C", "D"],
                 "process_name": ["p1", "p2", "p3", "p4"],
-                "duration": [100, 400, 200, 300],
+                "dur_ns": [100, 400, 200, 300],
             }
         )
         result = _get_top_threads(df, 2)
@@ -49,7 +49,7 @@ class TestGetTopThreads:
             {
                 "thread_name": ["A", "B"],
                 "process_name": ["p1", "p2"],
-                "duration": [10, 20],
+                "dur_ns": [10, 20],
             }
         )
         result = _get_top_threads(df, 5)
@@ -68,7 +68,7 @@ class TestGetTopThreadUtids:
             {
                 "thread_name": ["A", "B", "C"],
                 "process_name": ["p1", "p2", "p3"],
-                "duration": [100, 200, 300],
+                "dur_ns": [100, 200, 300],
                 "utid": [10, 20, 30],
             }
         )
@@ -86,7 +86,7 @@ class TestGetTopThreadUtids:
             {
                 "thread_name": [f"t{i}" for i in range(8)],
                 "process_name": [f"p{i}" for i in range(8)],
-                "duration": list(range(8)),
+                "dur_ns": list(range(8)),
                 "utid": list(range(100, 108)),
             }
         )

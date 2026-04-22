@@ -42,9 +42,9 @@ def _make_pmu_samples(
 
 
 def _make_thread_durations(threads):
-    """threads: list of (thread_name, process_name, duration, utid)"""
+    """threads: list of (thread_name, process_name, dur_ns, utid)"""
     return pd.DataFrame(
-        threads, columns=["thread_name", "process_name", "duration", "utid"]
+        threads, columns=["thread_name", "process_name", "dur_ns", "utid"]
     )
 
 

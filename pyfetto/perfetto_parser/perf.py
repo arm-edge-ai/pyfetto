@@ -92,7 +92,7 @@ def _fetch_ftrace_event_util(
 
 
 def _get_top_threads(thread_durations: pd.DataFrame, num: int) -> pd.DataFrame:
-    return thread_durations.nlargest(num, "duration")[["thread_name", "process_name"]]
+    return thread_durations.nlargest(num, "dur_ns")[["thread_name", "process_name"]]
 
 
 def _get_top_thread_utids(
@@ -102,7 +102,7 @@ def _get_top_thread_utids(
         top_threads,
         thread_durations,
         on=["thread_name", "process_name"],
-    ).nlargest(5, "duration")
+    ).nlargest(5, "dur_ns")
     return merged["utid"]
 
 

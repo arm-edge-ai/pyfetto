@@ -89,7 +89,7 @@ pmu_samples = (
 )
 
 thread_durations = (
-    "SELECT SUM(dur) AS duration, t.utid AS utid, "
+    "SELECT SUM(dur) AS dur_ns, t.utid AS utid, "
     "t.name AS thread_name, p.name AS process_name "
     "FROM sched AS s JOIN thread AS t ON s.utid = t.utid "
     "JOIN process AS p ON t.upid = p.upid "
