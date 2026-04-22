@@ -53,7 +53,7 @@ def _compute_cluster_utilisation(
 
     # Filter entries based on ts_start_ns.
     start_mask = sched.ts_ns >= ts_start_ns
-    # For sched_switch events, we don't need to keep events before ts_start as we have prev_pid.
+    # For sched_switch events, we don't need to keep events before ts_start_ns as we have prev_pid.
     if not use_sched:
         # Keep the last event before ts_start_ns per CPU for cpu_idle events.
         for cpu in range(0, num_cpus):
@@ -177,7 +177,7 @@ def _compute_cluster_utilisation(
             )
         cluster_at_start[cluster] = cluster_usage_at_start
 
-        # Get number of active cores for each cluster on each ts.
+        # Get number of active cores for each cluster on each ts_ns.
         cluster_inst_util = sched.instant_utilisation.where(
             sched.cluster == cluster, 0
         ).cumsum()

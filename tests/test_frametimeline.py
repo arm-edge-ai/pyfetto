@@ -89,7 +89,7 @@ class TestGetFrameDurationPercentiles:
 
     def test_no_duration_columns(self):
         """Returns empty DataFrame when no columns contain 'dur'."""
-        df = pd.DataFrame({"ts": [100, 200], "end_ts": [110, 210]})
+        df = pd.DataFrame({"ts_ns": [100, 200], "end_ts_ns": [110, 210]})
         result = get_frame_duration_percentiles(df)
 
         assert result.empty

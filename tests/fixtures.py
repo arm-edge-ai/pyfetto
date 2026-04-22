@@ -21,15 +21,15 @@ def make_cpufreq_khz_timeline(rows: list[tuple[int, int, int]]) -> pd.DataFrame:
     """Factory for cpufreq_khz timeline DataFrames.
 
     Args:
-        rows: List of (ts, cpu, value) tuples
+        rows: List of (ts_ns, cpu, value) tuples
 
     Returns:
-        DataFrame with ts, name, cpu, value columns
+        DataFrame with ts_ns, name, cpu, value columns
     """
     return pd.DataFrame(
         [
-            {"ts": ts, "name": "cpufreq_khz", "cpu": cpu, "value": value}
-            for ts, cpu, value in rows
+            {"ts_ns": ts_ns, "name": "cpufreq_khz", "cpu": cpu, "value": value}
+            for ts_ns, cpu, value in rows
         ]
     )
 
@@ -38,15 +38,15 @@ def make_cpuidle_timeline(rows: list[tuple[int, int, int]]) -> pd.DataFrame:
     """Factory for cpuidle timeline DataFrames.
 
     Args:
-        rows: List of (ts, cpu, value) tuples
+        rows: List of (ts_ns, cpu, value) tuples
 
     Returns:
-        DataFrame with ts, name, cpu, value columns
+        DataFrame with ts_ns, name, cpu, value columns
     """
     return pd.DataFrame(
         [
-            {"ts": ts, "name": "cpuidle", "cpu": cpu, "value": value}
-            for ts, cpu, value in rows
+            {"ts_ns": ts_ns, "name": "cpuidle", "cpu": cpu, "value": value}
+            for ts_ns, cpu, value in rows
         ]
     )
 
@@ -58,10 +58,13 @@ def make_thread_activity(rows: list[tuple[int, int]]) -> pd.DataFrame:
         rows: List of (upid, utid) tuples
 
     Returns:
-        DataFrame with ts, upid, utid columns
+        DataFrame with ts_ns, upid, utid columns
     """
     return pd.DataFrame(
-        [{"ts": i, "upid": upid, "utid": utid} for i, (upid, utid) in enumerate(rows)]
+        [
+            {"ts_ns": i, "upid": upid, "utid": utid}
+            for i, (upid, utid) in enumerate(rows)
+        ]
     )
 
 
