@@ -37,7 +37,7 @@ offline_cpus = (
 )
 
 sched_switch_ftrace = (
-    "SELECT f.ts, f.cpu, t.tid as prev_pid, a.int_value as next_pid "
+    "SELECT f.ts AS ts_ns, f.cpu, t.tid as prev_pid, a.int_value as next_pid "
     "FROM ftrace_event as f "
     "LEFT JOIN args a ON a.arg_set_id=f.arg_set_id "
     "LEFT JOIN thread t on t.utid=f.utid "
@@ -45,7 +45,7 @@ sched_switch_ftrace = (
 )
 
 cpuidle_counter_with_name = (
-    "SELECT ts, t.name, cpu, value FROM counter AS c "
+    "SELECT ts AS ts_ns, t.name, cpu, value FROM counter AS c "
     "LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
     "WHERE t.name = 'cpuidle'"
 )
@@ -285,18 +285,18 @@ def cpuidle_counter_bounded(ts_start: int, ts_end: int) -> str:
 def cpuidle_counter_with_name_bounded(ts_start: int, ts_end: int) -> str:
     """cpuidle_counter_with_name filtered to [ts_start, ts_end], plus last event per CPU before ts_start."""
     return (
-        f"SELECT ts, t.name, cpu, value FROM counter AS c "
+        f"SELECT ts AS ts_ns, t.name, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
         f"WHERE t.name = 'cpuidle' AND ts >= {ts_start} AND ts <= {ts_end} "
         f"UNION ALL "
-        f"SELECT ts, name, cpu, value FROM ("
-        f"SELECT c.ts, t.name, t.cpu, c.value, "
+        f"SELECT ts_ns, name, cpu, value FROM ("
+        f"SELECT c.ts AS ts_ns, t.name, t.cpu, c.value, "
         f"ROW_NUMBER() OVER (PARTITION BY t.cpu ORDER BY c.ts DESC) AS rn "
         f"FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
         f"WHERE t.name = 'cpuidle' AND c.ts < {ts_start}"
         f") WHERE rn = 1 "
-        f"ORDER BY ts ASC"
+        f"ORDER BY ts_ns ASC"
     )
 
 

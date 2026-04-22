@@ -873,8 +873,8 @@ def create_cluster_parallelism_graph(
         logging.warning("Unable to create cluster parallelism graph, missing data")
         return
 
-    df_parallelism = df_parallelism.rename(
-        columns={"duration": "Duration (s)", "active_cores": "Active cores"}
+    df_parallelism = df_parallelism.assign(dur_s=df_parallelism["dur_ns"] / 1e9).rename(
+        columns={"dur_s": "Duration (s)", "active_cores": "Active cores"}
     )
 
     uxs = UxStyler()

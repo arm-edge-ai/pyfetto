@@ -15,6 +15,7 @@ def append_df_with_overwrite_check(
     cols_overwrite_check: list[str],
     rows_data: list[dict[str, Any]],
     rows_msgs: list[str],
+    ts_col: str = "ts",
 ) -> pd.DataFrame:
     """
     Append `rows_data` to `df` while checking whether there is earlier data in
@@ -26,8 +27,8 @@ def append_df_with_overwrite_check(
             f"rows_data ({len(rows_data)}) and rows_msgs ({len(rows_msgs)}) must have the same length"
         )
 
-    if "ts" not in df.columns:
-        raise ValueError("DataFrame must contain a 'ts' column")
+    if ts_col not in df.columns:
+        raise ValueError(f"DataFrame must contain a '{ts_col}' column")
 
     missing_cols = [c for c in cols_overwrite_check if c not in df.columns]
     if missing_cols:
@@ -37,7 +38,7 @@ def append_df_with_overwrite_check(
 
     for data, msg in zip(rows_data, rows_msgs):
         # Check if this row is overwriting something
-        query_string = f"ts <= {data['ts']}"
+        query_string = f"{ts_col} <= {data[ts_col]}"
         for col in cols_overwrite_check:
             if isinstance(data[col], str):
                 query_string += f"and {col} == '{data[col]}'"
@@ -48,8 +49,8 @@ def append_df_with_overwrite_check(
             logging.warning(msg)
 
         # If there is an exact match remove from input dataframe
-        if not df_prev[df_prev["ts"] == data["ts"]].empty:
-            query_string = f"not (ts == {data['ts']}"
+        if not df_prev[df_prev[ts_col] == data[ts_col]].empty:
+            query_string = f"not ({ts_col} == {data[ts_col]}"
             for col in cols_overwrite_check:
                 if isinstance(data[col], str):
                     query_string += f"and {col} == '{data[col]}'"
@@ -60,7 +61,7 @@ def append_df_with_overwrite_check(
 
     df_append = pd.DataFrame(rows_data)
     df = pd.concat([df, df_append])
-    df.sort_values(by="ts", inplace=True)
+    df.sort_values(by=ts_col, inplace=True)
     return df.reset_index(drop=True)
 
 
