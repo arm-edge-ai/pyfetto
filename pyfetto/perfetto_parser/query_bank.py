@@ -18,10 +18,6 @@ actual_frame_timeline = (
     "FROM actual_frame_timeline_slice LEFT JOIN process USING(upid)"
 )
 
-battery_capacity = "SELECT ts AS ts_ns, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name = 'batt.capacity_pct'"
-
-battery_current = "SELECT ts AS ts_ns, t.name, value FROM counter AS c LEFT JOIN counter_track t ON c.track_id = t.id WHERE t.name = 'batt.current_ua'"
-
 sched_switch_error = (
     "SELECT * FROM stats WHERE name = 'mismatched_sched_switch_tids' AND value != 0"
 )
