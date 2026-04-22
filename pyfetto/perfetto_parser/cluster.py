@@ -45,17 +45,17 @@ def _compute_cluster_utilisation(
     cluster_map = update_cluster_map(cluster_map, present_cpus=present_cpus)
     num_cpus = max(n for c in cluster_map.values() for n in c) + 1
 
-    # Set ts_start and ts_end if missing.
+    # Set ts_start_ns and ts_end_ns if missing.
     if ts_start_ns is None:
         ts_start_ns = sched.ts_ns.iloc[0]
     if ts_end_ns is None:
         ts_end_ns = sched.ts_ns.iloc[-1]
 
-    # Filter entries based on ts_start.
+    # Filter entries based on ts_start_ns.
     start_mask = sched.ts_ns >= ts_start_ns
     # For sched_switch events, we don't need to keep events before ts_start as we have prev_pid.
     if not use_sched:
-        # Keep last event before ts_start per cpu for cpu_idle events
+        # Keep the last event before ts_start_ns per CPU for cpu_idle events.
         for cpu in range(0, num_cpus):
             prev_events_cpu = sched.loc[
                 (sched.cpu == cpu) & (sched.ts_ns < ts_start_ns)
@@ -66,7 +66,7 @@ def _compute_cluster_utilisation(
             start_mask.iloc[prev_index] = True
             sched.ts_ns.values[prev_index] = ts_start_ns
 
-    # Filter based on ts_end.
+    # Filter based on ts_end_ns.
     sched = sched.loc[start_mask & (sched.ts_ns <= ts_end_ns)]
 
     # Calculate instant utilisation (the contribution to the number of active cores).
@@ -237,7 +237,7 @@ def _compute_cluster_utilisation(
             }
         )
         rows_msgs.append(
-            f"{cluster} cluster active_cores info already exists for for ts_start, overwriting..."
+            f"{cluster} cluster active_cores info already exists for ts_start_ns, overwriting..."
         )
     return append_df_with_overwrite_check(
         sched,

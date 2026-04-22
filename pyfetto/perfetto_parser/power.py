@@ -181,8 +181,8 @@ def _compute_power_per_cluster(
 
     # 03. obtain power information between every sample of power rails for each cluster
     def _get_power(energy_diff: pd.Series, ts_diff: pd.Series) -> pd.Series:
-        # input: energy is in uWs (or uJ), ts is in ns
-        # output: power is in W
+        # Input: energy is in uWs (or uJ), ts_diff is in ns.
+        # Output: power is in W.
         return (energy_diff * 1e-6) / (ts_diff * 1e-9)
 
     power_df_list = []

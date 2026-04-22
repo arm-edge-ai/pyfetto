@@ -78,25 +78,25 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
 
         ts_ns_arr = df["ts_ns"].to_numpy(dtype=np.int64)
 
-        # create NumPy array of durations in order to calculate each row's end ts
+        # Create NumPy array of dur_ns values in order to calculate each row's end ts_ns.
         dur_ns = np.empty_like(ts_ns_arr)
         if len(ts_ns_arr) > 1:
             dur_ns[:-1] = ts_ns_arr[1:] - ts_ns_arr[:-1]
         dur_ns[-1] = 0
 
-        # create NumPy array of ts end times
+        # Create NumPy array of ts_end_ns values.
         ts_end_ns_arr = ts_ns_arr + dur_ns
         # create NumPy array Boolean mask with all True values
         keep_col = np.ones(len(df), dtype=bool)
 
         if ts_start_ns_ is not None:
-            # keep_col value for each row remains True unless ts_start is after current row's end ts
+            # keep_col remains True unless ts_start_ns_ is after the current row's ts_end_ns.
             keep_col &= ts_end_ns_arr >= ts_start_ns_
             if ts_ns_arr[-1] < ts_start_ns_:
                 keep_col[-1] = True
 
         if ts_end_ns_ is not None:
-            # keep_col value for each row remains True (if it currently is) unless ts_end_ is before the current row's ts
+            # keep_col remains True (if it currently is) unless ts_end_ns_ is before the current row's ts_ns.
             keep_col &= ts_ns_arr <= ts_end_ns_
 
         df["keep_this_row"] = keep_col
@@ -107,7 +107,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     cpufreq_khz_cpu = _preprocess_keep(cpufreq_khz_cpu, ts_start_ns, ts_end_ns)
     suspend_cpu = _preprocess_keep(suspend_cpu, ts_start_ns, ts_end_ns)
 
-    # Combine and sort by ts
+    # Combine and sort by ts_ns
     df_list = [cpufreq_khz_cpu, cpuidle_cpu, suspend_cpu]
 
     df_list = [df for df in df_list if df is not None and not df.empty]

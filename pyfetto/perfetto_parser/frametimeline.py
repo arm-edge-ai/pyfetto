@@ -78,7 +78,7 @@ def get_jank_frames_per_process_bounded(
     if df_actual_frametimeline.empty:
         return pd.DataFrame()
 
-    # Filter trace based on ts_start and ts_end
+    # Filter trace based on ts_start_ns and ts_end_ns.
     if ts_start_ns is not None:
         df_actual_frametimeline = df_actual_frametimeline[
             df_actual_frametimeline.ts_ns >= ts_start_ns
@@ -186,7 +186,7 @@ def get_per_frame_fps_bounded(
     df_sf = df_sf[df_sf["dur_ns"] >= 0]
     df_sf["display_ts_ns"] = df_sf["ts_ns"] + df_sf["dur_ns"]
 
-    # Filter trace based on ts_start and ts_end
+    # Filter trace based on ts_start_ns and ts_end_ns.
     if ts_start_ns is not None:
         df_sf = df_sf[df_sf.display_ts_ns >= ts_start_ns].reset_index(drop=True)
     if ts_end_ns is not None:
@@ -195,7 +195,7 @@ def get_per_frame_fps_bounded(
         logging.warning("There are no frames reported for the filtered trace.")
         return (pd.DataFrame(), 0)
 
-    # Create a column with next frame's start ts
+    # Create a column with the next frame's start ts_ns.
     start_ts_ns = list(df_sf["ts_ns"])
     del start_ts_ns[0]
     start_ts_ns.append(0)
@@ -582,7 +582,7 @@ def get_per_frame_metrics_bounded(
     ).reset_index(drop=True)
     _update_process_name(df_actual_frametimeline)
 
-    # Get cpu_ts_end: ts when cpu work is done for each frame
+    # Get cpu_ts_end_ns: ts_ns when CPU work is done for each frame.
     df_frame_slices = df_frame_slices.drop_duplicates(subset="frame_id", keep="last")[
         ["frame_id", "draw_frame_id"]
     ]
@@ -616,7 +616,7 @@ def get_per_frame_metrics_bounded(
         df_frame_slices, how="inner", on="frame_id"
     )
 
-    # Filter based on ts_start and ts_end
+    # Filter based on ts_start_ns and ts_end_ns.
     if ts_start_ns is not None:
         df_frame_metrics = df_frame_metrics[df_frame_metrics.ts_ns >= ts_start_ns]
     if ts_end_ns is not None:

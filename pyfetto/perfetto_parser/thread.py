@@ -367,10 +367,10 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
                 freq_khz_value = freq_khz_value[unique_mask]
 
         assert len(thread_ts) == len(np.unique(thread_ts)), (
-            "Overlapping thread slices ts found in thread_activity"
+            "Overlapping thread slice ts_ns values found in thread_activity"
         )
         assert len(thread_ts_end) == len(np.unique(thread_ts_end)), (
-            "Overlapping thread slice ts_end found in thread_activity"
+            "Overlapping thread slice ts_end_ns values found in thread_activity"
         )
 
         # Build sorted, deduplicated common timestamp array.

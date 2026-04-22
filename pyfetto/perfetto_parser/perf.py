@@ -237,7 +237,7 @@ def _compute_utility_activity(
     present_cpus = list(present_cpus)
     present_cpus.sort()
 
-    # Split into ts/0, 1, 2, ... (similar to split into core)
+    # Split into ts_ns/0, 1, 2, ... (similar to split into core)
     split_util_dfs = []
     for df in raw_util_dfs:
         split_df = pd.DataFrame(index=df.index, columns=["_"], dtype="float")
@@ -274,7 +274,7 @@ def _compute_utility_activity(
     raw_idle_df["on"] = raw_idle_df["value"] == 4294967295
     raw_idle_df = raw_idle_df[["ts_ns", "cpu", "on"]]
 
-    # Split into ts/0, 1, 2, ... (similar to split into core)
+    # Split into ts_ns/0, 1, 2, ... (similar to split into core)
     split_idle_df = pd.DataFrame(index=raw_idle_df.index, columns=["_"], dtype="float")
     for cpu in present_cpus:
         core_df = raw_idle_df[raw_idle_df["cpu"] == cpu]
@@ -334,7 +334,7 @@ def _compute_utility_activity(
             combined_idle_util_df[f"{cpu}_util"] * combined_idle_util_df[f"{cpu}_on"]
         )
 
-    # Find duration
+    # Find dur_ns
     combined_idle_util_df["ts_ns"] = combined_idle_util_df.index
     combined_idle_util_df["dur_ns"] = (
         combined_idle_util_df["ts_ns"].shift(-1) - combined_idle_util_df["ts_ns"]
