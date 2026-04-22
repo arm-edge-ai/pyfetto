@@ -149,8 +149,8 @@ def _compute_thread_cluster_residency(
     del thread_time["dur_ns"]
 
     # Calculate some extra statistics for each thread.
-    duration_ms = (ts_end_ns - ts_start_ns) / 1e6
-    thread_time["perc_of_bounds"] = (thread_time["runtime_ms"] / duration_ms) * 100.0
+    dur_ms = (ts_end_ns - ts_start_ns) / 1e6
+    thread_time["perc_of_bounds"] = (thread_time["runtime_ms"] / dur_ms) * 100.0
     thread_time["perc_of_cputime"] = (
         thread_time["runtime_ms"] / sum(thread_time["runtime_ms"])
     ) * 100.0
