@@ -150,7 +150,7 @@ android_frames = (
     "INCLUDE PERFETTO MODULE android.frames.timeline;\nSELECT * FROM android_frames"
 )
 
-all_slices = "SELECT id AS slice_id, ts AS ts_ns, dur AS dur_ns FROM slice"
+all_slices = "SELECT slice_id, ts AS ts_ns, dur AS dur_ns FROM slice"
 
 wattson_estimates = (
     "INCLUDE PERFETTO MODULE wattson.estimates; SELECT * FROM _system_state_mw"
