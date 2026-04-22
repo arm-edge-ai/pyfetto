@@ -13,12 +13,6 @@ tid_pid_map = (
     "FROM thread INNER JOIN process USING(upid) ORDER BY thread.tid;"
 )
 
-thread_cpu_runtime_ms = (
-    "SELECT process.name AS process_name, thread.name AS thread_name, thread.tid AS tid, process.pid AS pid, tdur/1e6 AS runtime_ms FROM "
-    "(SELECT sum(dur) AS tdur, utid FROM sched GROUP BY utid) "
-    "INNER JOIN thread USING(utid) INNER JOIN process USING(upid) ORDER BY tdur DESC;"
-)
-
 actual_frame_timeline = (
     "SELECT ts AS ts_ns, dur AS dur_ns, actual_frame_timeline_slice.name AS slice_name, display_frame_token, jank_type, on_time_finish, present_type, process.name AS process_name, process.pid AS pid "
     "FROM actual_frame_timeline_slice LEFT JOIN process USING(upid)"
@@ -155,7 +149,6 @@ all_slices = "SELECT slice_id, ts AS ts_ns, dur AS dur_ns FROM slice"
 wattson_estimates = (
     "INCLUDE PERFETTO MODULE wattson.estimates; SELECT * FROM _system_state_mw"
 )
-
 
 # Parameterized queries (require arguments)
 
