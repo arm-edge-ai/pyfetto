@@ -159,7 +159,7 @@ def _compute_power_per_cluster(
 
     :param raw_energy_df: Raw energy DataFrame from the power_rails_cpu_energy query.
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
-    :returns: DataFrame with columns cluster, ts, ts_end, dur, acc_energy_uws, energy_uws, power_w.
+    :returns: DataFrame with columns cluster, ts_ns, ts_end_ns, dur_ns, acc_energy_uws, energy_uws, power_w.
     """
     # 02. clean up query results
     cluster_seq = ["little", "mid", "big"]
@@ -175,7 +175,9 @@ def _compute_power_per_cluster(
     raw_energy_df.rename(
         columns={"name": "cluster", "value": "acc_energy_uws"}, inplace=True
     )
-    raw_energy_df = raw_energy_df.reindex(columns=["cluster", "ts", "acc_energy_uws"])
+    raw_energy_df = raw_energy_df.reindex(
+        columns=["cluster", "ts_ns", "acc_energy_uws"]
+    )
 
     # 03. obtain power information between every sample of power rails for each cluster
     def _get_power(energy_diff: pd.Series, ts_diff: pd.Series) -> pd.Series:
@@ -186,21 +188,21 @@ def _compute_power_per_cluster(
     power_df_list = []
     for cluster in cluster_map.keys():
         curr_power_df = raw_energy_df[raw_energy_df["cluster"] == cluster]
-        curr_power_df.sort_values(by="ts", inplace=True)
+        curr_power_df.sort_values(by="ts_ns", inplace=True)
         curr_power_df["energy_uws"] = curr_power_df["acc_energy_uws"].diff()
         curr_power_df["energy_uws"] = curr_power_df["energy_uws"].shift(-1)
-        curr_power_df["dur"] = curr_power_df["ts"].diff()
-        curr_power_df["dur"] = curr_power_df["dur"].shift(-1)
-        curr_power_df["ts_end"] = curr_power_df["ts"].shift(-1)
+        curr_power_df["dur_ns"] = curr_power_df["ts_ns"].diff()
+        curr_power_df["dur_ns"] = curr_power_df["dur_ns"].shift(-1)
+        curr_power_df["ts_end_ns"] = curr_power_df["ts_ns"].shift(-1)
         curr_power_df["power_w"] = _get_power(
-            curr_power_df["energy_uws"], curr_power_df["dur"]
+            curr_power_df["energy_uws"], curr_power_df["dur_ns"]
         )
         curr_power_df = curr_power_df[
             [
                 "cluster",
-                "ts",
-                "ts_end",
-                "dur",
+                "ts_ns",
+                "ts_end_ns",
+                "dur_ns",
                 "acc_energy_uws",
                 "energy_uws",
                 "power_w",
@@ -226,7 +228,7 @@ def _compute_power_per_cpu(
     :param power_df: DataFrame with per-cluster power data (from calculate_energy_and_power_activity_per_cluster).
     :param idle_df: DataFrame with CPU idle state data (cpuidle events, with 'name' column already dropped).
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
-    :returns: DataFrame with columns ts, ts_end, dur, cpu_0 - cpu_n.
+    :returns: DataFrame with columns ts_ns, ts_end_ns, dur_ns, cpu_0 - cpu_n.
     """
     cpucount = sum(len(cpus) for cpus in cluster_map.values())
 
@@ -254,9 +256,14 @@ def _compute_power_per_cpu(
     dur_values = ts_end_values - ts_values
 
     cpu_state_df = pd.DataFrame(
-        {"ts": ts_values, "ts_end": ts_end_values, "dur": dur_values, **cpu_cols}
+        {
+            "ts_ns": ts_values,
+            "ts_end_ns": ts_end_values,
+            "dur_ns": dur_values,
+            **cpu_cols,
+        }
     )
-    cpu_state_df = cpu_state_df[cpu_state_df["dur"] > 0].reset_index(drop=True)
+    cpu_state_df = cpu_state_df[cpu_state_df["dur_ns"] > 0].reset_index(drop=True)
 
     # -- Step 2: compute per-CPU power (vectorised) ----------------------------
     # Old code: for each state row, call _estimate_cpu_power which looped over
@@ -264,9 +271,9 @@ def _compute_power_per_cpu(
     # New approach: for each cluster (just 3 iterations), use _overlap_weighted_sum
     # to compute energy for ALL state intervals at once, then divide by active
     # CPU count.
-    state_ts = cpu_state_df["ts"].values
-    state_ts_end = cpu_state_df["ts_end"].values
-    state_dur = cpu_state_df["dur"].values.astype(np.float64)
+    state_ts = cpu_state_df["ts_ns"].values
+    state_ts_end = cpu_state_df["ts_end_ns"].values
+    state_dur = cpu_state_df["dur_ns"].values.astype(np.float64)
     n_states = len(cpu_state_df)
 
     cpu_power_cols: dict[str, np.ndarray] = {
@@ -274,15 +281,15 @@ def _compute_power_per_cpu(
     }
 
     for cluster, cluster_cpus in cluster_map.items():
-        cluster_power = power_df[power_df["cluster"] == cluster].sort_values("ts")
+        cluster_power = power_df[power_df["cluster"] == cluster].sort_values("ts_ns")
         if cluster_power.empty:
             continue
 
         energy = _overlap_weighted_sum(
             state_ts,
             state_ts_end,
-            cluster_power["ts"].values,
-            cluster_power["ts_end"].values,
+            cluster_power["ts_ns"].values,
+            cluster_power["ts_end_ns"].values,
             cluster_power["power_w"].values.astype(np.float64),
         )
 
@@ -301,7 +308,12 @@ def _compute_power_per_cpu(
             )
 
     return pd.DataFrame(
-        {"ts": state_ts, "ts_end": state_ts_end, "dur": state_dur, **cpu_power_cols}
+        {
+            "ts_ns": state_ts,
+            "ts_end_ns": state_ts_end,
+            "dur_ns": state_dur,
+            **cpu_power_cols,
+        }
     )
 
 
@@ -311,17 +323,17 @@ def _compute_power_from_energy_rails(
     """Convert per-rail accumulated energy DataFrames into a merged power DataFrame.
 
     :param energy_dict: Dict of {rail_name: DataFrame} from get_energy_rails().
-    :returns: DataFrame indexed by ts with one column per rail containing power in W.
+    :returns: DataFrame indexed by ts_ns with one column per rail containing power in W.
     """
     power_dict = {}
     for rail in energy_dict:
         df = energy_dict[rail]
         df["energy_uws_diff"] = df["value"].diff()
-        df["timediff_ns"] = df["ts"].diff()
+        df["timediff_ns"] = df["ts_ns"].diff()
         column_name = f"{rail}"
         df["energy_uws_diff"] = pd.to_numeric(df["energy_uws_diff"], errors="coerce")
         df["timediff_ns"] = pd.to_numeric(df["timediff_ns"], errors="coerce")
-        df["ts"] = pd.to_numeric(df["ts"], errors="coerce")
+        df["ts_ns"] = pd.to_numeric(df["ts_ns"], errors="coerce")
         # avoid divide-by-zero -> make 0 become NaN
         df.loc[df["timediff_ns"] == 0, "timediff_ns"] = pd.NA
         # Convert ms to seconds
@@ -329,7 +341,7 @@ def _compute_power_from_energy_rails(
             df["timediff_ns"] / 1_000_000_000
         )
         df.drop(["value", "energy_uws_diff", "timediff_ns"], axis=1, inplace=True)
-        df.set_index(["ts"], inplace=True)
+        df.set_index(["ts_ns"], inplace=True)
         power_dict[rail] = df.dropna()
     df_all = pd.DataFrame()
     for rail in power_dict:
@@ -387,8 +399,8 @@ def _compute_thread_slice_energy_power_freq(
         )
 
     # Pre-extract reference data arrays
-    pw_ts = cpu_power_df["ts"].values
-    pw_ts_end = cpu_power_df["ts_end"].values
+    pw_ts = cpu_power_df["ts_ns"].values
+    pw_ts_end = cpu_power_df["ts_end_ns"].values
 
     # Pre-filter freq data: drop "Unknown" values, ensure numeric
     freq_clean = freq_khz_df[freq_khz_df["value"] != "Unknown"].copy()
@@ -565,7 +577,7 @@ def calculate_energy_and_power_activity_per_cluster(
     :param cluster_map: Dictionary describing which cpus correspond to which cluster.
     :param trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
-    :returns: Dataframe with the columns cluster, ts, ts_end, dur, acc_energy_uws, energy_uws, power_w.
+    :returns: Dataframe with the columns cluster, ts_ns, ts_end_ns, dur_ns, acc_energy_uws, energy_uws, power_w.
               acc_energy_uws = total energy used by cluster at THE END of the period, in uWs.
               energy_uws = total energy used by cluster DURING the period, in uWs.
               power_w = average power used by cluster DURING the period, in W.
@@ -595,7 +607,7 @@ def calculate_power_activity_per_cpu(
     :param raw_idle_and_freq_residency: Optional dataframe from |pyfetto.complex.get_raw_idle_and_freq_residency_info|, will run function if not provided.
     :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.perfetto_parser.complex.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
 
-    :returns: Dataframe with the columns ts, ts_end, dur, cpu_0 - cpu_n.
+    :returns: Dataframe with the columns ts_ns, ts_end_ns, dur_ns, cpu_0 - cpu_n.
               cpu_n = power drawn by nth cpu within that period of time (in W).
     """
     # 01. obtain energy and power info per cluster and convert to tree

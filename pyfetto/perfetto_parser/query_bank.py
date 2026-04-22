@@ -115,7 +115,7 @@ inst_retired_pmu = (
 )
 
 power_rails_cpu_energy = (
-    "SELECT track_id, ts, value, counter_track.name as name "
+    "SELECT track_id, ts AS ts_ns, value, counter_track.name as name "
     "FROM counter INNER JOIN counter_track "
     "WHERE (track_id == counter_track.id "
     "AND counter_track.name LIKE '%power.rails.cpu%')"
@@ -211,7 +211,7 @@ def offline_cpus_bounded(ts_start: int, ts_end: int) -> str:
 
 def energy_rail_by_name(rail_name: str) -> str:
     return (
-        f"SELECT ts, t.name, value FROM counter AS c "
+        f"SELECT ts AS ts_ns, t.name, value FROM counter AS c "
         f"LEFT JOIN counter_track t ON c.track_id = t.id "
         f"WHERE t.name='{rail_name}'"
     )
