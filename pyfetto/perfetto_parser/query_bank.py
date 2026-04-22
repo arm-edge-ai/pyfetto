@@ -176,21 +176,6 @@ def thread_info_by_name(name: str) -> str:
     )
 
 
-def logs_with_tag_and_msg(tag: str, msg: str) -> str:
-    return (
-        f"SELECT ts AS ts_ns, utid, prio, tag, msg "
-        f"FROM android_logs WHERE tag = '{tag}' AND msg = '{msg}'"
-    )
-
-
-def logs_with_tag(tag: str) -> str:
-    return f"SELECT ts AS ts_ns, utid, prio, tag, msg FROM android_logs WHERE tag = '{tag}';"
-
-
-def logs_with_msg(msg: str) -> str:
-    return f"SELECT ts AS ts_ns, utid, prio, tag, msg FROM android_logs WHERE msg = '{msg}';"
-
-
 def slices_by_thread_name_str(thread_name_str: str) -> str:
     return (
         f"SELECT id AS slice_id, name AS slice_name, ts AS ts_ns, dur AS dur_ns, ttid, utid, upid, pid, thread_name, process_name FROM slice "
