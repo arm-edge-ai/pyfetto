@@ -17,8 +17,8 @@ def execute_and_compare_per_cpu(
     read_timeline,
     expected_activity_list,
     expected_activity_breakdown_list,
-    ts_start=None,
-    ts_end=None,
+    ts_start_ns=None,
+    ts_end_ns=None,
 ):
     assert len(expected_activity_list) == len(expected_activity_breakdown_list)
 
@@ -46,10 +46,10 @@ def execute_and_compare_per_cpu(
             cpuidle_cpu=cpuidle_cpu,
             cpufreq_khz_cpu=cpufreq_khz_cpu,
             suspend_cpu=suspend_cpu,
-            trace_first_ts=raw_first_ts,
-            trace_last_ts=raw_last_ts,
-            ts_start=ts_start,
-            ts_end=ts_end,
+            trace_first_ts_ns=raw_first_ts,
+            trace_last_ts_ns=raw_last_ts,
+            ts_start_ns=ts_start_ns,
+            ts_end_ns=ts_end_ns,
         )
         activity_breakdown = perfetto_parser.complex.get_activity_breakdown(activity)
 
@@ -155,8 +155,8 @@ INPUT_LONGER_FILTERING = pd.DataFrame(
         "input_timeline",
         "expected_activities",
         "expected_breakdowns",
-        "ts_start",
-        "ts_end",
+        "ts_start_ns",
+        "ts_end_ns",
     ),
     (
         (
@@ -677,13 +677,13 @@ def test_idle_and_freq_residency(
     input_timeline,
     expected_activities,
     expected_breakdowns,
-    ts_start,
-    ts_end,
+    ts_start_ns,
+    ts_end_ns,
 ):
     execute_and_compare_per_cpu(
         input_timeline,
         expected_activities,
         expected_breakdowns,
-        ts_start=ts_start,
-        ts_end=ts_end,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )

@@ -45,10 +45,10 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     cpuidle_cpu: pd.DataFrame | None,
     cpufreq_khz_cpu: pd.DataFrame | None,
     suspend_cpu: pd.DataFrame | None,
-    trace_first_ts: int,
-    trace_last_ts: int,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    trace_first_ts_ns: int,
+    trace_last_ts_ns: int,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """
     UPDATED version of calculate_idle_and_freq_residency_activity_for_cpu_bounded.
@@ -65,7 +65,9 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     """
 
     def _preprocess_keep(
-        df: pd.DataFrame | None, ts_start_: int | None, ts_end_: int | None
+        df: pd.DataFrame | None,
+        ts_start_ns_: int | None,
+        ts_end_ns_: int | None,
     ) -> pd.DataFrame:
         if df is None or df.empty:
             return pd.DataFrame(
@@ -87,23 +89,23 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         # create NumPy array Boolean mask with all True values
         keep_col = np.ones(len(df), dtype=bool)
 
-        if ts_start_ is not None:
+        if ts_start_ns_ is not None:
             # keep_col value for each row remains True unless ts_start is after current row's end ts
-            keep_col &= ts_end_ns_arr >= ts_start_
-            if ts_ns_arr[-1] < ts_start_:
+            keep_col &= ts_end_ns_arr >= ts_start_ns_
+            if ts_ns_arr[-1] < ts_start_ns_:
                 keep_col[-1] = True
 
-        if ts_end_ is not None:
+        if ts_end_ns_ is not None:
             # keep_col value for each row remains True (if it currently is) unless ts_end_ is before the current row's ts
-            keep_col &= ts_ns_arr <= ts_end_
+            keep_col &= ts_ns_arr <= ts_end_ns_
 
         df["keep_this_row"] = keep_col
         return df
 
     # Preprocess each stream
-    cpuidle_cpu = _preprocess_keep(cpuidle_cpu, ts_start, ts_end)
-    cpufreq_khz_cpu = _preprocess_keep(cpufreq_khz_cpu, ts_start, ts_end)
-    suspend_cpu = _preprocess_keep(suspend_cpu, ts_start, ts_end)
+    cpuidle_cpu = _preprocess_keep(cpuidle_cpu, ts_start_ns, ts_end_ns)
+    cpufreq_khz_cpu = _preprocess_keep(cpufreq_khz_cpu, ts_start_ns, ts_end_ns)
+    suspend_cpu = _preprocess_keep(suspend_cpu, ts_start_ns, ts_end_ns)
 
     # Combine and sort by ts
     df_list = [cpufreq_khz_cpu, cpuidle_cpu, suspend_cpu]
@@ -127,7 +129,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     idle_keep_mask = keep & (name == "cpuidle")
 
     if not np.any(freq_keep_mask):
-        if ts_start is None and ts_end is None:
+        if ts_start_ns is None and ts_end_ns is None:
             logging.warning("This trace has no frequency info for CPU%s.", cpu_id)
         else:
             logging.warning(
@@ -137,7 +139,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
 
     skip_idle = False
     if not np.any(idle_keep_mask):
-        if ts_start is None and ts_end is None:
+        if ts_start_ns is None and ts_end_ns is None:
             logging.warning("This trace has no idle info for CPU%s.", cpu_id)
         else:
             logging.warning("This filtered trace has no idle info for CPU%s.", cpu_id)
@@ -152,8 +154,8 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     if not skip_idle:
         first_idle_index = int(np.flatnonzero(idle_keep_mask)[0])
 
-        real_ts_start = trace_first_ts if ts_start is None else ts_start
-        real_ts_end = trace_last_ts if ts_end is None else ts_end
+        real_ts_start = trace_first_ts_ns if ts_start_ns is None else ts_start_ns
+        real_ts_end = trace_last_ts_ns if ts_end_ns is None else ts_end_ns
         trace_dur = real_ts_end - real_ts_start if real_ts_end > real_ts_start else 0
 
         first_idle_state = value[first_idle_index]
@@ -181,10 +183,10 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     else:
         first_index = first_freq_index
 
-    # If first event appears after ts_start, insert unknown frequency at ts_start
-    if ts_start is not None and len(ts_ns) > 0 and ts_ns[0] > ts_start:
+    # If first event appears after ts_start_ns, insert unknown frequency at ts_start_ns
+    if ts_start_ns is not None and len(ts_ns) > 0 and ts_ns[0] > ts_start_ns:
         activity_df.loc[len(activity_df)] = [
-            ts_start,
+            ts_start_ns,
             "cpufreq_khz",
             cpu_id,
             UNKNOWN_FREQ_VALUE,
@@ -253,13 +255,13 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
             cpu_id,
         )
 
-    if ts_end is None:
-        ts_end = int(ts_ns[-1]) if len(ts_ns) else None
+    if ts_end_ns is None:
+        ts_end_ns = int(ts_ns[-1]) if len(ts_ns) else None
 
-    # Adjust any rows before ts_start
+    # Adjust any rows before ts_start_ns
     kept_ts_ns = ts_ns[keep]
-    if ts_start is not None and len(kept_ts_ns) > 0:
-        kept_ts_ns[kept_ts_ns < ts_start] = ts_start
+    if ts_start_ns is not None and len(kept_ts_ns) > 0:
+        kept_ts_ns[kept_ts_ns < ts_start_ns] = ts_start_ns
 
     output_activity_df = pd.DataFrame(
         {
@@ -280,9 +282,9 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     else:
         dur_ns[-1] = 0
 
-    # Adjust last duration using ts_end (matches original behaviour)
-    if ts_end is not None and len(kept_ts_ns) > 0:
-        dur_ns[-1] = int(ts_end) - kept_ts_ns[-1]
+    # Adjust last duration using ts_end_ns (matches original behaviour)
+    if ts_end_ns is not None and len(kept_ts_ns) > 0:
+        dur_ns[-1] = int(ts_end_ns) - kept_ts_ns[-1]
 
     output_activity_df["dur_ns"] = dur_ns
     output_activity_df = output_activity_df[
@@ -584,15 +586,15 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
 def _compute_per_cpu_breakdown(
     trace_df: pd.DataFrame,
     cpus_present: list[int],
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Compute per-CPU idle and frequency breakdown from trace data.
 
     :trace_df: Trace DataFrame, optionally with initial-state rows appended.
     :cpus_present: List of present CPU IDs.
-    :ts_start: Start timestamp in nanoseconds.
-    :ts_end: End timestamp in nanoseconds.
+    :ts_start_ns: Start timestamp in nanoseconds.
+    :ts_end_ns: End timestamp in nanoseconds.
     """
     cpu_activity_dfs = []
 
@@ -643,10 +645,10 @@ def _compute_per_cpu_breakdown(
             cpuidle_cpu=cpuidle_cpu,
             cpufreq_khz_cpu=cpufreq_khz_cpu,
             suspend_cpu=suspend_cpu,
-            trace_first_ts=raw_first_ts,
-            trace_last_ts=raw_last_ts,
-            ts_start=ts_start,
-            ts_end=ts_end,
+            trace_first_ts_ns=raw_first_ts,
+            trace_last_ts_ns=raw_last_ts,
+            ts_start_ns=ts_start_ns,
+            ts_end_ns=ts_end_ns,
         )
 
         df_cpu = get_activity_breakdown(activity_df)

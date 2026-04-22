@@ -82,7 +82,7 @@ def get_offline_cpus(
 
         df = run_query(
             trace_filename,
-            qb.offline_cpus_bounded(ts_start=ts_start_ns, ts_end=ts_end_ns),
+            qb.offline_cpus_bounded(ts_start_ns=ts_start_ns, ts_end_ns=ts_end_ns),
             trace_processor=trace_processor,
         )
 

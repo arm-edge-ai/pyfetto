@@ -160,10 +160,10 @@ wattson_estimates = (
 # Parameterized queries (require arguments)
 
 
-def thread_cpu_runtime_ms_bounded(start: int, end: int) -> str:
+def thread_cpu_runtime_ms_bounded(start_ns: int, end_ns: int) -> str:
     return (
         f"SELECT process.name AS process_name, thread.name AS thread_name, thread.tid AS tid, process.pid AS pid, tdur/1e6 AS runtime_ms FROM "
-        f"(SELECT sum(dur) AS tdur, utid FROM sched WHERE ts >= {start} AND ts <= {end} GROUP BY utid) "
+        f"(SELECT sum(dur) AS tdur, utid FROM sched WHERE ts >= {start_ns} AND ts <= {end_ns} GROUP BY utid) "
         f"INNER JOIN thread USING(utid) INNER JOIN process USING(upid) ORDER BY tdur DESC;"
     )
 
@@ -205,10 +205,10 @@ def slices_by_thread_name_str(thread_name_str: str) -> str:
     )
 
 
-def offline_cpus_bounded(ts_start: int, ts_end: int) -> str:
+def offline_cpus_bounded(ts_start_ns: int, ts_end_ns: int) -> str:
     return (
         f"SELECT cpu FROM cpu WHERE cpu NOT IN "
-        f"(SELECT DISTINCT cpu FROM sched_slice WHERE ts + dur > {ts_start} AND ts < {ts_end})"
+        f"(SELECT DISTINCT cpu FROM sched_slice WHERE ts + dur > {ts_start_ns} AND ts < {ts_end_ns})"
     )
 
 
@@ -240,87 +240,87 @@ def sched_by_utid(utid: int) -> str:
     )
 
 
-def sched_thread_activity_bounded(ts_start: int, ts_end: int) -> str:
-    """sched_thread_activity with overlap filter: keeps slices that intersect [ts_start, ts_end]."""
+def sched_thread_activity_bounded(ts_start_ns: int, ts_end_ns: int) -> str:
+    """sched_thread_activity with overlap filter: keeps slices that intersect [ts_start_ns, ts_end_ns]."""
     return (
         f"SELECT process.name AS process_name, thread.name AS thread_name, "
         f"ts AS ts_ns, ts_end AS ts_end_ns, dur AS dur_ns, cpu, thread.tid AS tid, process.pid AS pid, thread.utid AS utid "
         f"FROM sched "
         f"LEFT JOIN thread USING(utid) "
         f"LEFT JOIN process USING(upid) "
-        f"WHERE ts_end > {ts_start} AND ts < {ts_end} "
+        f"WHERE ts_end > {ts_start_ns} AND ts < {ts_end_ns} "
         f"ORDER BY ts_ns ASC"
     )
 
 
-def cpufreq_counter_bounded(ts_start: int, ts_end: int) -> str:
-    """cpufreq_counter filtered to [ts_start, ts_end], plus last event per CPU before ts_start."""
+def cpufreq_counter_bounded(ts_start_ns: int, ts_end_ns: int) -> str:
+    """cpufreq_counter filtered to [ts_start_ns, ts_end_ns], plus last event per CPU before ts_start_ns."""
     return (
         f"SELECT ts AS ts_ns, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
-        f"WHERE t.name = 'cpufreq' AND ts >= {ts_start} AND ts <= {ts_end} "
+        f"WHERE t.name = 'cpufreq' AND ts >= {ts_start_ns} AND ts <= {ts_end_ns} "
         f"UNION ALL "
         f"SELECT ts_ns, cpu, value FROM ("
         f"SELECT c.ts AS ts_ns, t.cpu, c.value, "
         f"ROW_NUMBER() OVER (PARTITION BY t.cpu ORDER BY c.ts DESC) AS rn "
         f"FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
-        f"WHERE t.name = 'cpufreq' AND c.ts < {ts_start}"
+        f"WHERE t.name = 'cpufreq' AND c.ts < {ts_start_ns}"
         f") WHERE rn = 1 "
         f"ORDER BY ts_ns ASC"
     )
 
 
-def cpuidle_counter_bounded(ts_start: int, ts_end: int) -> str:
-    """cpuidle_counter filtered to [ts_start, ts_end], plus last event per CPU before ts_start."""
+def cpuidle_counter_bounded(ts_start_ns: int, ts_end_ns: int) -> str:
+    """cpuidle_counter filtered to [ts_start_ns, ts_end_ns], plus last event per CPU before ts_start_ns."""
     return (
         f"SELECT ts AS ts_ns, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
-        f"WHERE t.name = 'cpuidle' AND ts >= {ts_start} AND ts <= {ts_end} "
+        f"WHERE t.name = 'cpuidle' AND ts >= {ts_start_ns} AND ts <= {ts_end_ns} "
         f"UNION ALL "
         f"SELECT ts_ns, cpu, value FROM ("
         f"SELECT c.ts AS ts_ns, t.cpu, c.value, "
         f"ROW_NUMBER() OVER (PARTITION BY t.cpu ORDER BY c.ts DESC) AS rn "
         f"FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
-        f"WHERE t.name = 'cpuidle' AND c.ts < {ts_start}"
+        f"WHERE t.name = 'cpuidle' AND c.ts < {ts_start_ns}"
         f") WHERE rn = 1 "
         f"ORDER BY ts_ns ASC"
     )
 
 
-def cpuidle_counter_with_name_bounded(ts_start: int, ts_end: int) -> str:
-    """cpuidle_counter_with_name filtered to [ts_start, ts_end], plus last event per CPU before ts_start."""
+def cpuidle_counter_with_name_bounded(ts_start_ns: int, ts_end_ns: int) -> str:
+    """cpuidle_counter_with_name filtered to [ts_start_ns, ts_end_ns], plus last event per CPU before ts_start_ns."""
     return (
         f"SELECT ts AS ts_ns, t.name, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
-        f"WHERE t.name = 'cpuidle' AND ts >= {ts_start} AND ts <= {ts_end} "
+        f"WHERE t.name = 'cpuidle' AND ts >= {ts_start_ns} AND ts <= {ts_end_ns} "
         f"UNION ALL "
         f"SELECT ts_ns, name, cpu, value FROM ("
         f"SELECT c.ts AS ts_ns, t.name, t.cpu, c.value, "
         f"ROW_NUMBER() OVER (PARTITION BY t.cpu ORDER BY c.ts DESC) AS rn "
         f"FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
-        f"WHERE t.name = 'cpuidle' AND c.ts < {ts_start}"
+        f"WHERE t.name = 'cpuidle' AND c.ts < {ts_start_ns}"
         f") WHERE rn = 1 "
         f"ORDER BY ts_ns ASC"
     )
 
 
-def cpuidle_and_cpufreq_counter_bounded(ts_start: int, ts_end: int) -> str:
-    """cpuidle_and_cpufreq_counter filtered to [ts_start, ts_end], plus last event per CPU per type before ts_start."""
+def cpuidle_and_cpufreq_counter_bounded(ts_start_ns: int, ts_end_ns: int) -> str:
+    """cpuidle_and_cpufreq_counter filtered to [ts_start_ns, ts_end_ns], plus last event per CPU per type before ts_start_ns."""
     return (
         f"SELECT ts AS ts_ns, CASE WHEN t.name = 'cpufreq' THEN 'cpufreq_khz' ELSE t.name END AS name, cpu, value FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
         f"WHERE (t.name = 'cpuidle' OR t.name = 'cpufreq') "
-        f"AND ts >= {ts_start} AND ts <= {ts_end} "
+        f"AND ts >= {ts_start_ns} AND ts <= {ts_end_ns} "
         f"UNION ALL "
         f"SELECT ts_ns, name, cpu, value FROM ("
         f"SELECT c.ts AS ts_ns, CASE WHEN t.name = 'cpufreq' THEN 'cpufreq_khz' ELSE t.name END AS name, t.cpu, c.value, "
         f"ROW_NUMBER() OVER (PARTITION BY t.cpu, t.name ORDER BY c.ts DESC) AS rn "
         f"FROM counter AS c "
         f"LEFT JOIN cpu_counter_track AS t ON c.track_id = t.id "
-        f"WHERE (t.name = 'cpuidle' OR t.name = 'cpufreq') AND c.ts < {ts_start}"
+        f"WHERE (t.name = 'cpuidle' OR t.name = 'cpufreq') AND c.ts < {ts_start_ns}"
         f") WHERE rn = 1 "
         f"ORDER BY ts_ns ASC"
     )

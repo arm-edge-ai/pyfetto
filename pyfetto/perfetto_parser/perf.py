@@ -34,14 +34,14 @@ def _get_pmu_samples(
 def _get_freq_khz_samples(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     return fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor=trace_processor,
-        ts_start_ns=ts_start,
-        ts_end_ns=ts_end,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )
 
 

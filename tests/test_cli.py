@@ -185,7 +185,7 @@ class TestQueryCommand:
                     "--query",
                     "thread_cpu_runtime_ms_bounded",
                     "--args",
-                    "start=100,end=200",
+                    "start_ns=100,end_ns=200",
                 ],
             )
 
@@ -281,7 +281,7 @@ class TestQueryIntegration:
                 "--query",
                 "thread_cpu_runtime_ms_bounded",
                 "--args",
-                "start=0,end=999999999999999",
+                "start_ns=0,end_ns=999999999999999",
                 "--output",
                 str(out_file),
             ],
@@ -315,7 +315,7 @@ class TestListCommand:
     def test_list_shows_parameterized_query_args(self):
         result = runner.invoke(app, ["list"])
         assert result.exit_code == 0
-        # thread_cpu_runtime_ms_bounded takes start/end args
+        # thread_cpu_runtime_ms_bounded takes start_ns/end_ns args
         assert "arg:" in result.output
 
     @has_plugins
@@ -510,12 +510,12 @@ class TestAnalyzeCommand:
 
         def fake_func(
             trace_filename,
-            ts_start: int = None,
-            ts_end: int = None,
+            ts_start_ns: int = None,
+            ts_end_ns: int = None,
             trace_processor=None,
         ):
-            captured["ts_start"] = ts_start
-            captured["ts_end"] = ts_end
+            captured["ts_start_ns"] = ts_start_ns
+            captured["ts_end_ns"] = ts_end_ns
             return pd.DataFrame({"x": [1]})
 
         with patch(
@@ -531,13 +531,13 @@ class TestAnalyzeCommand:
                     "--function",
                     "fake_func",
                     "--args",
-                    "ts_start=100,ts_end=200",
+                    "ts_start_ns=100,ts_end_ns=200",
                 ],
             )
 
         assert result.exit_code == 0, result.output
-        assert captured["ts_start"] == 100
-        assert captured["ts_end"] == 200
+        assert captured["ts_start_ns"] == 100
+        assert captured["ts_end_ns"] == 200
 
     def test_analyze_auto_resolves_cluster_map(self):
         """Mocked: cluster_map is auto-resolved from the trace."""

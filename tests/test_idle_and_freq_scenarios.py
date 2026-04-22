@@ -23,7 +23,10 @@ BACK_FROM_IDLE_VALUE = 4294967295.0
 
 
 def calculate_activity(
-    raw_trace: pd.DataFrame, cpu_id: int, ts_start=None, ts_end=None
+    raw_trace: pd.DataFrame,
+    cpu_id: int,
+    ts_start_ns=None,
+    ts_end_ns=None,
 ):
     cpuidle_df, cpufreq_khz_df, suspend_df = complex_module.build_trace_single_dfs(
         raw_trace
@@ -48,10 +51,10 @@ def calculate_activity(
         cpuidle_cpu=cpuidle_cpu,
         cpufreq_khz_cpu=cpufreq_khz_cpu,
         suspend_cpu=suspend_cpu,
-        trace_first_ts=raw_first_ts,
-        trace_last_ts=raw_last_ts,
-        ts_start=ts_start,
-        ts_end=ts_end,
+        trace_first_ts_ns=raw_first_ts,
+        trace_last_ts_ns=raw_last_ts,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )
 
 
@@ -264,9 +267,9 @@ class TestUnknownFreqPreserved:
 
     def _get_breakdown(self, raw_trace, cpu_id=0):
         """Run the full _compute_per_cpu_breakdown for a single-CPU trace."""
-        ts_start = int(raw_trace["ts_ns"].min())
-        ts_end = int(raw_trace["ts_ns"].max())
-        return _compute_per_cpu_breakdown(raw_trace, [cpu_id], ts_start, ts_end)
+        ts_start_ns = int(raw_trace["ts_ns"].min())
+        ts_end_ns = int(raw_trace["ts_ns"].max())
+        return _compute_per_cpu_breakdown(raw_trace, [cpu_id], ts_start_ns, ts_end_ns)
 
     def test_unknown_freq_preserved_in_breakdown(self):
         """back_freq_idle scenario produces unknown freq rows in breakdown."""
@@ -287,11 +290,11 @@ class TestUnknownFreqPreserved:
     def test_breakdown_durations_sum_correctly(self):
         """Total duration (known + unknown) should match the trace window."""
         raw = DATA_BACK_FREQ_IDLE
-        ts_start = int(raw["ts_ns"].min())
-        ts_end = int(raw["ts_ns"].max())
+        ts_start_ns = int(raw["ts_ns"].min())
+        ts_end_ns = int(raw["ts_ns"].max())
         result = self._get_breakdown(raw)
         total_dur = result["dur_s"].sum()
-        expected_dur = (ts_end - ts_start) / 1e9
+        expected_dur = (ts_end_ns - ts_start_ns) / 1e9
         assert total_dur == pytest.approx(expected_dur, rel=1e-6)
 
     def test_prepare_activity_breakdown_uses_type_and_state_index(self):

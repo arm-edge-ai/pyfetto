@@ -15,7 +15,7 @@ def append_df_with_overwrite_check(
     cols_overwrite_check: list[str],
     rows_data: list[dict[str, Any]],
     rows_msgs: list[str],
-    ts_col: str = "ts",
+    ts_col: str = "ts_ns",
 ) -> pd.DataFrame:
     """
     Append `rows_data` to `df` while checking whether there is earlier data in
@@ -72,9 +72,9 @@ def demo_append_df_with_overwrite_check() -> None:
 
     df_original = pd.DataFrame(
         [
-            {"ts": 0, "cpu": 0, "val": 20},
-            {"ts": 1, "cpu": 1, "val": 20},
-            {"ts": 2, "cpu": 0, "val": 20},
+            {"ts_ns": 0, "cpu": 0, "val": 20},
+            {"ts_ns": 1, "cpu": 1, "val": 20},
+            {"ts_ns": 2, "cpu": 0, "val": 20},
         ]
     )
     print("Original DataFrame:")
@@ -83,8 +83,8 @@ def demo_append_df_with_overwrite_check() -> None:
     df_appended = append_df_with_overwrite_check(
         df=df_original,
         cols_overwrite_check=["cpu"],
-        rows_data=[{"ts": 1, "cpu": 1, "val": 10}],
-        rows_msgs=["Data for CPU1 at ts = 1 has been overwritten"],
+        rows_data=[{"ts_ns": 1, "cpu": 1, "val": 10}],
+        rows_msgs=["Data for CPU1 at ts_ns = 1 has been overwritten"],
     )
 
     print("Appended DataFrame:")
