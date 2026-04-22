@@ -220,10 +220,10 @@ def get_per_frame_fps_bounded(
     filtered_frames = df_sf[df_sf["drop"] == False]
     fps = 0
     if not filtered_frames.empty:
-        total_time = filtered_frames["diff_display_ns"].sum()
+        total_dur_ns = filtered_frames["diff_display_ns"].sum()
         frame_count = filtered_frames.index.size
         if frame_count:
-            fps = 1e9 * frame_count / total_time
+            fps = 1e9 * frame_count / total_dur_ns
     else:
         logging.warning(
             "No frames scheduled within vsync_allowance window, try using a bigger vsync_allowance."
