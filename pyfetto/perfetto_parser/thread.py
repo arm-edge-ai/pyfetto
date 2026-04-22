@@ -517,7 +517,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         )
 
     # Filter threads based on perc_threshold
-    bound_time = ts_end_ns - ts_start_ns
+    bound_dur_ns = ts_end_ns - ts_start_ns
     df = all_cpu_summary.copy()
     df = (
         df[["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]]
@@ -525,7 +525,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
         .sum()
     )
     df = df.reset_index()
-    df.loc[:, "perc_of_bounds"] = df["dur_ns"] / bound_time * 100
+    df.loc[:, "perc_of_bounds"] = df["dur_ns"] / bound_dur_ns * 100
     df = df[df["perc_of_bounds"] >= perc_threshold]
     df = df.sort_values(by="perc_of_bounds", ascending=False)
     key_thread_idx = df.set_index(
