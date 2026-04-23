@@ -1842,8 +1842,8 @@ def create_thread_summary_comparison_graph(
     :title: (default: "") The suptitle of the figure.
     :annotate_diffs: (default: True) If True, plot will show differences annotated on the bars
     :dur_lim: (Optional) The limit on the Duration axis.
-    :display_dur_axis_labels_in_seconds: (default: True) If True, duration axis data will be converted from ms to s for readability.
-                Otherwise, the units on the duration axis will remain as ms.
+    :display_dur_axis_labels_in_seconds: (default: True) If True, duration axis data will be converted from ns to s for readability.
+                Otherwise, the units on the duration axis will be converted from ns to ms.
     :narrow: (default: False) If True, the figure will be narrow.
     :transparent: (default: False) If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: (default: False) If True, the figure will be more visible when inserted in a document with dark background.
