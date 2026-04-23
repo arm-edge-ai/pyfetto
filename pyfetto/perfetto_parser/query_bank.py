@@ -149,9 +149,9 @@ wattson_estimates = (
 # Parameterized queries (require arguments)
 
 
-def thread_cpu_runtime_ms_bounded(start_ns: int, end_ns: int) -> str:
+def thread_cpu_runtime_ns_bounded(start_ns: int, end_ns: int) -> str:
     return (
-        f"SELECT process.name AS process_name, thread.name AS thread_name, thread.tid AS tid, process.pid AS pid, tdur/1e6 AS runtime_ms FROM "
+        f"SELECT process.name AS process_name, thread.name AS thread_name, thread.tid AS tid, process.pid AS pid, tdur AS runtime_ns FROM "
         f"(SELECT sum(dur) AS tdur, utid FROM sched WHERE ts >= {start_ns} AND ts <= {end_ns} GROUP BY utid) "
         f"INNER JOIN thread USING(utid) INNER JOIN process USING(upid) ORDER BY tdur DESC;"
     )

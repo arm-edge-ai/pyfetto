@@ -183,7 +183,7 @@ class TestQueryCommand:
                     "--input",
                     "dummy.pftrace",
                     "--query",
-                    "thread_cpu_runtime_ms_bounded",
+                    "thread_cpu_runtime_ns_bounded",
                     "--args",
                     "start_ns=100,end_ns=200",
                 ],
@@ -205,7 +205,7 @@ class TestQueryCommand:
                 "--input",
                 "dummy.pftrace",
                 "--query",
-                "thread_cpu_runtime_ms_bounded",
+                "thread_cpu_runtime_ns_bounded",
                 "--args",
                 "bad_value",
             ],
@@ -279,7 +279,7 @@ class TestQueryIntegration:
                 "--input",
                 str(SMALL_TRACE),
                 "--query",
-                "thread_cpu_runtime_ms_bounded",
+                "thread_cpu_runtime_ns_bounded",
                 "--args",
                 "start_ns=0,end_ns=999999999999999",
                 "--output",
@@ -289,7 +289,7 @@ class TestQueryIntegration:
         assert result.exit_code == 0, result.output
         assert out_file.exists()
         content = out_file.read_text()
-        assert "runtime_ms" in content
+        assert "runtime_ns" in content
 
 
 # ---------------------------------------------------------------------------
@@ -310,12 +310,12 @@ class TestListCommand:
         result = runner.invoke(app, ["list"])
         assert result.exit_code == 0
         assert "start_ts" in result.output
-        assert "thread_cpu_runtime_ms" in result.output
+        assert "thread_cpu_runtime_ns" in result.output
 
     def test_list_shows_parameterized_query_args(self):
         result = runner.invoke(app, ["list"])
         assert result.exit_code == 0
-        # thread_cpu_runtime_ms_bounded takes start_ns/end_ns args
+        # thread_cpu_runtime_ns_bounded takes start_ns/end_ns args
         assert "arg:" in result.output
 
     @has_plugins
