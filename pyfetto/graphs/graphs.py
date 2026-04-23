@@ -1085,7 +1085,7 @@ def create_thread_summary_graph(
         "tid",
         "pid",
         "utid",
-        "runtime_ms",
+        "runtime_ns",
         "perc_of_bounds",
         "perc_of_cputime",
     }
@@ -1096,7 +1096,7 @@ def create_thread_summary_graph(
         new_column_name = cluster + " (s)"
         column_names_to_keep.append(new_column_name)
         df_threads[new_column_name] = (
-            df_threads["runtime_ms"] * df_threads[cluster] / 100 / 1000.0
+            df_threads["runtime_ns"] * df_threads[cluster] / 100 / 1e9
         )
         df_threads.drop(columns=[cluster], inplace=True)
 
@@ -1312,9 +1312,9 @@ def create_thread_freq_summary_graph(
         return
 
     # Report unknown frequencies (kept for diagnostics, no longer filtered)
-    active_dur = sum(df_input["dur_ms"])
+    active_dur = sum(df_input["dur_ns"])
     unknown_active_dur = sum(
-        df_input[df_input["freq_khz"] == UNKNOWN_FREQ_VALUE]["dur_ms"]
+        df_input[df_input["freq_khz"] == UNKNOWN_FREQ_VALUE]["dur_ns"]
     )
     unknown_perc = unknown_active_dur / active_dur * 100.0
     if unknown_perc == 100.0:
@@ -1336,12 +1336,12 @@ def create_thread_freq_summary_graph(
     SUM_OF_OTHER_THREADS_PID = -1
     SUM_OF_OTHER_THREADS_UTID = -1
     t_df_thread_dur = (
-        df_input[["process_name", "thread_name", "tid", "pid", "utid", "dur_ms"]]
+        df_input[["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]]
         .groupby(by=["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
     )
     t_df_thread_dur = t_df_thread_dur.reset_index()
-    t_df_thread_dur = t_df_thread_dur.sort_values("dur_ms", ascending=False)
+    t_df_thread_dur = t_df_thread_dur.sort_values("dur_ns", ascending=False)
     t_df_thread_dur = t_df_thread_dur.reset_index(drop=True)
 
     if num_threads is not None:
@@ -1370,7 +1370,7 @@ def create_thread_freq_summary_graph(
     if show_sum_of_other_threads:
         t_df_rest = df_all_threads[~t_idx_all_threads.isin(idx_dur_filtered)]
         t_df_rest = (
-            t_df_rest[["cluster", "freq_khz", "dur_ms"]]
+            t_df_rest[["cluster", "freq_khz", "dur_ns"]]
             .groupby(["cluster", "freq_khz"])
             .sum()
         )
@@ -1389,7 +1389,7 @@ def create_thread_freq_summary_graph(
                 "utid",
                 "cluster",
                 "freq_khz",
-                "dur_ms",
+                "dur_ns",
             ]
         ]
         df_num_filtered = pd.concat([df_num_filtered, t_df_rest])
@@ -1477,7 +1477,7 @@ def create_thread_freq_summary_graph(
                             t_str_thread_label_iter,
                             cluster_name,
                             freq_khz,
-                            t_df_freq_iter.loc[:, "dur_ms"].iat[0] / 1000.0,
+                            t_df_freq_iter.loc[:, "dur_ns"].iat[0] / 1e9,
                         ]
                     )
                 else:
@@ -1881,19 +1881,20 @@ def create_thread_summary_comparison_graph(
 
     cluster_map = update_cluster_map(cluster_map, present_clusters=present_clusters)
 
+    RUNTIME_NS = "runtime_ns"
     RUNTIME_MS = "runtime_ms"
     RUNTIME_S = "runtime_s"
     trace_names = [
-        runtime_col[len(RUNTIME_MS) :]
+        runtime_col[len(RUNTIME_NS) :]
         for runtime_col in df_comparison.columns
-        if runtime_col.startswith(RUNTIME_MS)
+        if runtime_col.startswith(RUNTIME_NS)
     ]
 
     # keeping the runtimes of threads on each cluster
     runtime_columns = []
     for cluster in cluster_map:
         for trace_name in trace_names:
-            runtime_columns.append(f"{cluster}{RUNTIME_MS}{trace_name}")
+            runtime_columns.append(f"{cluster}{RUNTIME_NS}{trace_name}")
 
     column_names_to_keep.extend(runtime_columns)
 
@@ -1910,13 +1911,21 @@ def create_thread_summary_comparison_graph(
         runtime_unit = RUNTIME_MS
 
     if display_dur_axis_labels_in_seconds:
-        # converting runtime milliseconds to seconds
+        # converting runtime nanoseconds to seconds
         for cluster in cluster_map:
             for trace_name in trace_names:
                 runtime_seconds_col = f"{cluster}{RUNTIME_S}{trace_name}"
                 column_names_to_keep.append(runtime_seconds_col)
                 df_comparison[runtime_seconds_col] = (
-                    df_comparison[f"{cluster}{RUNTIME_MS}{trace_name}"] / 1000
+                    df_comparison[f"{cluster}{RUNTIME_NS}{trace_name}"] / 1e9
+                )
+    else:
+        for cluster in cluster_map:
+            for trace_name in trace_names:
+                runtime_ms_col = f"{cluster}{RUNTIME_MS}{trace_name}"
+                column_names_to_keep.append(runtime_ms_col)
+                df_comparison[runtime_ms_col] = (
+                    df_comparison[f"{cluster}{RUNTIME_NS}{trace_name}"] / 1e6
                 )
 
     df_comparison = _select_top_threads(
@@ -1959,7 +1968,7 @@ def create_thread_summary_comparison_graph(
         bar_span_delta=bar_span_delta,
         bar_alpha=bar_alpha,
         annotate_diffs=annotate_diffs,
-        annotate_str_func=lambda diff: f"{diff / (10**3):+.2f} s",
+        annotate_str_func=lambda diff: f"{diff / 1e9:+.2f} s",
         value_figsize_scale_factor=0.6,
         dur_lim=dur_lim,
         title=title,

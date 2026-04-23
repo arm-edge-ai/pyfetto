@@ -138,21 +138,24 @@ def _compute_thread_cluster_residency(
         # ts_end_ns not set; take the last ts_end_ns seen in sched
         ts_end_ns = sched.ts_end_ns.max()
 
-    # Aggregate all slices to show the descending sorted runtime (in ms) for every thread.
-    thread_time = sched[["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]]
-    thread_time = (
-        thread_time.groupby(["process_name", "thread_name", "tid", "pid", "utid"])
+    # Aggregate all slices to show the descending sorted runtime for every thread.
+    thread_runtime_df = sched[
+        ["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]
+    ]
+    thread_runtime_df = (
+        thread_runtime_df.groupby(["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
         .reset_index()
     )
-    thread_time["runtime_ms"] = thread_time.dur_ns / 1e6
-    del thread_time["dur_ns"]
+    thread_runtime_df = thread_runtime_df.rename(columns={"dur_ns": "runtime_ns"})
 
     # Calculate some extra statistics for each thread.
-    dur_ms = (ts_end_ns - ts_start_ns) / 1e6
-    thread_time["perc_of_bounds"] = (thread_time["runtime_ms"] / dur_ms) * 100.0
-    thread_time["perc_of_cputime"] = (
-        thread_time["runtime_ms"] / sum(thread_time["runtime_ms"])
+    bound_dur_ns = ts_end_ns - ts_start_ns
+    thread_runtime_df["perc_of_bounds"] = (
+        thread_runtime_df["runtime_ns"] / bound_dur_ns
+    ) * 100.0
+    thread_runtime_df["perc_of_cputime"] = (
+        thread_runtime_df["runtime_ns"] / sum(thread_runtime_df["runtime_ns"])
     ) * 100.0
 
     cpu_breakdowns = sched[["utid", "cpu", "dur_ns"]].groupby(["utid", "cpu"]).sum()
@@ -173,22 +176,24 @@ def _compute_thread_cluster_residency(
         cpu_pct.groupby(["utid", "cluster"])["dur_ns"].sum().unstack(fill_value=0)
     )
 
-    thread_time = thread_time.merge(
+    thread_runtime_df = thread_runtime_df.merge(
         cluster_pct, left_on="utid", right_index=True, how="left"
     )
     for cluster_name in cluster_map:
-        if cluster_name in thread_time.columns:
-            thread_time[cluster_name] = thread_time[cluster_name].fillna(0)
+        if cluster_name in thread_runtime_df.columns:
+            thread_runtime_df[cluster_name] = thread_runtime_df[cluster_name].fillna(0)
 
     # We only care about things that are more than X% of the time.
     if perc_threshold > 0.0:
-        thread_time = thread_time.loc[thread_time.perc_of_bounds >= perc_threshold]
+        thread_runtime_df = thread_runtime_df.loc[
+            thread_runtime_df.perc_of_bounds >= perc_threshold
+        ]
 
-    thread_time = thread_time.sort_values(by="runtime_ms", ascending=False)
-    thread_time = thread_time.reset_index()
-    del thread_time["index"]
+    thread_runtime_df = thread_runtime_df.sort_values(by="runtime_ns", ascending=False)
+    thread_runtime_df = thread_runtime_df.reset_index()
+    del thread_runtime_df["index"]
 
-    return thread_time
+    return thread_runtime_df
 
 
 _NON_CLUSTER_COLS = frozenset(
@@ -198,7 +203,7 @@ _NON_CLUSTER_COLS = frozenset(
         "tid",
         "pid",
         "utid",
-        "runtime_ms",
+        "runtime_ns",
         "perc_of_bounds",
         "perc_of_cputime",
     }
@@ -249,12 +254,12 @@ def aggregate_threads_by_process(
 
     cluster_cols = [c for c in df.columns if c not in _NON_CLUSTER_COLS]
 
-    # Convert cluster percentages to absolute ms so they can be summed
+    # Convert cluster percentages to absolute ns so they can be summed
     for col in cluster_cols:
-        df[col] = df[col] * df["runtime_ms"] / 100
+        df[col] = df[col] * df["runtime_ns"] / 100
 
     agg_dict = {
-        "runtime_ms": "sum",
+        "runtime_ns": "sum",
         "perc_of_bounds": "sum",
         "perc_of_cputime": "sum",
         "pid": "first",
@@ -267,17 +272,17 @@ def aggregate_threads_by_process(
 
     df_process = df.groupby("process_name", as_index=False).agg(agg_dict)
 
-    # Convert cluster ms back to percentages
+    # Convert cluster ns back to percentages
     for col in cluster_cols:
-        mask = df_process["runtime_ms"] > 0
+        mask = df_process["runtime_ns"] > 0
         df_process.loc[mask, col] = (
-            df_process.loc[mask, col] / df_process.loc[mask, "runtime_ms"] * 100
+            df_process.loc[mask, col] / df_process.loc[mask, "runtime_ns"] * 100
         )
         df_process[col] = df_process[col].fillna(0)
 
     df_process["thread_name"] = ""
 
-    return df_process.sort_values(by="runtime_ms", ascending=False).reset_index(
+    return df_process.sort_values(by="runtime_ns", ascending=False).reset_index(
         drop=True
     )
 
@@ -313,7 +318,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
       pid: int64, the process this thread belongs to,
       cluster: string, the cluster this thread ran on,
       freq_khz: float64, the frequency this thread ran on in kHz,
-      dur_ms: float64, the time spent in this state in milliseconds.
+      dur_ns: float64, the time spent in this state in milliseconds.
     """
 
     # Pre-extract columns as numpy arrays (avoids repeated DataFrame filtering)
@@ -538,9 +543,6 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
     all_cpu_summary = all_cpu_summary[all_thread_idx.isin(key_thread_idx)]
     all_cpu_summary = all_cpu_summary.reset_index(drop=True)
 
-    # Format units (column assignment allows int64 -> float64 promotion)
-    all_cpu_summary["dur_ns"] = all_cpu_summary["dur_ns"] / 1e6  # ns to ms
-
     # Format types
     all_cpu_summary = all_cpu_summary.astype(
         dtype={
@@ -554,7 +556,6 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
             "dur_ns": "float",
         },
     )
-    all_cpu_summary = all_cpu_summary.rename(columns={"dur_ns": "dur_ms"})
 
     return all_cpu_summary
 
@@ -589,23 +590,23 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
       process_name,
       thread_name,
       pid[`trace_A_name`] (i.e. the process this thread belongs to for trace A),
-      runtime_ms[`trace_A_name`] (the time spent executing this thread for trace A),
-      perc_of_bounds[`trace_A_name`] (runtime_ms[`trace_A_name`] / bounds for trace A),
-      perc_of_cputime[`trace_A_name`] (runtime_ms[`trace_A_name`] / sum(every_thread.runtime_ms) for trace A),
+      runtime_ns[`trace_A_name`] (the time spent executing this thread for trace A),
+      perc_of_bounds[`trace_A_name`] (runtime_ns[`trace_A_name`] / bounds for trace A),
+      perc_of_cputime[`trace_A_name`] (runtime_ns[`trace_A_name`] / sum(every_thread.runtime_ns) for trace A),
       pid[`trace_B_name`] (i.e. the process this thread belongs to for trace B),
-      runtime_ms[`trace_B_name`] (the time spent executing this thread for trace B),
-      perc_of_bounds[`trace_B_name`] (runtime_ms[`trace_B_name`] / bounds for trace B),
-      perc_of_cputime[`trace_B_name`] (runtime_ms[`trace_B_name`] / sum(every_thread.runtime_ms) for trace B),
+      runtime_ns[`trace_B_name`] (the time spent executing this thread for trace B),
+      perc_of_bounds[`trace_B_name`] (runtime_ns[`trace_B_name`] / bounds for trace B),
+      perc_of_cputime[`trace_B_name`] (runtime_ns[`trace_B_name`] / sum(every_thread.runtime_ns) for trace B),
       'cluster1_diff' (difference in runtimes between traces A and B (A - B) on the first cluster in |cluster_map| - will have same name as that key (i.e. "big"),
-      'cluster1runtime_ms[`trace_A_name`]' (runtime of trace A on the first cluster in ms),
-      'cluster1runtime_ms[`trace_B_name`]' (runtime of trace B on the first cluster in ms),
+      'cluster1runtime_ns[`trace_A_name`]' (runtime of trace A on the first cluster in ms),
+      'cluster1runtime_ns[`trace_B_name`]' (runtime of trace B on the first cluster in ms),
       'cluster2_diff' (difference in runtimes between traces A and B (A - B) on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid"),
-      'cluster2runtime_ms[`trace_A_name`]' (runtime of trace A on the first cluster in ms),
-      'cluster2runtime_ms[`trace_B_name`]' (runtime of trace B on the first cluster in ms),
+      'cluster2runtime_ns[`trace_A_name`]' (runtime of trace A on the first cluster in ms),
+      'cluster2runtime_ns[`trace_B_name`]' (runtime of trace B on the first cluster in ms),
       etc
     """
     DIFF = "_diff"
-    RUNTIME_MS = "runtime_ms"
+    RUNTIME_NS = "runtime_ns"
     PROCESS_NAME = "process_name"
     THREAD_NAME = "thread_name"
     JOIN_ON = [PROCESS_NAME, THREAD_NAME]
@@ -665,13 +666,13 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
         compare_df[f"{cluster}{trace_name}"] = compare_df[
             f"{cluster}{trace_name}"
         ].fillna(0)
-        compare_df[f"{RUNTIME_MS}{trace_name}"] = compare_df[
-            f"{RUNTIME_MS}{trace_name}"
+        compare_df[f"{RUNTIME_NS}{trace_name}"] = compare_df[
+            f"{RUNTIME_NS}{trace_name}"
         ].fillna(0)
 
-        runtimes = compare_df[f"{cluster}{RUNTIME_MS}{trace_name}"] = (
+        runtimes = compare_df[f"{cluster}{RUNTIME_NS}{trace_name}"] = (
             compare_df[f"{cluster}{trace_name}"]
-            * compare_df[f"{RUNTIME_MS}{trace_name}"]
+            * compare_df[f"{RUNTIME_NS}{trace_name}"]
             / 100
         )
         return runtimes
@@ -686,7 +687,7 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
     if sort_using_A is not None:
         sort_trace_name = trace_A_name if sort_using_A else trace_B_name
         sort_by = (
-            f"{RUNTIME_MS}{sort_trace_name}"
+            f"{RUNTIME_NS}{sort_trace_name}"
             if sort_by_runtime
             else [PROCESS_NAME, THREAD_NAME]
         )
@@ -743,11 +744,11 @@ def get_thread_time_and_cluster_residency_bounded(
       process_name,
       thread_name,
       pid (the process this thread belongs to),
-      runtime_ms (the time spent executing this thread),
-      perc_of_bounds (runtime_ms / bounds),
-      perc_of_cputime (runtime_ms / sum(every_thread.runtime_ms)),
-      'cluster1' (percentage of runtime_ms on the first cluster in |cluster_map| - will have same name as that key (i.e. "big")
-      'cluster2' (percentage of runtime_ms on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid")
+      runtime_ns (the time spent executing this thread),
+      perc_of_bounds (runtime_ns / bounds),
+      perc_of_cputime (runtime_ns / sum(every_thread.runtime_ns)),
+      'cluster1' (percentage of runtime_ns on the first cluster in |cluster_map| - will have same name as that key (i.e. "big")
+      'cluster2' (percentage of runtime_ns on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid")
       etc
     """
     if not _fetch_sched_switch_error(trace_filename, trace_processor).empty:
@@ -824,19 +825,19 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
       process_name,
       thread_name,
       pid[`trace_A_name`] (i.e. the process this thread belongs to for trace A),
-      runtime_ms[`trace_A_name`] (the time spent executing this thread for trace A),
-      perc_of_bounds[`trace_A_name`] (runtime_ms[`trace_A_name`] / bounds for trace A),
-      perc_of_cputime[`trace_A_name`] (runtime_ms[`trace_A_name`] / sum(every_thread.runtime_ms) for trace A),
+      runtime_ns[`trace_A_name`] (the time spent executing this thread for trace A),
+      perc_of_bounds[`trace_A_name`] (runtime_ns[`trace_A_name`] / bounds for trace A),
+      perc_of_cputime[`trace_A_name`] (runtime_ns[`trace_A_name`] / sum(every_thread.runtime_ns) for trace A),
       pid[`trace_B_name`] (i.e. the process this thread belongs to for trace B),
-      runtime_ms[`trace_B_name`] (the time spent executing this thread for trace B),
-      perc_of_bounds[`trace_B_name`] (runtime_ms[`trace_B_name`] / bounds for trace B),
-      perc_of_cputime[`trace_B_name`] (runtime_ms[`trace_B_name`] / sum(every_thread.runtime_ms) for trace B),
+      runtime_ns[`trace_B_name`] (the time spent executing this thread for trace B),
+      perc_of_bounds[`trace_B_name`] (runtime_ns[`trace_B_name`] / bounds for trace B),
+      perc_of_cputime[`trace_B_name`] (runtime_ns[`trace_B_name`] / sum(every_thread.runtime_ns) for trace B),
       'cluster1_diff' (difference in runtimes between traces A and B (A - B) on the first cluster in |cluster_map| - will have same name as that key (i.e. "big"),
-      'cluster1[`trace_A_name`]runtime_ms' (runtime of trace A on the first cluster in ms),
-      'cluster1[`trace_B_name`]runtime_ms' (runtime of trace B on the first cluster in ms),
+      'cluster1[`trace_A_name`]runtime_ns' (runtime of trace A on the first cluster in ms),
+      'cluster1[`trace_B_name`]runtime_ns' (runtime of trace B on the first cluster in ms),
       'cluster2_diff' (difference in runtimes between traces A and B (A - B) on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid"),
-      'cluster2[`trace_A_name`]runtime_ms' (runtime of trace A on the first cluster in ms),
-      'cluster2[`trace_B_name`]runtime_ms' (runtime of trace B on the first cluster in ms),
+      'cluster2[`trace_A_name`]runtime_ns' (runtime of trace A on the first cluster in ms),
+      'cluster2[`trace_B_name`]runtime_ns' (runtime of trace B on the first cluster in ms),
       etc
     """
     thread_df_A = get_thread_time_and_cluster_residency_bounded(
@@ -902,7 +903,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
       pid: int64, the process this thread belongs to,
       cluster: string, the cluster this thread ran on,
       freq_khz: float64, the frequency this thread ran on in kHz,
-      dur_ms: float64, the time spent in this state in milliseconds.
+      dur_ns: float64, the time spent in this state in milliseconds.
     """
     if initial_freqs is None:
         initial_freqs = {}
@@ -949,7 +950,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
                 "utid",
                 "cluster",
                 "freq_khz",
-                "dur_ms",
+                "dur_ns",
             ],
         )
 

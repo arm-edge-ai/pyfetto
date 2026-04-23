@@ -15,7 +15,7 @@ class ThreadSummarySchema(pa.DataFrameModel):
 
     thread_name: Series[str] = pa.Field(description="Thread name")
     process_name: Series[str] = pa.Field(description="Process name")
-    runtime_ms: Series[float] = pa.Field(ge=0, description="Runtime in milliseconds")
+    runtime_ns: Series[float] = pa.Field(ge=0, description="Runtime in nanoseconds")
 
     class Config:
         strict = True
