@@ -61,7 +61,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
       name:  "cpuidle"/"cpufreq_khz" - indicates if this event was a change in frequency or idle state
       cpu: int - which CPU id this event relates to.
       value: float - the value of the frequency (in kHz for "cpufreq_khz" rows) or the idle state, -1.0 means unknown frequency.
-      dur_ns: int - the period of time (in nanoseconds) the event was in this frequency or idle state
+      dur_ns: int - the duration (in nanoseconds) the event was in this frequency or idle state
     """
 
     def _preprocess_keep(
@@ -538,9 +538,9 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
     It returns a DataFrame with the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_ns[`trace_A_name`]: float - the period of time (in nanoseconds) the trace A spent in this frequency or idle state
-        dur_ns[`trace_B_name`]: float - the period of time (in nanoseconds) the trace B spent in this frequency or idle state
-        dur_ns_diff: float - the difference in the period of time (in nanoseconds) spent by both traces in this
+        dur_ns[`trace_A_name`]: float - the duration (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the duration (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the duration (in nanoseconds) spent by both traces in this
             frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
         cpu_id: int - the id of the cpu
     """
@@ -762,7 +762,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         Each row of the dataframe contains the following information:
           name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
           value: float - the value of the frequency or the idle state
-          dur_ns: float - the period of time (in nanoseconds) the trace spent in this frequency or idle state
+          dur_ns: float - the duration (in nanoseconds) the trace spent in this frequency or idle state
           cpu_id: int - the id of the core
     """
     if initial_freqs is None:
@@ -885,9 +885,9 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     It returns a DataFrame with the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_ns[`trace_A_name`]: float - the period of time (in nanoseconds) the trace A spent in this frequency or idle state
-        dur_ns[`trace_B_name`]: float - the period of time (in nanoseconds) the trace B spent in this frequency or idle state
-        dur_ns_diff: float - the difference in the period of time (in nanoseconds) spent by both traces in this frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
+        dur_ns[`trace_A_name`]: float - the duration (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the duration (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the duration (in nanoseconds) spent by both traces in this frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
         cpu_id: int - the id of the cpu
     """
     if initial_freqs_A is None:
@@ -980,9 +980,9 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     Each dataframe consists of the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_ns[`trace_A_name`]: float - the period of time (in nanoseconds) the trace A spent in this frequency or idle state
-        dur_ns[`trace_B_name`]: float - the period of time (in nanoseconds) the trace B spent in this frequency or idle state
-        dur_ns_diff: float - the difference in the period of time (in nanoseconds) spent by both traces in this
+        dur_ns[`trace_A_name`]: float - the duration (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the duration (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the duration (in nanoseconds) spent by both traces in this
             frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
     """
     if initial_freqs_A is None:

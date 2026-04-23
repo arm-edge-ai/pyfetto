@@ -45,7 +45,7 @@ def _get_freq_khz_samples(
     )
 
 
-# Returns all thread utids and names, along with the total time they ran
+# Returns all thread utids and names, along with the total runtime duration
 # and their corresponding process name
 def _get_thread_durations(
     trace_filename: str, trace_processor: TraceProcessor | None = None

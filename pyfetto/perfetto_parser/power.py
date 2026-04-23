@@ -608,7 +608,7 @@ def calculate_power_activity_per_cpu(
     :param energy_and_power_activity_per_cluster: Optional dataframe from |pyfetto.perfetto_parser.complex.calculate_energy_and_power_activity_per_cluster|, will run function if not provided.
 
     :returns: Dataframe with the columns ts_ns, ts_end_ns, dur_ns, cpu_0 - cpu_n.
-              cpu_n = power drawn by nth cpu within that period of time (in W).
+              cpu_n = power drawn by nth cpu within that duration (in W).
     """
     # 01. obtain energy and power info per cluster and convert to tree
     if energy_and_power_activity_per_cluster is None:
