@@ -304,7 +304,7 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
       cpu: int - CPU id
       name: "cpufreq_khz"/"cpuidle" - identifies if this information is about frequency or idle
       value: float - the value of the frequency or the idle state
-      dur_s: float - the period of time (in seconds) the trace spent in this frequency or idle state
+      dur_ns: float - the period of time (in nanoseconds) the trace spent in this frequency or idle state
     """
     if len(activity_df) == 0:
         return pd.DataFrame()
@@ -315,7 +315,6 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
         .sum()
     )
 
-    df["dur_s"] = df.pop("dur_ns") / 1e9
     # df["cpu_ID"] = df["cpu"].astype(int)
     df["cpu_id"] = df.pop("cpu")
 
@@ -329,7 +328,7 @@ def prepare_activity_breakdown_for_cores(
     """Pivot and normalise a per-CPU breakdown into a wide, percentage-based
     DataFrame suitable for OPP-residency visualisation.
 
-    activity_breakdown: DataFrame with columns [cpu_id, name, value, dur_s]
+    activity_breakdown: DataFrame with columns [cpu_id, name, value, dur_ns]
     cluster_map: e.g. {"Cortex-A55": [0,1,2,3], "Cortex-A78": [4,5], "Cortex-X1": [6,7]}
 
     Returns:
@@ -380,7 +379,7 @@ def prepare_activity_breakdown_for_cores(
     match_cols = ["cluster", "cpu_id", "name", "state"]
     if activity_breakdown.duplicated(subset=match_cols).any():
         activity_breakdown = activity_breakdown.groupby(match_cols, as_index=False)[
-            "dur_s"
+            "dur_ns"
         ].sum()
 
     def build_pivot_table_by_type(
@@ -395,11 +394,11 @@ def prepare_activity_breakdown_for_cores(
         if activity_by_type.empty:
             return None
 
-        # Pivot to wide: row index is 'state', multi-index columns are 'cluster' and 'cpu_id', values=dur_s - type_activity_by_cpu
+        # Pivot to wide: row index is 'state', multi-index columns are 'cluster' and 'cpu_id', values=dur_ns - type_activity_by_cpu
         type_activity_by_cpu = activity_by_type.pivot_table(
             index="state",
             columns=["cluster", "cpu_id"],
-            values="dur_s",
+            values="dur_ns",
             fill_value=0.0,
             aggfunc="sum",
         )
@@ -466,16 +465,16 @@ def get_per_cluster_idle_and_frequency_breakdown_bounded(
       - cpu_id (int)
       - name ("cpufreq_khz"/"cpuidle")
       - value (float)
-      - dur_s (float)
+      - dur_ns (float)
 
     Output:
       - name
       - value
-      - dur_s  (sum across all cores in the cluster)
+      - dur_ns  (sum across all cores in the cluster)
       - cpu_id (cluster label, e.g. "0-3")
     """
     if breakdown_df is None or breakdown_df.empty:
-        return pd.DataFrame(columns=["name", "value", "dur_s", "cpu_id"])
+        return pd.DataFrame(columns=["name", "value", "dur_ns", "cpu_id"])
 
     # Build cpu -> cluster_label mapping like {0: "0-3", 1: "0-3", ...}
     cpu_to_cluster = {}
@@ -500,11 +499,11 @@ def get_per_cluster_idle_and_frequency_breakdown_bounded(
     df = df.dropna(subset=["cpu_id"])
 
     # Aggregate across CPUs within each cluster for each (name, value)
-    result = df.groupby(["cpu_id", "name", "value"], as_index=False)["dur_s"].sum()
+    result = df.groupby(["cpu_id", "name", "value"], as_index=False)["dur_ns"].sum()
 
     # Order and sort
     result = (
-        result[["name", "value", "dur_s", "cpu_id"]]
+        result[["name", "value", "dur_ns", "cpu_id"]]
         .sort_values(by=["cpu_id", "name", "value"])
         .reset_index(drop=True)
     )
@@ -539,19 +538,19 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
     It returns a DataFrame with the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
-        dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
-        dur_s_diff: float - the difference in the period of time (in seconds) spent by both traces in this
-            frequency or idle state. The difference is calculated: dur_s[`trace_A_name`] - dur_s[`trace_B_name`].
+        dur_ns[`trace_A_name`]: float - the period of time (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the period of time (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the period of time (in nanoseconds) spent by both traces in this
+            frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
         cpu_id: int - the id of the cpu
     """
 
-    DUR_S = "dur_s"
+    DUR_NS = "dur_ns"
     JOIN_ON = ["cpu_id", "name", "value"]
 
     # Enforce only the columns we need to avoid
-    breakdown_A = breakdown_A[JOIN_ON + [DUR_S]]
-    breakdown_B = breakdown_B[JOIN_ON + [DUR_S]]
+    breakdown_A = breakdown_A[JOIN_ON + [DUR_NS]]
+    breakdown_B = breakdown_B[JOIN_ON + [DUR_NS]]
 
     # Outer join so that states present in only one trace still appear
     comparison = pd.merge(
@@ -563,18 +562,18 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
     )
 
     # Fill missing durations with 0 so diff works properly
-    comparison[[f"{DUR_S}{trace_A_name}", f"{DUR_S}{trace_B_name}"]] = comparison[
-        [f"{DUR_S}{trace_A_name}", f"{DUR_S}{trace_B_name}"]
+    comparison[[f"{DUR_NS}{trace_A_name}", f"{DUR_NS}{trace_B_name}"]] = comparison[
+        [f"{DUR_NS}{trace_A_name}", f"{DUR_NS}{trace_B_name}"]
     ].fillna(0.0)
 
-    comparison[f"{DUR_S}_diff"] = (
-        comparison[f"{DUR_S}{trace_A_name}"] - comparison[f"{DUR_S}{trace_B_name}"]
+    comparison[f"{DUR_NS}_diff"] = (
+        comparison[f"{DUR_NS}{trace_A_name}"] - comparison[f"{DUR_NS}{trace_B_name}"]
     ).astype(float)
 
     if sort:
         sort_trace = trace_A_name if sort_using_A else trace_B_name
         comparison = comparison.sort_values(
-            by=["cpu_id", f"{DUR_S}{sort_trace}"],
+            by=["cpu_id", f"{DUR_NS}{sort_trace}"],
             ascending=[True, False],
             kind="mergesort",
             ignore_index=True,
@@ -660,8 +659,8 @@ def _compute_per_cpu_breakdown(
             (df_cpu.name == "cpufreq_khz") & (df_cpu.value == UNKNOWN_FREQ_VALUE)
         ]
         if not unknown_freq_df.empty:
-            unknown_freq_dur = float(unknown_freq_df.iloc[0].dur_s)
-            total_dur = float(df_cpu.dur_s.sum())
+            unknown_freq_dur = float(unknown_freq_df.iloc[0].dur_ns)
+            total_dur = float(df_cpu.dur_ns.sum())
             if total_dur > 0:
                 unknown_perc = unknown_freq_dur / total_dur * 100.0
                 logging.warning(
@@ -676,7 +675,7 @@ def _compute_per_cpu_breakdown(
     if cpu_activity_dfs:
         results = pd.concat(cpu_activity_dfs, ignore_index=True)
     else:
-        results = pd.DataFrame(columns=["name", "value", "dur_s", "cpu_id"])
+        results = pd.DataFrame(columns=["name", "value", "dur_ns", "cpu_id"])
 
     return results
 
@@ -763,7 +762,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         Each row of the dataframe contains the following information:
           name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
           value: float - the value of the frequency or the idle state
-          dur_s: float - the period of time (in seconds) the trace spent in this frequency or idle state
+          dur_ns: float - the period of time (in nanoseconds) the trace spent in this frequency or idle state
           cpu_id: int - the id of the core
     """
     if initial_freqs is None:
@@ -886,9 +885,9 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     It returns a DataFrame with the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
-        dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
-        dur_s_diff: float - the difference in the period of time (in seconds) spent by both traces in this frequency or idle state. The difference is calculated: dur_s[`trace_A_name`] - dur_s[`trace_B_name`].
+        dur_ns[`trace_A_name`]: float - the period of time (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the period of time (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the period of time (in nanoseconds) spent by both traces in this frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
         cpu_id: int - the id of the cpu
     """
     if initial_freqs_A is None:
@@ -981,10 +980,10 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     Each dataframe consists of the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
-        dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
-        dur_s_diff: float - the difference in the period of time (in seconds) spent by both traces in this
-            frequency or idle state. The difference is calculated: dur_s[`trace_A_name`] - dur_s[`trace_B_name`].
+        dur_ns[`trace_A_name`]: float - the period of time (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the period of time (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the period of time (in nanoseconds) spent by both traces in this
+            frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
     """
     if initial_freqs_A is None:
         initial_freqs_A = {}

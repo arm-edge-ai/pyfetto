@@ -2029,19 +2029,29 @@ def create_freq_and_idle_comparison_graph(
 
     groups = sorted(comparison_breakdown[CPU_ID].dropna().unique().tolist())
 
+    DUR_NS = "dur_ns"
     DUR_S = "dur_s"
     DIFF = "_diff"
 
     trace_name_cols = [
         trace_name_col
         for trace_name_col in comparison_breakdown.columns
-        if trace_name_col.startswith(DUR_S) and not trace_name_col.endswith(DIFF)
+        if trace_name_col.startswith(DUR_NS) and not trace_name_col.endswith(DIFF)
     ]
 
     trace_names = [
-        trace_name_col[trace_name_col.find(DUR_S) + len(DUR_S) :]
+        trace_name_col[trace_name_col.find(DUR_NS) + len(DUR_NS) :]
         for trace_name_col in trace_name_cols
     ]
+
+    comparison_breakdown = comparison_breakdown.copy()
+    for trace_name in trace_names:
+        comparison_breakdown[f"{DUR_S}{trace_name}"] = (
+            comparison_breakdown[f"{DUR_NS}{trace_name}"] / 1e9
+        )
+    comparison_breakdown[f"{DUR_S}{DIFF}"] = (
+        comparison_breakdown[f"{DUR_NS}{DIFF}"] / 1e9
+    )
 
     if STR_VALUE not in comparison_breakdown.columns:
         comparison_breakdown[STR_VALUE] = None

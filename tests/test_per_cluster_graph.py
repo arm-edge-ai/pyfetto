@@ -44,11 +44,11 @@ def _make_per_cpu_data(cpu_ids):
                 {
                     "name": "cpufreq_khz",
                     "value": freq_khz,
-                    "dur_s": 5.0,
+                    "dur_ns": 5.0 * 1e9,
                     "cpu_id": cpu,
                 }
             )
-        rows.append({"name": "cpuidle", "value": 1, "dur_s": 1.0, "cpu_id": cpu})
+        rows.append({"name": "cpuidle", "value": 1, "dur_ns": 1.0 * 1e9, "cpu_id": cpu})
     return pd.DataFrame(rows)
 
 

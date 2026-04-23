@@ -35,14 +35,18 @@ def _make_per_cpu_data(cpu_ids, include_suspend=True, include_idle=True):
                 {
                     "name": "cpufreq_khz",
                     "value": freq_khz,
-                    "dur_s": 5.0,
+                    "dur_ns": 5.0 * 1e9,
                     "cpu_id": cpu,
                 }
             )
         if include_idle:
-            rows.append({"name": "cpuidle", "value": 1, "dur_s": 1.0, "cpu_id": cpu})
+            rows.append(
+                {"name": "cpuidle", "value": 1, "dur_ns": 1.0 * 1e9, "cpu_id": cpu}
+            )
         if include_suspend:
-            rows.append({"name": "suspend", "value": 0, "dur_s": 2.0, "cpu_id": cpu})
+            rows.append(
+                {"name": "suspend", "value": 0, "dur_ns": 2.0 * 1e9, "cpu_id": cpu}
+            )
     return pd.DataFrame(rows)
 
 
@@ -140,10 +144,10 @@ def test_shallower_idle_states_are_lighter():
     """Shallower idle states should render lighter than deeper ones."""
     breakdown = pd.DataFrame(
         [
-            {"name": "cpufreq_khz", "value": 1200000, "dur_s": 5.0, "cpu_id": 0},
-            {"name": "cpufreq_khz", "value": 1800000, "dur_s": 5.0, "cpu_id": 0},
-            {"name": "cpuidle", "value": 0, "dur_s": 1.0, "cpu_id": 0},
-            {"name": "cpuidle", "value": 4, "dur_s": 1.0, "cpu_id": 0},
+            {"name": "cpufreq_khz", "value": 1200000, "dur_ns": 5.0 * 1e9, "cpu_id": 0},
+            {"name": "cpufreq_khz", "value": 1800000, "dur_ns": 5.0 * 1e9, "cpu_id": 0},
+            {"name": "cpuidle", "value": 0, "dur_ns": 1.0 * 1e9, "cpu_id": 0},
+            {"name": "cpuidle", "value": 4, "dur_ns": 1.0 * 1e9, "cpu_id": 0},
         ]
     )
 

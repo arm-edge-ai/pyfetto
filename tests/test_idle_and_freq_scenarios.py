@@ -192,8 +192,8 @@ def get_unknown_freq_perc(activity_df: pd.DataFrame) -> float:
     ]
     if unknown.empty:
         return 0.0
-    total = breakdown.dur_s.sum()
-    return unknown.dur_s.iloc[0] / total * 100 if total > 0 else 0.0
+    total = breakdown.dur_ns.sum()
+    return unknown.dur_ns.iloc[0] / total * 100 if total > 0 else 0.0
 
 
 @pytest.mark.parametrize(
@@ -293,8 +293,8 @@ class TestUnknownFreqPreserved:
         ts_start_ns = int(raw["ts_ns"].min())
         ts_end_ns = int(raw["ts_ns"].max())
         result = self._get_breakdown(raw)
-        total_dur = result["dur_s"].sum()
-        expected_dur = (ts_end_ns - ts_start_ns) / 1e9
+        total_dur = result["dur_ns"].sum()
+        expected_dur = ts_end_ns - ts_start_ns
         assert total_dur == pytest.approx(expected_dur, rel=1e-6)
 
     def test_prepare_activity_breakdown_uses_type_and_state_index(self):

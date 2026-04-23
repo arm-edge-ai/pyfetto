@@ -72,12 +72,15 @@ def make_freq_idle_breakdown(rows: list[tuple[str, int, float]]) -> pd.DataFrame
     """Factory for frequency/idle breakdown DataFrames.
 
     Args:
-        rows: List of (name, value, dur_s) tuples
-              e.g., [("cpufreq_khz", 1000, 0.5), ("cpuidle", 0, 0.3)]
+        rows: List of (name, value, dur_ns) tuples
+              e.g., [("cpufreq_khz", 1000, 500_000_000), ("cpuidle", 0, 300_000_000)]
 
     Returns:
-        DataFrame with name, value, dur_s columns
+        DataFrame with name, value, dur_ns columns
     """
     return pd.DataFrame(
-        [{"name": name, "value": value, "dur_s": dur_s} for name, value, dur_s in rows]
+        [
+            {"name": name, "value": value, "dur_ns": dur_ns}
+            for name, value, dur_ns in rows
+        ]
     )
