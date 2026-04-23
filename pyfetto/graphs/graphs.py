@@ -1261,7 +1261,7 @@ def create_thread_freq_summary_graph(
 ) -> None:
     """
     Create a figure showing threads in descending order based on their duration.
-    The figure also shows the time and frequency spent on each cluster for each thread.
+    The figure also shows the duration and frequency spent on each cluster for each thread.
 
     :df_thread:  The pandas.DataFrame with the data to plot.
                   Get this from pyfetto.perfetto_parser.complex.get_thread_time_and_freq_cluster_residency_bounded!

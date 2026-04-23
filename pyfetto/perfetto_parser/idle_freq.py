@@ -298,13 +298,13 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
     """Pass the activity dataframe returned by
       calculate_idle_and_freq_residency_activity_for_cpu_bounded.
 
-    This will return the breakdown of how much time was spent at each frequency and idle state.
+    This will return the breakdown of the duration spent at each frequency and idle state.
 
     Each row of the dataframe contains the following information:
       cpu: int - CPU id
       name: "cpufreq_khz"/"cpuidle" - identifies if this information is about frequency or idle
       value: float - the value of the frequency or the idle state
-      dur_ns: float - the period of time (in nanoseconds) the trace spent in this frequency or idle state
+      dur_ns: float - the duration (in nanoseconds) the trace spent in this frequency or idle state
     """
     if len(activity_df) == 0:
         return pd.DataFrame()
@@ -335,7 +335,7 @@ def prepare_activity_breakdown_for_cores(
         DataFrame with:
           - index = state (freq or idle state)
           - columns = MultiIndex (cluster, CPUx or type)
-          - values = percentage of total time per state per CPU column
+          - values = percentage of total duration per state per CPU column
             (each CPU column sums to ~100 across all rows)
     """
     # Early exit
