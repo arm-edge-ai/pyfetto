@@ -336,7 +336,7 @@ def _compute_power_from_energy_rails(
         df["ts_ns"] = pd.to_numeric(df["ts_ns"], errors="coerce")
         # avoid divide-by-zero -> make 0 become NaN
         df.loc[df["timediff_ns"] == 0, "timediff_ns"] = pd.NA
-        # Convert ms to seconds
+        # Convert nanoseconds to seconds
         df[column_name] = (df["energy_uws_diff"] / 1_000_000) / (
             df["timediff_ns"] / 1_000_000_000
         )

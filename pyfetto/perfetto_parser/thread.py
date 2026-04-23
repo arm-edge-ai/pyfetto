@@ -318,7 +318,7 @@ def calculate_thread_time_and_freq_cluster_residency_bounded(
       pid: int64, the process this thread belongs to,
       cluster: string, the cluster this thread ran on,
       freq_khz: float64, the frequency this thread ran on in kHz,
-      dur_ns: float64, the time spent in this state in milliseconds.
+      dur_ns: float64, the duration spent in this state in nanoseconds.
     """
 
     # Pre-extract columns as numpy arrays (avoids repeated DataFrame filtering)
@@ -598,11 +598,11 @@ def calculate_comparison_for_thread_time_and_cluster_residency_bounded(
       perc_of_bounds[`trace_B_name`] (runtime_ns[`trace_B_name`] / bounds for trace B),
       perc_of_cputime[`trace_B_name`] (runtime_ns[`trace_B_name`] / sum(every_thread.runtime_ns) for trace B),
       'cluster1_diff' (difference in runtimes between traces A and B (A - B) on the first cluster in |cluster_map| - will have same name as that key (i.e. "big"),
-      'cluster1runtime_ns[`trace_A_name`]' (runtime of trace A on the first cluster in ms),
-      'cluster1runtime_ns[`trace_B_name`]' (runtime of trace B on the first cluster in ms),
+      'cluster1runtime_ns[`trace_A_name`]' (runtime of trace A on the first cluster in ns),
+      'cluster1runtime_ns[`trace_B_name`]' (runtime of trace B on the first cluster in ns),
       'cluster2_diff' (difference in runtimes between traces A and B (A - B) on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid"),
-      'cluster2runtime_ns[`trace_A_name`]' (runtime of trace A on the first cluster in ms),
-      'cluster2runtime_ns[`trace_B_name`]' (runtime of trace B on the first cluster in ms),
+      'cluster2runtime_ns[`trace_A_name`]' (runtime of trace A on the first cluster in ns),
+      'cluster2runtime_ns[`trace_B_name`]' (runtime of trace B on the first cluster in ns),
       etc
     """
     DIFF = "_diff"
@@ -833,11 +833,11 @@ def get_comparison_thread_time_and_cluster_residency_bounded(
       perc_of_bounds[`trace_B_name`] (runtime_ns[`trace_B_name`] / bounds for trace B),
       perc_of_cputime[`trace_B_name`] (runtime_ns[`trace_B_name`] / sum(every_thread.runtime_ns) for trace B),
       'cluster1_diff' (difference in runtimes between traces A and B (A - B) on the first cluster in |cluster_map| - will have same name as that key (i.e. "big"),
-      'cluster1[`trace_A_name`]runtime_ns' (runtime of trace A on the first cluster in ms),
-      'cluster1[`trace_B_name`]runtime_ns' (runtime of trace B on the first cluster in ms),
+      'cluster1[`trace_A_name`]runtime_ns' (runtime of trace A on the first cluster in ns),
+      'cluster1[`trace_B_name`]runtime_ns' (runtime of trace B on the first cluster in ns),
       'cluster2_diff' (difference in runtimes between traces A and B (A - B) on the second cluster in |cluster_map| - will have same name as that key (i.e. "mid"),
-      'cluster2[`trace_A_name`]runtime_ns' (runtime of trace A on the first cluster in ms),
-      'cluster2[`trace_B_name`]runtime_ns' (runtime of trace B on the first cluster in ms),
+      'cluster2[`trace_A_name`]runtime_ns' (runtime of trace A on the first cluster in ns),
+      'cluster2[`trace_B_name`]runtime_ns' (runtime of trace B on the first cluster in ns),
       etc
     """
     thread_df_A = get_thread_time_and_cluster_residency_bounded(
@@ -903,7 +903,7 @@ def get_thread_time_and_freq_cluster_residency_bounded(
       pid: int64, the process this thread belongs to,
       cluster: string, the cluster this thread ran on,
       freq_khz: float64, the frequency this thread ran on in kHz,
-      dur_ns: float64, the time spent in this state in milliseconds.
+      dur_ns: float64, the duration spent in this state in nanoseconds.
     """
     if initial_freqs is None:
         initial_freqs = {}
