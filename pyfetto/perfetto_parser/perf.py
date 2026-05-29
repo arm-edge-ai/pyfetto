@@ -34,18 +34,18 @@ def _get_pmu_samples(
 def _get_freq_khz_samples(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     return fetch_cpufreq_khz_counter(
         trace_filename,
         trace_processor=trace_processor,
-        ts_start=ts_start,
-        ts_end=ts_end,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )
 
 
-# Returns all thread utids and names, along with the total time they ran
+# Returns all thread utids and names, along with the total runtime duration
 # and their corresponding process name
 def _get_thread_durations(
     trace_filename: str, trace_processor: TraceProcessor | None = None
@@ -92,7 +92,7 @@ def _fetch_ftrace_event_util(
 
 
 def _get_top_threads(thread_durations: pd.DataFrame, num: int) -> pd.DataFrame:
-    return thread_durations.nlargest(num, "duration")[["thread_name", "process_name"]]
+    return thread_durations.nlargest(num, "dur_ns")[["thread_name", "process_name"]]
 
 
 def _get_top_thread_utids(
@@ -102,7 +102,7 @@ def _get_top_thread_utids(
         top_threads,
         thread_durations,
         on=["thread_name", "process_name"],
-    ).nlargest(5, "duration")
+    ).nlargest(5, "dur_ns")
     return merged["utid"]
 
 
@@ -112,23 +112,25 @@ def _merge_pmus_and_thread_samples(
     # Associate PMU values with their respective thread and cpu
     pivoted_samples = (
         pmu_samples.pivot(
-            index=["ts", "cpu"], columns="counter_name", values="counter_value"
+            index=["ts_ns", "cpu"], columns="counter_name", values="counter_value"
         )
         .reset_index()
-        .sort_values(["ts", "cpu"])
+        .sort_values(["ts_ns", "cpu"])
     )
     pivoted_samples.columns.name = None
     if "sched/sched_switch" in pivoted_samples.columns:
         pivoted_samples = pivoted_samples.drop(columns=["sched/sched_switch"])
-    thread_samples = thread_samples.sort_values(["ts", "cpu"]).reset_index(drop=True)
-    merged_samples = pd.merge_asof(pivoted_samples, thread_samples, on="ts", by="cpu")
+    thread_samples = thread_samples.sort_values(["ts_ns", "cpu"]).reset_index(drop=True)
+    merged_samples = pd.merge_asof(
+        pivoted_samples, thread_samples, on="ts_ns", by="cpu"
+    )
     return merged_samples.dropna().reset_index(drop=True)
 
 
 def _prepare_utility_dfs(
     raw_util_dfs: list[pd.DataFrame], util_ftrace_event_list: list[str]
 ) -> list[pd.DataFrame]:
-    """Clean raw utility DataFrames: ffill NaN, deduplicate, set ts as index.
+    """Clean raw utility DataFrames: ffill NaN, deduplicate, set ts_ns as index.
 
     :raw_util_dfs: List of raw utility DataFrames (one per ftrace event).
     :util_ftrace_event_list: Event names (for warning messages).
@@ -153,8 +155,8 @@ def _prepare_utility_dfs(
     # Remove duplicates: multiple host cpus can report on the same target cpus at the same time
     for df in raw_util_dfs:
         df.drop_duplicates(keep="first", inplace=True)
-        df.index = df["ts"]
-        df.drop(columns=["ts"], inplace=True)
+        df.index = df["ts_ns"]
+        df.drop(columns=["ts_ns"], inplace=True)
 
     return raw_util_dfs
 
@@ -171,11 +173,15 @@ def _add_frequency_information(
     :top_thread_utids: Series of utids for the top threads.
     :returns: Filtered DataFrame with frequency information added.
     """
-    freq_khz_samples = freq_khz_samples.sort_values(["ts", "cpu"]).reset_index(
+    freq_khz_samples = freq_khz_samples.sort_values(["ts_ns", "cpu"]).reset_index(
         drop=True
     )
     merged_freq_samples = pd.merge_asof(
-        pmu_thread_samples, freq_khz_samples, on="ts", by="cpu"
+        pmu_thread_samples,
+        freq_khz_samples,
+        left_on="ts_ns",
+        right_on="ts_ns",
+        by="cpu",
     )
 
     return (
@@ -195,14 +201,14 @@ def _calculate_ipc(
     :df: DataFrame with INST_RETIRED, CPU_CYCLES, freq_khz, thread_name columns.
     :cluster_map: Dict describing which cpus correspond to which cluster.
     :epsilon: Rounding granularity for IPC values.
-    :returns: DataFrame with ts, cpu, IPC, freq_khz, thread_name, cluster columns.
+    :returns: DataFrame with ts_ns, cpu, IPC, freq_khz, thread_name, cluster columns.
     """
     delta = df.copy()
     delta["DELTA_INST"] = delta.groupby("cpu")["INST_RETIRED"].diff()
     delta["DELTA_CPU_CYCLES"] = delta.groupby("cpu")["CPU_CYCLES"].diff()
     delta["IPC"] = delta["DELTA_INST"] / delta["DELTA_CPU_CYCLES"]
     ipc = (
-        delta[["ts", "cpu", "IPC", "freq_khz", "thread_name"]]
+        delta[["ts_ns", "cpu", "IPC", "freq_khz", "thread_name"]]
         .dropna()
         .reset_index(drop=True)
     )
@@ -214,15 +220,15 @@ def _calculate_ipc(
 def _compute_utility_activity(
     raw_util_dfs: list[pd.DataFrame],
     raw_idle_df: pd.DataFrame,
-    ts_start: int,
-    ts_end: int,
+    ts_start_ns: int,
+    ts_end_ns: int,
 ) -> pd.DataFrame:
     """Compute utility activity from raw DataFrames.
 
-    :raw_util_dfs: List of per-event utility DataFrames (validated, ffilled, deduped, ts as index).
-    :raw_idle_df: Raw idle counter DataFrame (ts, cpu, value columns).
-    :ts_start: Start timestamp in nanoseconds.
-    :ts_end: End timestamp in nanoseconds.
+    :raw_util_dfs: List of per-event utility DataFrames (validated, ffilled, deduped, ts_ns as index).
+    :raw_idle_df: Raw idle counter DataFrame (ts_ns, cpu, value columns).
+    :ts_start_ns: Start timestamp in nanoseconds.
+    :ts_end_ns: End timestamp in nanoseconds.
     """
     # Find list of present cpus
     present_cpus = set()
@@ -231,7 +237,7 @@ def _compute_utility_activity(
     present_cpus = list(present_cpus)
     present_cpus.sort()
 
-    # Split into ts/0, 1, 2, ... (similar to split into core)
+    # Split into ts_ns/0, 1, 2, ... (similar to split into core)
     split_util_dfs = []
     for df in raw_util_dfs:
         split_df = pd.DataFrame(index=df.index, columns=["_"], dtype="float")
@@ -264,11 +270,11 @@ def _compute_utility_activity(
 
     # 2. Obtain idle information for any CPU at any point in time
     # Get raw idle information
-    raw_idle_df.index = raw_idle_df["ts"]
+    raw_idle_df.index = raw_idle_df["ts_ns"]
     raw_idle_df["on"] = raw_idle_df["value"] == 4294967295
-    raw_idle_df = raw_idle_df[["ts", "cpu", "on"]]
+    raw_idle_df = raw_idle_df[["ts_ns", "cpu", "on"]]
 
-    # Split into ts/0, 1, 2, ... (similar to split into core)
+    # Split into ts_ns/0, 1, 2, ... (similar to split into core)
     split_idle_df = pd.DataFrame(index=raw_idle_df.index, columns=["_"], dtype="float")
     for cpu in present_cpus:
         core_df = raw_idle_df[raw_idle_df["cpu"] == cpu]
@@ -279,15 +285,15 @@ def _compute_utility_activity(
 
     # 3. Merge and reformat
     # Merge with utility info
-    split_idle_df["ts"] = split_idle_df.index
+    split_idle_df["ts_ns"] = split_idle_df.index
     split_idle_df.drop_duplicates(keep="first", inplace=True)
-    summed_util_df["ts"] = summed_util_df.index
+    summed_util_df["ts_ns"] = summed_util_df.index
     summed_util_df.drop_duplicates(keep="first", inplace=True)
 
     common_index = summed_util_df.index
     common_index = common_index.union(split_idle_df.index)
     common_index = common_index.union(
-        [ts_start, ts_end]
+        [ts_start_ns, ts_end_ns]
     )  # add additional sampling for start and end
     common_index = common_index.sort_values()
     common_index = common_index.astype("uint64")
@@ -298,7 +304,7 @@ def _compute_utility_activity(
     )
     for cpu in present_cpus:
         combined_idle_util_df[f"{cpu}_on"] = common_split_idle_df[cpu]
-    combined_idle_util_df.drop(columns=["ts"], inplace=True)
+    combined_idle_util_df.drop(columns=["ts_ns"], inplace=True)
 
     # Check for nan values
     combined_idle_util_df = combined_idle_util_df.where(
@@ -328,25 +334,25 @@ def _compute_utility_activity(
             combined_idle_util_df[f"{cpu}_util"] * combined_idle_util_df[f"{cpu}_on"]
         )
 
-    # Find duration
-    combined_idle_util_df["ts"] = combined_idle_util_df.index
-    combined_idle_util_df["dur"] = (
-        combined_idle_util_df["ts"].shift(-1) - combined_idle_util_df["ts"]
+    # Find dur_ns
+    combined_idle_util_df["ts_ns"] = combined_idle_util_df.index
+    combined_idle_util_df["dur_ns"] = (
+        combined_idle_util_df["ts_ns"].shift(-1) - combined_idle_util_df["ts_ns"]
     )
     combined_idle_util_df.dropna(inplace=True)
-    combined_idle_util_df.drop(columns=["ts"], inplace=True)
+    combined_idle_util_df.drop(columns=["ts_ns"], inplace=True)
 
     # Format dataframe
     combined_idle_util_df = combined_idle_util_df.reset_index()
-    combined_idle_util_df.rename(columns={"index": "ts"}, inplace=True)
+    combined_idle_util_df.rename(columns={"index": "ts_ns"}, inplace=True)
 
     # Truncate dataframe with start and end timestamps
     combined_idle_util_df = combined_idle_util_df[
-        (ts_start <= combined_idle_util_df["ts"])
-        & (combined_idle_util_df["ts"] < ts_end)
+        (ts_start_ns <= combined_idle_util_df["ts_ns"])
+        & (combined_idle_util_df["ts_ns"] < ts_end_ns)
     ]
 
-    combined_idle_util_df.set_index(["ts"], inplace=True)
+    combined_idle_util_df.set_index(["ts_ns"], inplace=True)
 
     return combined_idle_util_df
 
@@ -356,8 +362,8 @@ def _compute_throughput_activity(
     raw_idle_df: pd.DataFrame,
     raw_inst_df: pd.DataFrame,
     present_cpus: list[int],
-    ts_start: int,
-    ts_end: int,
+    ts_start_ns: int,
+    ts_end_ns: int,
 ) -> pd.DataFrame:
     """Compute throughput activity from raw DataFrames.
 
@@ -365,15 +371,19 @@ def _compute_throughput_activity(
     :raw_idle_df: CPU idle counter DataFrame.
     :raw_inst_df: Instruction retired PMU DataFrame.
     :present_cpus: Sorted list of present CPU IDs.
-    :ts_start: Start timestamp in nanoseconds.
-    :ts_end: End timestamp in nanoseconds.
+    :ts_start_ns: Start timestamp in nanoseconds.
+    :ts_end_ns: End timestamp in nanoseconds.
     """
     ts_df = pd.DataFrame(
-        data=[[ts_start, "start"], [ts_end, "end"]], columns=["ts", "name"]
+        data=[[ts_start_ns, "start"], [ts_end_ns, "end"]], columns=["ts_ns", "name"]
     )
 
     def format_by_cpus(
-        in_df: pd.DataFrame, cpus: list[int], value_col: str = "value"
+        in_df: pd.DataFrame,
+        cpus: list[int],
+        *,
+        value_col: str = "value",
+        ts_col: str = "ts_ns",
     ) -> pd.DataFrame:
         """
         Format |in_df| from a series of CPU events into the state of each CPU at any time using ffill.
@@ -384,7 +394,7 @@ def _compute_throughput_activity(
         cpu_df_dict = {}
         for cpu in cpus:
             cpu_df = in_df[in_df["cpu"] == cpu].copy()
-            cpu_df.index = cpu_df["ts"]
+            cpu_df.index = cpu_df[ts_col]
             cpu_df = cpu_df[[value_col]]
             common_idx = common_idx.union(cpu_df.index)
             cpu_df_dict[f"{cpu}"] = cpu_df
@@ -393,7 +403,7 @@ def _compute_throughput_activity(
         out_df = pd.DataFrame(
             0, index=common_idx, columns=[f"{cpu}" for cpu in present_cpus]
         )
-        out_df.index.name = "ts"
+        out_df.index.name = "ts_ns"
         for cpu in cpus:
             cpu_df = cpu_df_dict[f"{cpu}"]
             cpu_df = cpu_df.reindex(index=common_idx, method="ffill")
@@ -404,9 +414,11 @@ def _compute_throughput_activity(
 
         return out_df
 
-    split_freq_df = format_by_cpus(raw_freq_khz_df, present_cpus, value_col="freq_khz")
-    split_idle_df = format_by_cpus(raw_idle_df, present_cpus)
-    split_inst_df = format_by_cpus(raw_inst_df, present_cpus)
+    split_freq_df = format_by_cpus(
+        raw_freq_khz_df, present_cpus, value_col="freq_khz", ts_col="ts_ns"
+    )
+    split_idle_df = format_by_cpus(raw_idle_df, present_cpus, ts_col="ts_ns")
+    split_inst_df = format_by_cpus(raw_inst_df, present_cpus, ts_col="ts_ns")
 
     # Reindex all together
     index = pd.Index([])
@@ -414,9 +426,9 @@ def _compute_throughput_activity(
     index = index.union(split_idle_df.index, sort=True)
     index = index.union(split_inst_df.index, sort=True)
 
-    ts_start = min(ts_df["ts"])
-    ts_end = max(ts_df["ts"])
-    index = index.union([ts_start, ts_end], sort=True)
+    ts_start_ns = min(ts_df["ts_ns"])
+    ts_end_ns = max(ts_df["ts_ns"])
+    index = index.union([ts_start_ns, ts_end_ns], sort=True)
 
     com_freq_df = split_freq_df.reindex(index=index, method="ffill")
     com_idle_df = split_idle_df.reindex(index=index, method="ffill")
@@ -443,25 +455,25 @@ def _compute_throughput_activity(
     )  # where the last bit of info ends
 
     valid_start = max(
-        actual_start, freq_start, idle_start, inst_start, ts_start
+        actual_start, freq_start, idle_start, inst_start, ts_start_ns
     )  # within the requested, where we start to have all the info
     valid_end = min(
-        actual_end, ts_end
+        actual_end, ts_end_ns
     )  # within the requested, where we start to have all the info
 
-    if valid_start - ts_start > 0:
-        missing_ratio = (valid_start - ts_start) / (ts_end - ts_start) * 100
+    if valid_start - ts_start_ns > 0:
+        missing_ratio = (valid_start - ts_start_ns) / (ts_end_ns - ts_start_ns) * 100
         logging.warning(
             f"Automatically truncated {missing_ratio:.2f}% within the requested start and end timestamp"
         )
 
     def format_by_timestamps(
-        in_df: pd.DataFrame, ts_start: int, ts_end: int
+        in_df: pd.DataFrame, ts_start_ns: int, ts_end_ns: int
     ) -> pd.DataFrame:
         """
-        Truncate |in_df| to only time ranges within |ts_start| and |ts_end|.
+        Truncate |in_df| to only time ranges within |ts_start_ns| and |ts_end_ns|.
         """
-        out_df = in_df[(ts_start < in_df.index) & (in_df.index < ts_end)].copy()
+        out_df = in_df[(ts_start_ns < in_df.index) & (in_df.index < ts_end_ns)].copy()
         return out_df
 
     trun_freq_df = format_by_timestamps(com_freq_df, valid_start, valid_end)
@@ -473,7 +485,7 @@ def _compute_throughput_activity(
         0,
         index=trun_freq_df.index,
         columns=[
-            "dur",
+            "dur_ns",
             *[f"{cpu}_on" for cpu in present_cpus],
             *[f"{cpu}_finst" for cpu in present_cpus],
             *[f"{cpu}_mips" for cpu in present_cpus],
@@ -489,7 +501,7 @@ def _compute_throughput_activity(
             0,
             index=index,
             columns=[
-                "dur",
+                "dur_ns",
                 "freq_khz",
                 "idle",
                 "fcycl",
@@ -509,12 +521,12 @@ def _compute_throughput_activity(
         working_df["inst_sum"] = trun_inst_df[
             f"{cpu}"
         ]  # inst_sum = instructions retired up till the START of the "sampling" range
-        working_df["dur"] = working_df.index
-        working_df["dur"] = working_df["dur"].shift(-1) - working_df["dur"] - 1
-        working_df["dur"] = working_df["dur"].astype("float64")
+        working_df["dur_ns"] = working_df.index
+        working_df["dur_ns"] = working_df["dur_ns"].shift(-1) - working_df["dur_ns"] - 1
+        working_df["dur_ns"] = working_df["dur_ns"].astype("float64")
 
         # Compute inst_delta before the NaN filter so that both shift(-1)
-        # operations (dur and inst_delta) produce NaN on the same last row.
+        # operations (dur_ns and inst_delta) produce NaN on the same last row.
         # This preserves the last valid interval's instruction delta that
         # would otherwise be lost when the filter drops the trailing row.
         working_df["inst_delta"] = (
@@ -523,11 +535,11 @@ def _compute_throughput_activity(
 
         working_df = working_df[
             working_df.isna().values.any(axis=1) == False
-        ]  # clear initial missing and trailing row (dur & inst_delta both NaN)
+        ]  # clear initial missing and trailing row (dur_ns & inst_delta both NaN)
 
         # Calculate "fake" cycles at every interval
         working_df["fcycl"] = (
-            working_df["dur"] * working_df["freq_khz"] * working_df["idle"] * 1e-6
+            working_df["dur_ns"] * working_df["freq_khz"] * working_df["idle"] * 1e-6
         )
         working_df["fcycl"] = working_df["fcycl"].astype("float64")
         working_df["fcycl"] = working_df["fcycl"].round(0)
@@ -560,10 +572,10 @@ def _compute_throughput_activity(
 
         # Caculate instructions and MIPS for each duration
         working_df["finst"] = (working_df["fcycl"] * working_df["ipc"]).round(0)
-        working_df["mips"] = working_df["finst"] / working_df["dur"] * 1e3
+        working_df["mips"] = working_df["finst"] / working_df["dur_ns"] * 1e3
 
         # Copy cpu data to common dataframe
-        com_mips_df["dur"] = working_df["dur"].copy()
+        com_mips_df["dur_ns"] = working_df["dur_ns"].copy()
         com_mips_df[f"{cpu}_on"] = working_df["idle"].copy()
         com_mips_df[f"{cpu}_finst"] = working_df["finst"].copy()
         com_mips_df[f"{cpu}_mips"] = working_df["mips"].copy()
@@ -617,7 +629,7 @@ def get_cpu_utility_summary(
       mips_end (end of throughput range),
       {cpu}_avg_mips (average throughput for that CPU in throughput range; will have one column for each CPU),
       {cpu}_finst_sum_perc (percentage of est. instructions executed by that CPU in throughput range; will have one column for each CPU),
-      dur (runtime in nanoseconds spent in throughput range),
+      dur_ns (runtime in nanoseconds spent in throughput range),
       dur_perc (percentage of total runtime spent in throughput range).
     """
 
@@ -647,7 +659,7 @@ def get_cpu_utility_summary(
 
     # Obtain per cpu per slice average utility and duration
     summary_data = []
-    dur_total = sum(utility_activity["dur"])
+    dur_total = sum(utility_activity["dur_ns"])
     for start, end in range_list:
         util_slice_df = utility_activity[
             (start < utility_activity["util_sum"])
@@ -662,16 +674,16 @@ def get_cpu_utility_summary(
                 (util_slice_df[f"{cpu}_on"] == 1)
             ]  # take cpu is on
             core_slice_df = util_slice_df
-            if sum(core_slice_df["dur"]) == 0:  # cpu was not on at all
+            if sum(core_slice_df["dur_ns"]) == 0:  # cpu was not on at all
                 core_util_avg = -1
             elif (
-                sum(core_slice_df[f"{cpu}_util"] * core_slice_df["dur"]) == 0
+                sum(core_slice_df[f"{cpu}_util"] * core_slice_df["dur_ns"]) == 0
             ):  # cpu was on but 0 utility was assigned
                 core_util_avg = 0
             else:
                 core_util_avg = sum(
-                    core_slice_df[f"{cpu}_util"] * core_slice_df["dur"]
-                ) / sum(core_slice_df["dur"])
+                    core_slice_df[f"{cpu}_util"] * core_slice_df["dur_ns"]
+                ) / sum(core_slice_df["dur_ns"])
             core_avg_util[cpu] = core_util_avg
 
         core_avg_util_sum = sum(
@@ -685,13 +697,13 @@ def get_cpu_utility_summary(
         summary_row += [core_avg_util[cpu] for cpu in present_cpus]
         summary_row += [core_avg_util_perc[cpu] for cpu in present_cpus]
 
-        dur = sum(
+        dur_ns = sum(
             util_slice_df[
                 util_slice_df[[f"{cpu}_on" for cpu in present_cpus]].sum(axis=1) > 0
-            ]["dur"]
+            ]["dur_ns"]
         )
-        dur_perc = dur / dur_total
-        summary_row.append(dur)
+        dur_perc = dur_ns / dur_total
+        summary_row.append(dur_ns)
         summary_row.append(dur_perc)
 
         summary_data.append(summary_row)
@@ -703,7 +715,7 @@ def get_cpu_utility_summary(
             "util_end",
             *[f"{cpu}_avg_util" for cpu in present_cpus],
             *[f"{cpu}_avg_util_perc" for cpu in present_cpus],
-            "dur",
+            "dur_ns",
             "dur_perc",
         ],
     )
@@ -755,7 +767,7 @@ def get_cpu_throughput_summary(
       mips_end (end of throughput range),
       {cpu}_avg_mips (average throughput for that CPU in throughput range; will have one column for each CPU),
       {cpu}_finst_sum_perc (percentage of est. instructions executed by that CPU in throughput range; will have one column for each CPU),
-      dur (runtime in nanoseconds spent in throughput range),
+      dur_ns (runtime in nanoseconds spent in throughput range),
       dur_perc (percentage of total runtime spent in throughput range).
     """
 
@@ -790,7 +802,7 @@ def get_cpu_throughput_summary(
     ]
 
     # Obtain per throughput slice statistics: average MIPS per CPU and duration
-    dur_total = sum(throughput_activity["dur"])
+    dur_total = sum(throughput_activity["dur_ns"])
     summary_data = []
     for start, end in range_list:
         mips_slice_df = throughput_activity[
@@ -805,16 +817,16 @@ def get_cpu_throughput_summary(
             cpu_slice_df = mips_slice_df[
                 (mips_slice_df[f"{cpu}_on"] == 1)
             ]  # take cpu is on
-            if sum(cpu_slice_df["dur"]) == 0:  # cpu was not on at all
+            if sum(cpu_slice_df["dur_ns"]) == 0:  # cpu was not on at all
                 cpu_mips_avg = -1
             elif (
-                sum(cpu_slice_df[f"{cpu}_mips"] * cpu_slice_df["dur"]) == 0
+                sum(cpu_slice_df[f"{cpu}_mips"] * cpu_slice_df["dur_ns"]) == 0
             ):  # cpu was on but 0 mipsity was assigned
                 cpu_mips_avg = 0
             else:
                 cpu_mips_avg = sum(
-                    cpu_slice_df[f"{cpu}_mips"] * cpu_slice_df["dur"]
-                ) / sum(cpu_slice_df["dur"])
+                    cpu_slice_df[f"{cpu}_mips"] * cpu_slice_df["dur_ns"]
+                ) / sum(cpu_slice_df["dur_ns"])
             cpu_avg_mips_dict[cpu] = cpu_mips_avg
             cpu_finst_sum_dict[cpu] = sum(cpu_slice_df[f"{cpu}_finst"])
 
@@ -835,13 +847,13 @@ def get_cpu_throughput_summary(
         summary_row += [cpu_avg_mips_dict[cpu] for cpu in present_cpus]
         summary_row += [cpu_finst_sum_perc[cpu] for cpu in present_cpus]
 
-        dur = sum(
+        dur_ns = sum(
             mips_slice_df[
                 mips_slice_df[[f"{cpu}_on" for cpu in present_cpus]].sum(axis=1) > 0
-            ]["dur"]
+            ]["dur_ns"]
         )
-        dur_perc = dur / dur_total
-        summary_row.append(dur)
+        dur_perc = dur_ns / dur_total
+        summary_row.append(dur_ns)
         summary_row.append(dur_perc)
 
         summary_data.append(summary_row)
@@ -854,7 +866,7 @@ def get_cpu_throughput_summary(
             "mips_end",
             *[f"{cpu}_avg_mips" for cpu in present_cpus],
             *[f"{cpu}_finst_sum_perc" for cpu in present_cpus],
-            "dur",
+            "dur_ns",
             "dur_perc",
         ],
     )
@@ -869,8 +881,8 @@ def get_cpu_utility_activity(
     util_ftrace_event_list: list[str],
     util_arg_set_key_list: list[str],
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Get throughput and idle information for every CPU at any point in time.
 
@@ -878,25 +890,25 @@ def get_cpu_utility_activity(
     :util_ftrace_event_list: List of ftrace event names to use. Analysis sums all utility reported by events in list.
     :util_arg_set_key_list: List of argument set keys to use.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :ts_start: Optional start timestamp in nanoseconds.
-    :ts_end: Optional end timestamp in nanoseconds.
+    :ts_start_ns: Optional start timestamp in nanoseconds.
+    :ts_end_ns: Optional end timestamp in nanoseconds.
 
     This function returns a pandas.DataFrame. For every bit of time, it reports:
-      ts (index, starting timestamp of time range in nanoseconds),
+      ts_ns (index, starting timestamp of time range in nanoseconds),
       {cpu}_util (CPU utility as reported by the scheduler within the time range).
       {cpu}_on (CPU is idle or not within time range),
-      dur (duration of time range in nanoseconds),
+      dur_ns (duration of time range in nanoseconds),
       util_sum (CPU utility of whole chipset within the time range),
     """
 
     # 1. Obtain utility information for any CPU at any time
     # Find starting and ending time
-    if ts_start is None or ts_end is None:
-        if ts_start is not None:
+    if ts_start_ns is None or ts_end_ns is None:
+        if ts_start_ns is not None:
             logging.warning(
                 "No end timestamp information provided, inferring automatically from trace"
             )
-        elif ts_end is not None:
+        elif ts_end_ns is not None:
             logging.warning(
                 "No start timestamp information provided, inferring automatically from trace"
             )
@@ -904,8 +916,8 @@ def get_cpu_utility_activity(
             logging.warning(
                 "No start and stop timestamp information provided, inferring automatically from trace"
             )
-        ts_start, ts_end = resolve_timestamps(
-            trace_filename, ts_start, ts_end, trace_processor
+        ts_start_ns, ts_end_ns = resolve_timestamps(
+            trace_filename, ts_start_ns, ts_end_ns, trace_processor
         )
 
     # Obtain raw utility information
@@ -925,30 +937,32 @@ def get_cpu_utility_activity(
     raw_idle_df = fetch_cpuidle_counter(
         trace_filename,
         trace_processor=trace_processor,
-        ts_start=ts_start,
-        ts_end=ts_end,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )
 
-    return _compute_utility_activity(raw_util_dfs, raw_idle_df, ts_start, ts_end)
+    return _compute_utility_activity(
+        raw_util_dfs, raw_idle_df, ts_start_ns=ts_start_ns, ts_end_ns=ts_end_ns
+    )
 
 
 @cli_function
 def get_cpu_throughput_activity(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Get throughput and idle information for every CPU at any point in time.
 
     :trace_filename: Path to a Perfetto trace with 'cpufreq' and 'cpuidle' ftrace events and 'armv8_pmuv3-inst_retired' PMU counter.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :ts_start: Optional start timestamp in nanoseconds.
-    :ts_end: Optional end timestamp in nanoseconds.
+    :ts_start_ns: Optional start timestamp in nanoseconds.
+    :ts_end_ns: Optional end timestamp in nanoseconds.
 
     This function returns a pandas.DataFrame. For every bit of time, it reports:
       index (starting timestamp of time range in nanoseconds),
-      dur (duration of time range in nanoseconds),
+      dur_ns (duration of time range in nanoseconds),
       {cpu}_on (CPU is idle or not within time range),
       {cpu}_finst (est. instructions retired within time range),
       {cpu}_mips (CPU throughput as million instructions per second within time range),
@@ -959,8 +973,8 @@ def get_cpu_throughput_activity(
     raw_freq_khz_df, raw_idle_df = fetch_cpufreq_khz_and_cpuidle_counters(
         trace_filename,
         trace_processor=trace_processor,
-        ts_start=ts_start,
-        ts_end=ts_end,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )
     assert raw_freq_khz_df.index.size > 0, (
         "Provided trace does not contain any cpufreq information"
@@ -977,12 +991,12 @@ def get_cpu_throughput_activity(
         "Provided trace does not contain any armv8_pmuv3-inst_retired information"
     )
 
-    if ts_start is None or ts_end is None:
-        if ts_start is not None:
+    if ts_start_ns is None or ts_end_ns is None:
+        if ts_start_ns is not None:
             logging.warning(
                 "No end timestamp information provided, inferring automatically from trace"
             )
-        elif ts_end is not None:
+        elif ts_end_ns is not None:
             logging.warning(
                 "No start timestamp information provided, inferring automatically from trace"
             )
@@ -990,8 +1004,8 @@ def get_cpu_throughput_activity(
             logging.warning(
                 "No start and stop timestamp information provided, inferring automatically from trace"
             )
-        ts_start, ts_end = resolve_timestamps(
-            trace_filename, ts_start, ts_end, trace_processor
+        ts_start_ns, ts_end_ns = resolve_timestamps(
+            trace_filename, ts_start_ns, ts_end_ns, trace_processor
         )
 
     # Split into cores — derive from already-fetched data to avoid
@@ -999,7 +1013,12 @@ def get_cpu_throughput_activity(
     present_cpus = sorted(set(raw_freq_khz_df["cpu"]) | set(raw_idle_df["cpu"]))
 
     return _compute_throughput_activity(
-        raw_freq_khz_df, raw_idle_df, raw_inst_df, present_cpus, ts_start, ts_end
+        raw_freq_khz_df,
+        raw_idle_df,
+        raw_inst_df,
+        present_cpus,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
     )
 
 

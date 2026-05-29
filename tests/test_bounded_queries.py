@@ -27,7 +27,7 @@ class TestSchedThreadActivityBounded:
 
     def test_contains_order_by(self):
         sql = qb.sched_thread_activity_bounded(100, 200)
-        assert "ORDER BY ts ASC" in sql
+        assert "ORDER BY ts_ns ASC" in sql
 
 
 class TestCpufreqCounterBounded:
@@ -105,8 +105,8 @@ def trace_and_bounds():
 
     trace = "tests/traces/all-cpus-online.pftrace"
     bounds = run_query(trace, qb.trace_bounds)
-    start = int(bounds.iloc[0]["start_ts"])
-    end = int(bounds.iloc[0]["end_ts"])
+    start = int(bounds.iloc[0]["start_ts_ns"])
+    end = int(bounds.iloc[0]["end_ts_ns"])
     ts_start = start + (end - start) // 3
     ts_end = start + 2 * (end - start) // 3
     return trace, start, end, ts_start, ts_end
@@ -121,7 +121,9 @@ class TestBoundedQueriesIntegration:
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
         unbounded = fetch_cpufreq_khz_counter(trace)
-        bounded = fetch_cpufreq_khz_counter(trace, ts_start=ts_start, ts_end=ts_end)
+        bounded = fetch_cpufreq_khz_counter(
+            trace, ts_start_ns=ts_start, ts_end_ns=ts_end
+        )
         assert len(bounded) < len(unbounded)
         assert len(bounded) > 0
 
@@ -129,8 +131,10 @@ class TestBoundedQueriesIntegration:
         from pyfetto.perfetto_parser.utils import fetch_cpufreq_khz_counter
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        bounded = fetch_cpufreq_khz_counter(trace, ts_start=ts_start, ts_end=ts_end)
-        pre_start = bounded[bounded["ts"] < ts_start]
+        bounded = fetch_cpufreq_khz_counter(
+            trace, ts_start_ns=ts_start, ts_end_ns=ts_end
+        )
+        pre_start = bounded[bounded["ts_ns"] < ts_start]
         # Should have at most one event per CPU before ts_start
         assert len(pre_start) > 0
         assert len(pre_start) == len(pre_start["cpu"].unique())
@@ -140,7 +144,7 @@ class TestBoundedQueriesIntegration:
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
         unbounded = fetch_cpuidle_counter(trace)
-        bounded = fetch_cpuidle_counter(trace, ts_start=ts_start, ts_end=ts_end)
+        bounded = fetch_cpuidle_counter(trace, ts_start_ns=ts_start, ts_end_ns=ts_end)
         assert len(bounded) < len(unbounded)
         assert len(bounded) > 0
 
@@ -148,8 +152,8 @@ class TestBoundedQueriesIntegration:
         from pyfetto.perfetto_parser.utils import fetch_cpuidle_counter
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        bounded = fetch_cpuidle_counter(trace, ts_start=ts_start, ts_end=ts_end)
-        pre_start = bounded[bounded["ts"] < ts_start]
+        bounded = fetch_cpuidle_counter(trace, ts_start_ns=ts_start, ts_end_ns=ts_end)
+        pre_start = bounded[bounded["ts_ns"] < ts_start]
         assert len(pre_start) > 0
         assert len(pre_start) == len(pre_start["cpu"].unique())
 
@@ -159,7 +163,7 @@ class TestBoundedQueriesIntegration:
         trace, start, end, ts_start, ts_end = trace_and_bounds
         freq_ub, idle_ub = fetch_cpufreq_khz_and_cpuidle_counters(trace)
         freq_b, idle_b = fetch_cpufreq_khz_and_cpuidle_counters(
-            trace, ts_start=ts_start, ts_end=ts_end
+            trace, ts_start_ns=ts_start, ts_end_ns=ts_end
         )
         assert len(freq_b) < len(freq_ub)
         assert len(idle_b) < len(idle_ub)
@@ -169,7 +173,9 @@ class TestBoundedQueriesIntegration:
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
         unbounded = _fetch_sched_thread_activity(trace)
-        bounded = _fetch_sched_thread_activity(trace, ts_start=ts_start, ts_end=ts_end)
+        bounded = _fetch_sched_thread_activity(
+            trace, ts_start_ns=ts_start, ts_end_ns=ts_end
+        )
         assert len(bounded) < len(unbounded)
         assert len(bounded) > 0
 
@@ -177,11 +183,13 @@ class TestBoundedQueriesIntegration:
         from pyfetto.perfetto_parser.thread import _fetch_sched_thread_activity
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
-        bounded = _fetch_sched_thread_activity(trace, ts_start=ts_start, ts_end=ts_end)
+        bounded = _fetch_sched_thread_activity(
+            trace, ts_start_ns=ts_start, ts_end_ns=ts_end
+        )
         # Slices that started before ts_start but end after should be included
-        overlapping = bounded[bounded["ts"] < ts_start]
+        overlapping = bounded[bounded["ts_ns"] < ts_start]
         if len(overlapping) > 0:
-            assert (overlapping["ts_end"] > ts_start).all()
+            assert (overlapping["ts_end_ns"] > ts_start).all()
 
     def test_full_trace_bounds_match_unbounded(self, trace_and_bounds):
         """Bounded query with full trace bounds should return same data as unbounded."""
@@ -189,7 +197,9 @@ class TestBoundedQueriesIntegration:
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
         unbounded = fetch_cpufreq_khz_counter(trace)
-        full_bounded = fetch_cpufreq_khz_counter(trace, ts_start=start, ts_end=end)
+        full_bounded = fetch_cpufreq_khz_counter(
+            trace, ts_start_ns=start, ts_end_ns=end
+        )
         # Full-trace bounds should return the same rows (plus possibly the
         # last-before-start subquery returning 0 rows since nothing is before start)
         assert len(full_bounded) == len(unbounded)
@@ -200,5 +210,7 @@ class TestBoundedQueriesIntegration:
 
         trace, start, end, ts_start, ts_end = trace_and_bounds
         unbounded = fetch_cpufreq_khz_counter(trace)
-        none_bounded = fetch_cpufreq_khz_counter(trace, ts_start=None, ts_end=None)
+        none_bounded = fetch_cpufreq_khz_counter(
+            trace, ts_start_ns=None, ts_end_ns=None
+        )
         assert len(none_bounded) == len(unbounded)

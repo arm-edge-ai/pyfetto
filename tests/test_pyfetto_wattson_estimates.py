@@ -16,8 +16,8 @@ wattson_estimates_df = pd.DataFrame(
     [
         {
             "index": 0,
-            "ts": 1459062048661,
-            "dur": 3158437,
+            "ts_ns": 1459062048661,
+            "dur_ns": 3158437,
             "cpu0_mw": 39.69,
             "cpu1_mw": np.nan,
             "cpu2_mw": np.nan,
@@ -31,8 +31,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 1,
-            "ts": 1459065207098,
-            "dur": 52,
+            "ts_ns": 1459065207098,
+            "dur_ns": 52,
             "cpu0_mw": 39.69,
             "cpu1_mw": np.nan,
             "cpu2_mw": np.nan,
@@ -46,8 +46,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 2,
-            "ts": 1459065207150,
-            "dur": 3229,
+            "ts_ns": 1459065207150,
+            "dur_ns": 3229,
             "cpu0_mw": 39.69,
             "cpu1_mw": 1.340000,
             "cpu2_mw": np.nan,
@@ -61,8 +61,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 3,
-            "ts": 1459065210379,
-            "dur": 27500,
+            "ts_ns": 1459065210379,
+            "dur_ns": 27500,
             "cpu0_mw": 39.69,
             "cpu1_mw": 1.340000,
             "cpu2_mw": np.nan,
@@ -76,8 +76,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 4,
-            "ts": 1459065237879,
-            "dur": 231771,
+            "ts_ns": 1459065237879,
+            "dur_ns": 231771,
             "cpu0_mw": 39.69,
             "cpu1_mw": 1.340000,
             "cpu2_mw": np.nan,
@@ -91,8 +91,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 5,
-            "ts": 1462666090118,
-            "dur": 93125,
+            "ts_ns": 1462666090118,
+            "dur_ns": 93125,
             "cpu0_mw": 39.69,
             "cpu1_mw": 39.690000,
             "cpu2_mw": 1.340000,
@@ -106,8 +106,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 6,
-            "ts": 1462666183243,
-            "dur": 21562,
+            "ts_ns": 1462666183243,
+            "dur_ns": 21562,
             "cpu0_mw": 39.69,
             "cpu1_mw": 39.690000,
             "cpu2_mw": 39.690000,
@@ -121,8 +121,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 7,
-            "ts": 1462666204805,
-            "dur": 863646,
+            "ts_ns": 1462666204805,
+            "dur_ns": 863646,
             "cpu0_mw": 39.69,
             "cpu1_mw": 39.690000,
             "cpu2_mw": 1.340000,
@@ -136,8 +136,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 8,
-            "ts": 1462667068451,
-            "dur": 13906,
+            "ts_ns": 1462667068451,
+            "dur_ns": 13906,
             "cpu0_mw": 39.69,
             "cpu1_mw": 39.690000,
             "cpu2_mw": 1.340000,
@@ -151,8 +151,8 @@ wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 9,
-            "ts": 1462667082357,
-            "dur": 9104844,
+            "ts_ns": 1462667082357,
+            "dur_ns": 9104844,
             "cpu0_mw": 39.69,
             "cpu1_mw": 39.690000,
             "cpu2_mw": 1.340000,
@@ -171,8 +171,8 @@ no_null_wattson_estimates_df = pd.DataFrame(
     [
         {
             "index": 0,
-            "ts": 1462666090118,
-            "dur": 93125,
+            "ts_ns": 1462666090118,
+            "dur_ns": 93125,
             "cpu0_mw": 39.69,
             "cpu1_mw": 39.690000,
             "cpu2_mw": 1.340000,
@@ -186,8 +186,8 @@ no_null_wattson_estimates_df = pd.DataFrame(
         },
         {
             "index": 1,
-            "ts": 1462666183243,
-            "dur": 21562,
+            "ts_ns": 1462666183243,
+            "dur_ns": 21562,
             "cpu0_mw": 39.69,
             "cpu1_mw": 39.690000,
             "cpu2_mw": 39.690000,

@@ -181,13 +181,13 @@ def _seconds_formatter_for_duration_span(
 
 
 def _apply_seconds_on_duration_axis(
-    ax: Axes, axis: str, time_lim_s: float | None = None
+    ax: Axes, axis: str, dur_lim_s: float | None = None
 ) -> None:
-    if time_lim_s is None:
+    if dur_lim_s is None:
         lim = ax.get_xlim() if axis == "x" else ax.get_ylim()
         span_s = abs(lim[1] - lim[0])
     else:
-        span_s = abs(time_lim_s)
+        span_s = abs(dur_lim_s)
 
     if span_s <= 0:
         logging.debug(
@@ -261,7 +261,7 @@ def create_freq_and_idle_graph(
     offline_cpus: list[int] | None = None,
 ) -> None:
     """
-    Create a heatmap figure, showing the time spent on each frequency per core, grouped per cluster.
+    Create a heatmap figure, showing the duration spent on each frequency per core, grouped per cluster.
     This generates N charts, where N is the number of clusters.
 
     :activity_breakdown: A Pandas DataFrame with the data to plot.
@@ -873,8 +873,8 @@ def create_cluster_parallelism_graph(
         logging.warning("Unable to create cluster parallelism graph, missing data")
         return
 
-    df_parallelism = df_parallelism.rename(
-        columns={"duration": "Duration (s)", "active_cores": "Active cores"}
+    df_parallelism = df_parallelism.assign(dur_s=df_parallelism["dur_ns"] / 1e9).rename(
+        columns={"dur_s": "Duration (s)", "active_cores": "Active cores"}
     )
 
     uxs = UxStyler()
@@ -1010,7 +1010,7 @@ def create_thread_summary_graph(
     landscape: bool = True,
     thread_censor_details: list[ThreadCensorRule] | None = None,
     thread_label_scale_factor: float = 1.0,
-    time_lim: float | None = None,
+    dur_lim: float | None = None,
     title: str = "",
     filename: str | None = None,
     narrow: bool = False,
@@ -1023,7 +1023,7 @@ def create_thread_summary_graph(
 ) -> None:
     """
     Create a figure showing threads (or processes) in descending order based on their duration.
-    The figure also shows the time spent on each cluster for each thread/process.
+    The figure also shows the duration spent on each cluster for each thread/process.
 
     :df_threads:  The pandas dataframe with the data to plot.
                   Get this from pyfetto.perfetto_parser.complex.get_thread_time_and_cluster_residency_bounded!
@@ -1046,7 +1046,7 @@ def create_thread_summary_graph(
         If substitute_whole_string is set to False:
             Only the thread_search_string will be replaced with the substitute_string.
     :thread_label_scale_factor: The scale factor to adjust the size of the thread labels.
-    :time_lim: The limit on the Duration axis.
+    :dur_lim: The limit on the Duration axis.
     :title: The display title of the figure. Defaults to "Thread Summary" (or "Process Summary") if not provided.
     :filename: Custom filename (without extension) for the saved file.
                If not provided, derived from title.
@@ -1085,7 +1085,7 @@ def create_thread_summary_graph(
         "tid",
         "pid",
         "utid",
-        "runtime_ms",
+        "runtime_ns",
         "perc_of_bounds",
         "perc_of_cputime",
     }
@@ -1096,7 +1096,7 @@ def create_thread_summary_graph(
         new_column_name = cluster + " (s)"
         column_names_to_keep.append(new_column_name)
         df_threads[new_column_name] = (
-            df_threads["runtime_ms"] * df_threads[cluster] / 100 / 1000.0
+            df_threads["runtime_ns"] * df_threads[cluster] / 100 / 1e9
         )
         df_threads.drop(columns=[cluster], inplace=True)
 
@@ -1107,8 +1107,8 @@ def create_thread_summary_graph(
             df_threads["process_name"] + ":" + df_threads["thread_name"]
         )
 
-    time_label = "Duration (s)"
-    time_lim_s = time_lim / 1000.0 if time_lim else None
+    dur_label = "Duration (s)"
+    dur_lim_s = dur_lim / 1000.0 if dur_lim else None
 
     df_threads = _select_top_threads(
         df_threads, num_threads, show_sum_of_other_threads, label_col=label_kind
@@ -1132,9 +1132,9 @@ def create_thread_summary_graph(
     figsize_thread_axis = thread_figsize_scale_factor * df_threads.shape[0]
 
     if narrow:
-        figsize_time_axis = 15
+        figsize_dur_axis = 15
     else:
-        figsize_time_axis = 20
+        figsize_dur_axis = 20
 
     thread_label_font_size = 20 * thread_label_scale_factor
     value_label_font_size = 20
@@ -1160,7 +1160,7 @@ def create_thread_summary_graph(
             stacked=True,
             color=colors,
             ax=ax,
-            figsize=(figsize_thread_axis, figsize_time_axis),
+            figsize=(figsize_thread_axis, figsize_dur_axis),
             width=0.75,
             linewidth=0,
         )
@@ -1185,10 +1185,10 @@ def create_thread_summary_graph(
         ax.tick_params(
             axis="x", which="major", labelsize=thread_label_font_size, labelrotation=60
         )
-        ax.set_ylabel(time_label, fontdict={"fontsize": label_font_size})
-        if time_lim_s:
-            ax.set_ylim(0, time_lim_s)
-        _apply_seconds_on_duration_axis(ax, "y", time_lim_s)
+        ax.set_ylabel(dur_label, fontdict={"fontsize": label_font_size})
+        if dur_lim_s:
+            ax.set_ylim(0, dur_lim_s)
+        _apply_seconds_on_duration_axis(ax, "y", dur_lim_s)
     else:
         df_threads = df_threads[::-1]
         df_threads.plot(
@@ -1196,7 +1196,7 @@ def create_thread_summary_graph(
             stacked=True,
             color=colors,
             ax=ax,
-            figsize=(figsize_time_axis, figsize_thread_axis),
+            figsize=(figsize_dur_axis, figsize_thread_axis),
             width=0.75,
             linewidth=0,
         )
@@ -1218,12 +1218,12 @@ def create_thread_summary_graph(
                     fontsize=value_label_font_size - 4,
                 )
 
-        ax.set_xlabel(time_label, fontdict={"fontsize": label_font_size})
+        ax.set_xlabel(dur_label, fontdict={"fontsize": label_font_size})
         ax.tick_params(axis="x", which="major", labelsize=value_label_font_size)
         ax.set_ylabel(label_kind, fontdict={"fontsize": label_font_size})
-        if time_lim_s:
-            ax.set_xlim(0, time_lim_s)
-        _apply_seconds_on_duration_axis(ax, "x", time_lim_s)
+        if dur_lim_s:
+            ax.set_xlim(0, dur_lim_s)
+        _apply_seconds_on_duration_axis(ax, "x", dur_lim_s)
 
     ax.tick_params(axis="y", which="major", labelsize=value_label_font_size)
     legend = ax.legend(fontsize=label_font_size)
@@ -1250,7 +1250,7 @@ def create_thread_freq_summary_graph(
     landscape: bool = True,
     thread_censor_details: list[ThreadCensorRule] | None = None,
     thread_label_scale_factor: float = 1.0,
-    time_lim: float | None = None,
+    dur_lim: float | None = None,
     title: str = "",
     filename: str | None = None,
     narrow: bool = False,
@@ -1261,7 +1261,7 @@ def create_thread_freq_summary_graph(
 ) -> None:
     """
     Create a figure showing threads in descending order based on their duration.
-    The figure also shows the time and frequency spent on each cluster for each thread.
+    The figure also shows the duration and frequency spent on each cluster for each thread.
 
     :df_thread:  The pandas.DataFrame with the data to plot.
                   Get this from pyfetto.perfetto_parser.complex.get_thread_time_and_freq_cluster_residency_bounded!
@@ -1291,7 +1291,7 @@ def create_thread_freq_summary_graph(
     :title: The display title of the figure. Defaults to "Thread Frequency Summary" if not provided.
     :filename: Custom filename (without extension) for the saved file.
                If not provided, derived from title.
-    :time_lim: The limit on the Duration axis.
+    :dur_lim: The limit on the Duration axis.
     :narrow: If True, the figure will be narrow.
     :transparent: If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: If True, the figure will be more visible when inserted in a document with dark background.
@@ -1312,19 +1312,19 @@ def create_thread_freq_summary_graph(
         return
 
     # Report unknown frequencies (kept for diagnostics, no longer filtered)
-    active_dur = sum(df_input["dur_ms"])
+    active_dur = sum(df_input["dur_ns"])
     unknown_active_dur = sum(
-        df_input[df_input["freq_khz"] == UNKNOWN_FREQ_VALUE]["dur_ms"]
+        df_input[df_input["freq_khz"] == UNKNOWN_FREQ_VALUE]["dur_ns"]
     )
     unknown_perc = unknown_active_dur / active_dur * 100.0
     if unknown_perc == 100.0:
         logging.error("Provided df_thread contains only unknown frequencies")
         return
     elif unknown_perc > 0.0:
-        logging.warning(f"Active time with unknown frequency: {unknown_perc:.2f}%")
+        logging.warning(f"Active duration with unknown frequency: {unknown_perc:.2f}%")
     elif unknown_perc < 0.0:
         logging.error(
-            "Impossible condition, unknown time percentage calculated is not valid"
+            "Impossible condition, unknown duration percentage calculated is not valid"
         )
         return
     df_all_threads = df_input
@@ -1336,12 +1336,12 @@ def create_thread_freq_summary_graph(
     SUM_OF_OTHER_THREADS_PID = -1
     SUM_OF_OTHER_THREADS_UTID = -1
     t_df_thread_dur = (
-        df_input[["process_name", "thread_name", "tid", "pid", "utid", "dur_ms"]]
+        df_input[["process_name", "thread_name", "tid", "pid", "utid", "dur_ns"]]
         .groupby(by=["process_name", "thread_name", "tid", "pid", "utid"])
         .sum()
     )
     t_df_thread_dur = t_df_thread_dur.reset_index()
-    t_df_thread_dur = t_df_thread_dur.sort_values("dur_ms", ascending=False)
+    t_df_thread_dur = t_df_thread_dur.sort_values("dur_ns", ascending=False)
     t_df_thread_dur = t_df_thread_dur.reset_index(drop=True)
 
     if num_threads is not None:
@@ -1370,7 +1370,7 @@ def create_thread_freq_summary_graph(
     if show_sum_of_other_threads:
         t_df_rest = df_all_threads[~t_idx_all_threads.isin(idx_dur_filtered)]
         t_df_rest = (
-            t_df_rest[["cluster", "freq_khz", "dur_ms"]]
+            t_df_rest[["cluster", "freq_khz", "dur_ns"]]
             .groupby(["cluster", "freq_khz"])
             .sum()
         )
@@ -1389,7 +1389,7 @@ def create_thread_freq_summary_graph(
                 "utid",
                 "cluster",
                 "freq_khz",
-                "dur_ms",
+                "dur_ns",
             ]
         ]
         df_num_filtered = pd.concat([df_num_filtered, t_df_rest])
@@ -1477,7 +1477,7 @@ def create_thread_freq_summary_graph(
                             t_str_thread_label_iter,
                             cluster_name,
                             freq_khz,
-                            t_df_freq_iter.loc[:, "dur_ms"].iat[0] / 1000.0,
+                            t_df_freq_iter.loc[:, "dur_ns"].iat[0] / 1e9,
                         ]
                     )
                 else:
@@ -1567,16 +1567,16 @@ def create_thread_freq_summary_graph(
         return cmap(norm)
 
     # Calculate graph dimensions
-    time_axis_width = (
+    dur_axis_width = (
         uxstyler.FIG_WIDTH_FULL if not narrow else uxstyler.FIG_WIDTH_2THIRD
     )
     thread_scaling_factor = 1
     thread_axis_width = len(set(df_plot["thread"])) * thread_scaling_factor * 0.5
 
     if not landscape:
-        fig, ax = plt.subplots(figsize=(time_axis_width, thread_axis_width))
+        fig, ax = plt.subplots(figsize=(dur_axis_width, thread_axis_width))
     else:
-        fig, ax = plt.subplots(figsize=(thread_axis_width, time_axis_width))
+        fig, ax = plt.subplots(figsize=(thread_axis_width, dur_axis_width))
 
     # Plot stacked bar chart (cumsum-based overlapping bars, plotted largest first)
     for _cluster, _freqs_khz, _cmap, _freq_range_khz, _col in zip(
@@ -1762,21 +1762,21 @@ def create_thread_freq_summary_graph(
     )
 
     # Plot titles and labels
-    time_lim_s = time_lim / 1000.0 if time_lim else None
+    dur_lim_s = dur_lim / 1000.0 if dur_lim else None
     if not landscape:
         pad_title = None
         plt.xlabel("Duration (s)", fontsize=LABEL_FONT_SIZE)
         plt.ylabel("Threads", fontsize=LABEL_FONT_SIZE)
-        if time_lim_s:
-            ax.set_xlim(0, time_lim_s)
-        _apply_seconds_on_duration_axis(ax, "x", time_lim_s)
+        if dur_lim_s:
+            ax.set_xlim(0, dur_lim_s)
+        _apply_seconds_on_duration_axis(ax, "x", dur_lim_s)
     else:
         pad_title = max(67.5 * len(cluster_seq), 110)
         plt.ylabel("Duration (s)", fontsize=LABEL_FONT_SIZE)
         plt.xlabel("Threads", fontsize=LABEL_FONT_SIZE)
-        if time_lim_s:
-            ax.set_ylim(0, time_lim_s)
-        _apply_seconds_on_duration_axis(ax, "y", time_lim_s)
+        if dur_lim_s:
+            ax.set_ylim(0, dur_lim_s)
+        _apply_seconds_on_duration_axis(ax, "y", dur_lim_s)
 
     plt.title(display_title, pad=pad_title, fontsize=LABEL_FONT_SIZE)
 
@@ -1802,8 +1802,8 @@ def create_thread_summary_comparison_graph(
     bar_alpha: float = 0.5,
     title: str = "",
     annotate_diffs: bool = True,
-    time_lim: float | None = None,
-    display_time_axis_labels_in_seconds: bool = True,
+    dur_lim: float | None = None,
+    display_dur_axis_labels_in_seconds: bool = True,
     narrow: bool = False,
     transparent: bool = False,
     darkmode: bool = False,
@@ -1813,7 +1813,7 @@ def create_thread_summary_comparison_graph(
 ) -> None:
     """
     Create a figure showing threads in descending order based on their duration.
-    The figure also shows the time spent on each cluster for each thread.
+    The figure also shows the duration spent on each cluster for each thread.
 
     :df_comparison:  The pandas.DataFrame with the data to plot.
                   Get this from pyfetto.perfetto_parser.complex.get_comparison_thread_time_and_cluster_residency_bounded!
@@ -1841,9 +1841,9 @@ def create_thread_summary_comparison_graph(
     :bar_alpha: (default: 0.5) The transparency value of the bars.
     :title: (default: "") The suptitle of the figure.
     :annotate_diffs: (default: True) If True, plot will show differences annotated on the bars
-    :time_lim: (Optional) The limit on the Duration axis.
-    :display_time_axis_labels_in_seconds: (default: True) If True, time axis data will be converted from ms to s for readability.
-                Otherwise, the units on the time axis will remain as ms.
+    :dur_lim: (Optional) The limit on the Duration axis.
+    :display_dur_axis_labels_in_seconds: (default: True) If True, duration axis data will be converted from ns to s for readability.
+                Otherwise, the units on the duration axis will be converted from ns to ms.
     :narrow: (default: False) If True, the figure will be narrow.
     :transparent: (default: False) If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: (default: False) If True, the figure will be more visible when inserted in a document with dark background.
@@ -1881,19 +1881,20 @@ def create_thread_summary_comparison_graph(
 
     cluster_map = update_cluster_map(cluster_map, present_clusters=present_clusters)
 
+    RUNTIME_NS = "runtime_ns"
     RUNTIME_MS = "runtime_ms"
     RUNTIME_S = "runtime_s"
     trace_names = [
-        runtime_col[len(RUNTIME_MS) :]
+        runtime_col[len(RUNTIME_NS) :]
         for runtime_col in df_comparison.columns
-        if runtime_col.startswith(RUNTIME_MS)
+        if runtime_col.startswith(RUNTIME_NS)
     ]
 
     # keeping the runtimes of threads on each cluster
     runtime_columns = []
     for cluster in cluster_map:
         for trace_name in trace_names:
-            runtime_columns.append(f"{cluster}{RUNTIME_MS}{trace_name}")
+            runtime_columns.append(f"{cluster}{RUNTIME_NS}{trace_name}")
 
     column_names_to_keep.extend(runtime_columns)
 
@@ -1902,21 +1903,29 @@ def create_thread_summary_comparison_graph(
         df_comparison["process_name"] + ":" + df_comparison["thread_name"]
     )
 
-    if display_time_axis_labels_in_seconds:
-        time_label = "Duration (s)"
+    if display_dur_axis_labels_in_seconds:
+        dur_label = "Duration (s)"
         runtime_unit = RUNTIME_S
     else:
-        time_label = "Time (ms)"
+        dur_label = "Duration (ms)"
         runtime_unit = RUNTIME_MS
 
-    if display_time_axis_labels_in_seconds:
-        # converting runtime milliseconds to seconds
+    if display_dur_axis_labels_in_seconds:
+        # converting runtime nanoseconds to seconds
         for cluster in cluster_map:
             for trace_name in trace_names:
                 runtime_seconds_col = f"{cluster}{RUNTIME_S}{trace_name}"
                 column_names_to_keep.append(runtime_seconds_col)
                 df_comparison[runtime_seconds_col] = (
-                    df_comparison[f"{cluster}{RUNTIME_MS}{trace_name}"] / 1000
+                    df_comparison[f"{cluster}{RUNTIME_NS}{trace_name}"] / 1e9
+                )
+    else:
+        for cluster in cluster_map:
+            for trace_name in trace_names:
+                runtime_ms_col = f"{cluster}{RUNTIME_MS}{trace_name}"
+                column_names_to_keep.append(runtime_ms_col)
+                df_comparison[runtime_ms_col] = (
+                    df_comparison[f"{cluster}{RUNTIME_NS}{trace_name}"] / 1e6
                 )
 
     df_comparison = _select_top_threads(
@@ -1951,7 +1960,7 @@ def create_thread_summary_comparison_graph(
         diff_col_format_str=f"{{category}}{DIFF}",
         trace_names=trace_names,
         value_tick_labels=labels,
-        time_axis_title=time_label,
+        dur_axis_title=dur_label,
         value_axis_title="Threads",
         landscape=landscape,
         interposed_bars=interposed_bars,
@@ -1959,9 +1968,9 @@ def create_thread_summary_comparison_graph(
         bar_span_delta=bar_span_delta,
         bar_alpha=bar_alpha,
         annotate_diffs=annotate_diffs,
-        annotate_str_func=lambda diff: f"{diff / (10**3):+.2f} s",
+        annotate_str_func=lambda diff: f"{diff / 1e9:+.2f} s",
         value_figsize_scale_factor=0.6,
-        time_lim=time_lim,
+        dur_lim=dur_lim,
         title=title,
         narrow=narrow,
         darkmode=darkmode,
@@ -1975,7 +1984,7 @@ def create_thread_summary_comparison_graph(
 def create_freq_and_idle_comparison_graph(
     comparison_breakdown: dict[str, pd.DataFrame],
     landscape: bool = True,
-    time_lim: float | None = None,
+    dur_lim: float | None = None,
     interposed_bars: bool = True,
     max_bar_span: float = 0.60,
     bar_span_delta: float = 0.30,
@@ -1991,7 +2000,7 @@ def create_freq_and_idle_comparison_graph(
 ) -> None:
     """
     Create a figure showing comparison differences in duration for frequencies in descending order.
-    The figure also shows the absolute time spent at each frequency.
+    The figure also shows the absolute duration spent at each frequency.
 
     :comparison_breakdown: The dictionary of pandas.Dataframes obtained from pyfetto.perfetto_parser.complex.get_comparison_for_idle_and_frequency_breakdown_bounded!
     :landscape: (default: True) If False, the figure will be vertical.
@@ -2002,7 +2011,7 @@ def create_freq_and_idle_comparison_graph(
     :bar_alpha: (default: 0.5) The transparency value of the bars.
     :title: (default: "") The suptitle of the figure.
     :annotate_diffs: (default: True) If True, plot will show differences annotated on the bars
-    :time_lim: (Optional) The limit on the Duration axis.
+    :dur_lim: (Optional) The limit on the Duration axis.
     :narrow: (default: False) If True, the figure will be narrow.
     :transparent: (default: False) If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: (default: False) If True, the figure will be more visible when inserted in a document with dark background.
@@ -2020,19 +2029,29 @@ def create_freq_and_idle_comparison_graph(
 
     groups = sorted(comparison_breakdown[CPU_ID].dropna().unique().tolist())
 
+    DUR_NS = "dur_ns"
     DUR_S = "dur_s"
     DIFF = "_diff"
 
     trace_name_cols = [
         trace_name_col
         for trace_name_col in comparison_breakdown.columns
-        if trace_name_col.startswith(DUR_S) and not trace_name_col.endswith(DIFF)
+        if trace_name_col.startswith(DUR_NS) and not trace_name_col.endswith(DIFF)
     ]
 
     trace_names = [
-        trace_name_col[trace_name_col.find(DUR_S) + len(DUR_S) :]
+        trace_name_col[trace_name_col.find(DUR_NS) + len(DUR_NS) :]
         for trace_name_col in trace_name_cols
     ]
+
+    comparison_breakdown = comparison_breakdown.copy()
+    for trace_name in trace_names:
+        comparison_breakdown[f"{DUR_S}{trace_name}"] = (
+            comparison_breakdown[f"{DUR_NS}{trace_name}"] / 1e9
+        )
+    comparison_breakdown[f"{DUR_S}{DIFF}"] = (
+        comparison_breakdown[f"{DUR_NS}{DIFF}"] / 1e9
+    )
 
     if STR_VALUE not in comparison_breakdown.columns:
         comparison_breakdown[STR_VALUE] = None
@@ -2062,7 +2081,7 @@ def create_freq_and_idle_comparison_graph(
     )
     comparison_breakdown.reset_index(drop=True, inplace=True)
 
-    time_label = "Duration (s)"
+    dur_label = "Duration (s)"
 
     # creating a dict of labels (kept because helper expects it; this is derived from the single DF)
     freq_labels_dict = {}
@@ -2078,7 +2097,7 @@ def create_freq_and_idle_comparison_graph(
         diff_col_format_str=f"{DUR_S}{DIFF}",
         trace_names=trace_names,
         value_tick_labels=None,
-        time_axis_title=time_label,
+        dur_axis_title=dur_label,
         value_axis_title="Frequency (GHz)",
         separate_category_plotting=True,
         freq_comparison_df=comparison_breakdown,
@@ -2091,7 +2110,7 @@ def create_freq_and_idle_comparison_graph(
         annotate_diffs=annotate_diffs,
         annotate_str_func=lambda diff: f"{diff:+.2f} s",
         value_figsize_scale_factor=0.6,
-        time_lim=time_lim,
+        dur_lim=dur_lim,
         title=title,
         narrow=narrow,
         darkmode=darkmode,
@@ -2109,7 +2128,7 @@ def _create_comparison_chart_helper(
     diff_col_format_str: str,
     trace_names: list[str],
     value_tick_labels: list[str] | None,
-    time_axis_title: str,
+    dur_axis_title: str,
     value_axis_title: str,
     *,
     separate_category_plotting: bool = False,
@@ -2128,7 +2147,7 @@ def _create_comparison_chart_helper(
     subtitle_font_size: int = 30,
     label_font_size: int = 24,
     value_label_font_size: int = 20,
-    time_lim: float | None = None,
+    dur_lim: float | None = None,
     narrow: bool = True,
     darkmode: bool = False,
     transparent: bool = False,
@@ -2156,7 +2175,7 @@ def _create_comparison_chart_helper(
     :trace_names: The trace names for each respective trace as found in `comparison_df`'s columns.
     :value_tick_labels: The labels to identify the ticks along the axis of the quantity to plot (e.g. Threads/Frequencies).
         These labels should be the same length as `comparison_df`, and have the same ordering.
-    :time_axis_title: The title for the time axis.
+    :dur_axis_title: The title for the duration axis.
     :value_axis_title: The title for the value axis.
     :separate_category_plotting: (default: False) If True, then data will be taken from `freq_comparison_df` and plotted on each subplot according to each cpu_id in the DataFrame.
         This option does not use any axis sharing, creating separate side by side plots for different values per category.
@@ -2175,9 +2194,9 @@ def _create_comparison_chart_helper(
         length of `comparison_df`.
     :title_font_size: (default: 35) font size for the title for the figure.
     :subtitle_font_size: (default: 30) font size for the title for each subplot.
-    :label_font_size: (default: 24) font size for the time labels.
+    :label_font_size: (default: 24) font size for the duration labels.
     :value_label_font_size: (default: 20) font size for the value labels.
-    :time_lim: (Optional) The limit on the Duration axis.
+    :dur_lim: (Optional) The limit on the Duration axis.
     :narrow: (default: False) If True, the figure will be narrow.
     :transparent: (default: False) If True, the figure saved in the savepath will be transparent when inserted in a document.
     :darkmode: (default: False) If True, the figure will be more visible when inserted in a document with dark background.
@@ -2209,20 +2228,20 @@ def _create_comparison_chart_helper(
     figsize_value_axis = value_figsize_scale_factor * max_value_length
 
     if narrow:
-        figsize_time_axis = 5
+        figsize_dur_axis = 5
     else:
-        figsize_time_axis = 7.5
+        figsize_dur_axis = 7.5
 
     n_plots = len(categories)
 
     # number of clusters plus space for labels
-    figsize_time_axis = figsize_time_axis * (n_plots + 1)
+    figsize_dur_axis = figsize_dur_axis * (n_plots + 1)
 
     fig, axs = plt.subplots(
         1,
         n_plots,
         sharey=not separate_category_plotting,
-        figsize=(figsize_time_axis, figsize_value_axis),
+        figsize=(figsize_dur_axis, figsize_value_axis),
     )
 
     if interposed_bars:
@@ -2342,7 +2361,7 @@ def _create_comparison_chart_helper(
         # axes & labels
         if landscape:
             ax.margins(x=0.1, y=0)
-            ax.set_xlabel(time_axis_title, fontdict={"fontsize": label_font_size})
+            ax.set_xlabel(dur_axis_title, fontdict={"fontsize": label_font_size})
             ax.tick_params(axis="x", which="major", labelsize=value_label_font_size)
             ax.tick_params(axis="y", which="major", labelsize=value_label_font_size)
             ax.set_yticks(positions)
@@ -2352,11 +2371,11 @@ def _create_comparison_chart_helper(
                 ax.set_ylabel(value_axis_title, fontdict={"fontsize": label_font_size})
                 ax.set_yticklabels(value_tick_labels)
 
-            if time_lim:
-                ax.set_xlim(0, time_lim)
+            if dur_lim:
+                ax.set_xlim(0, dur_lim)
         else:
             ax.margins(y=0.1, x=0)
-            ax.set_ylabel(time_axis_title, fontdict={"fontsize": label_font_size})
+            ax.set_ylabel(dur_axis_title, fontdict={"fontsize": label_font_size})
             ax.tick_params(
                 axis="x",
                 which="major",
@@ -2373,8 +2392,8 @@ def _create_comparison_chart_helper(
                 )
                 ax.set_xticklabels(value_tick_labels)
 
-            if time_lim:
-                ax.set_ylim(0, time_lim)
+            if dur_lim:
+                ax.set_ylim(0, dur_lim)
 
         # grid lines set to light grey
         ax.set_zorder(3)

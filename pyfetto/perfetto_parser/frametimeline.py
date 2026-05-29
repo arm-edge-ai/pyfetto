@@ -23,8 +23,8 @@ def _update_process_name(df: pd.DataFrame) -> None:
 def get_jank_frames_per_process_bounded(
     trace_filename: str,
     df_actual_frametimeline: pd.DataFrame | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the count of frames per jank_type and per process.
@@ -32,8 +32,8 @@ def get_jank_frames_per_process_bounded(
     :trace_filename: The path to a perfetto trace with android.surfaceflinger.frametimeline enabled.
     :df_actual_frametimeline: The pandas DataFrame returned by actual_frame_timeline query.
                               Will be calculated automatically if not provided.
-    :ts_start: Optional start timestamp in nanoseconds
-    :ts_end: Optional end timestamp in nanoseconds
+    :ts_start_ns: Optional start timestamp in nanoseconds
+    :ts_end_ns: Optional end timestamp in nanoseconds
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe that gives the number of frames for each jank type, for no janks,
@@ -64,7 +64,7 @@ def get_jank_frames_per_process_bounded(
         logging.warning("There are no frames reported in the trace")
         return pd.DataFrame()
     df_actual_frametimeline = df_actual_frametimeline.sort_values(
-        by=["ts"]
+        by=["ts_ns"]
     ).reset_index(drop=True)
     _update_process_name(df_actual_frametimeline)
 
@@ -73,19 +73,19 @@ def get_jank_frames_per_process_bounded(
         logging.warning("There are no frames reported in the trace")
         return pd.DataFrame()
     df_actual_frametimeline = df_actual_frametimeline.drop(
-        df_actual_frametimeline[df_actual_frametimeline["dur"] < 0].index
+        df_actual_frametimeline[df_actual_frametimeline["dur_ns"] < 0].index
     )
     if df_actual_frametimeline.empty:
         return pd.DataFrame()
 
-    # Filter trace based on ts_start and ts_end
-    if ts_start is not None:
+    # Filter trace based on ts_start_ns and ts_end_ns.
+    if ts_start_ns is not None:
         df_actual_frametimeline = df_actual_frametimeline[
-            df_actual_frametimeline.ts >= ts_start
+            df_actual_frametimeline.ts_ns >= ts_start_ns
         ].reset_index(drop=True)
-    if ts_end is not None:
+    if ts_end_ns is not None:
         df_actual_frametimeline = df_actual_frametimeline[
-            df_actual_frametimeline.ts <= ts_end
+            df_actual_frametimeline.ts_ns <= ts_end_ns
         ].reset_index(drop=True)
 
     # Mark frames that are not jank
@@ -135,8 +135,8 @@ def get_per_frame_fps_bounded(
     df_actual_frametimeline: pd.DataFrame | None = None,
     sf_process_name: str = "/system/bin/surfaceflinger",
     vsync_allowance: int = 33333333,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> tuple[pd.DataFrame, float]:
     """Use this function to calculate the average frames per second (fps) value from the FrameTimeline data.
@@ -146,14 +146,14 @@ def get_per_frame_fps_bounded(
                               Will be calculated automatically if not provided.
     :sf_process_name: The SurfaceFlinger process name
     :vsync_allowance: FPS is calculated from chunks of frames that are scheduled within vsync_allowance ms the one from the other.
-    :ts_start: Optional start timestamp in nanoseconds
-    :ts_end: Optional end timestamp in nanoseconds
+    :ts_start_ns: Optional start timestamp in nanoseconds
+    :ts_end_ns: Optional end timestamp in nanoseconds
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each SurfaceFlinger frame:
-      ts: the timestamp the frame started on SurfaceFlinger
+      ts_ns: the timestamp the frame started on SurfaceFlinger
       display_frame_token: the frame token
-      display_ts: the timestamp the frame was displayed
+      display_ts_ns: the timestamp the frame was displayed
       drop: filter for keeping the frame in the average fps calculation
       per_frame_fps: FPS between current and next frame
     The function also returns the average fps value (filtered with vsync_allowance).
@@ -168,7 +168,7 @@ def get_per_frame_fps_bounded(
         logging.warning("There are no frames reported in the trace")
         return (pd.DataFrame(), 0)
     df_actual_frametimeline = df_actual_frametimeline.sort_values(
-        by=["ts"]
+        by=["ts_ns"]
     ).reset_index(drop=True)
     _update_process_name(df_actual_frametimeline)
 
@@ -183,55 +183,57 @@ def get_per_frame_fps_bounded(
         return (pd.DataFrame(), 0)
 
     # Remove invalid entries and calculate display timestamps
-    df_sf = df_sf[df_sf["dur"] >= 0]
-    df_sf["display_ts"] = df_sf["ts"] + df_sf["dur"]
+    df_sf = df_sf[df_sf["dur_ns"] >= 0]
+    df_sf["display_ts_ns"] = df_sf["ts_ns"] + df_sf["dur_ns"]
 
-    # Filter trace based on ts_start and ts_end
-    if ts_start is not None:
-        df_sf = df_sf[df_sf.display_ts >= ts_start].reset_index(drop=True)
-    if ts_end is not None:
-        df_sf = df_sf[df_sf.display_ts <= ts_end].reset_index(drop=True)
+    # Filter trace based on ts_start_ns and ts_end_ns.
+    if ts_start_ns is not None:
+        df_sf = df_sf[df_sf.display_ts_ns >= ts_start_ns].reset_index(drop=True)
+    if ts_end_ns is not None:
+        df_sf = df_sf[df_sf.display_ts_ns <= ts_end_ns].reset_index(drop=True)
     if df_sf.empty:
         logging.warning("There are no frames reported for the filtered trace.")
         return (pd.DataFrame(), 0)
 
-    # Create a column with next frame's start ts
-    start_ts = list(df_sf["ts"])
-    del start_ts[0]
-    start_ts.append(0)
-    df_sf["next_ts"] = start_ts
+    # Create a column with the next frame's start ts_ns.
+    start_ts_ns = list(df_sf["ts_ns"])
+    del start_ts_ns[0]
+    start_ts_ns.append(0)
+    df_sf["next_ts_ns"] = start_ts_ns
 
     # Is the next frame scheduled in the next vsync_allowance? If not we shouldn't account it for calculating fps
     if vsync_allowance is None:
         df_sf["drop"] = False
     else:
-        filter_fps = df_sf.display_ts < (df_sf.next_ts - vsync_allowance)
+        filter_fps = df_sf.display_ts_ns < (df_sf.next_ts_ns - vsync_allowance)
         df_sf["drop"] = filter_fps
 
     # Calculate diff display times and remove last row that will be invalid
-    diff_displays = list(df_sf["display_ts"].diff().dropna())
+    diff_displays_ns = list(df_sf["display_ts_ns"].diff().dropna())
     df_sf = df_sf.drop(df_sf.tail(1).index).reset_index(drop=True)
-    df_sf["diff_display"] = diff_displays
+    df_sf["diff_display_ns"] = diff_displays_ns
 
     # Remove invalid entries
-    df_sf = df_sf[df_sf["diff_display"] > 0]
+    df_sf = df_sf[df_sf["diff_display_ns"] > 0]
 
     # Calculate FPS for the filtered frames
     filtered_frames = df_sf[df_sf["drop"] == False]
     fps = 0
     if not filtered_frames.empty:
-        total_time = filtered_frames["diff_display"].sum()
+        total_dur_ns = filtered_frames["diff_display_ns"].sum()
         frame_count = filtered_frames.index.size
         if frame_count:
-            fps = 1e9 * frame_count / total_time
+            fps = 1e9 * frame_count / total_dur_ns
     else:
         logging.warning(
             "No frames scheduled within vsync_allowance window, try using a bigger vsync_allowance."
         )
 
-    df_sf["per_frame_fps"] = 1e9 / df_sf["diff_display"]
+    df_sf["per_frame_fps"] = 1e9 / df_sf["diff_display_ns"]
     return (
-        df_sf[["ts", "display_frame_token", "display_ts", "drop", "per_frame_fps"]],
+        df_sf[
+            ["ts_ns", "display_frame_token", "display_ts_ns", "drop", "per_frame_fps"]
+        ],
         fps,
     )
 
@@ -242,8 +244,8 @@ def get_sf_frame_duration_bounded(
     sf_thread_name: str = "surfaceflinger",
     start_slice_str: str = "commit ",
     end_slice_str: str = "composite ",
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the actual duration from the SurfaceFlinger frames reported by the its thread
@@ -254,15 +256,15 @@ def get_sf_frame_duration_bounded(
     :sf_thread_name: The SurfaceFlinger thread name (or just part of the name)
     :start_slice_str: The thread slice name that marks the beginning of the frames on SurfaceFlinger.
     :end_slice_str: The thread slice name that marks the end of the frames on SurfaceFlinger.
-    :ts_start: Optional start timestamp in nanoseconds
-    :ts_end: Optional end timestamp in nanoseconds
+    :ts_start_ns: Optional start timestamp in nanoseconds
+    :ts_end_ns: Optional end timestamp in nanoseconds
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each SurfaceFlinger frame:
       sf_token: frame token
-      sf_ts: the timestamp the frame started on SurfaceFlinger
-      sf_dur: the time it took SurfaceFlinger to prepare the frame
-      sf_end_ts: the timestamp the frame was ready to be displayed
+      sf_ts_ns: the timestamp the frame started on SurfaceFlinger
+      sf_dur_ns: the time it took SurfaceFlinger to prepare the frame
+      sf_end_ts_ns: the timestamp the frame was ready to be displayed
     """
     # Get SurfaceFlinger start and end thread slices for all frames
     df_thread_slices = run_query(
@@ -302,7 +304,7 @@ def get_sf_frame_duration_bounded(
             f"There are no thread slices with the name {end_slice_str} from process {sf_process_name}."
         )
         return pd.DataFrame()
-    df_end_slice["end_ts"] = df_end_slice["ts"] + df_end_slice["dur"]
+    df_end_slice["end_ts_ns"] = df_end_slice["ts_ns"] + df_end_slice["dur_ns"]
 
     # Get SurfaceFlinger token for each slice
     sf_tokens_start = [
@@ -311,14 +313,14 @@ def get_sf_frame_duration_bounded(
     ]
     df_start_slice["sf_token"] = sf_tokens_start
     df_start_slice = df_start_slice.set_index("sf_token", drop=True)
-    df_start_slice = df_start_slice[["ts"]]
+    df_start_slice = df_start_slice[["ts_ns"]]
 
     sf_tokens_end = [
         x.split(end_slice_str)[1].split(" ")[0] for x in list(df_end_slice.slice_name)
     ]
     df_end_slice["sf_token"] = sf_tokens_end
     df_end_slice = df_end_slice.set_index("sf_token", drop=True)
-    df_end_slice = df_end_slice[["end_ts"]]
+    df_end_slice = df_end_slice[["end_ts_ns"]]
 
     # If duplicated tokens, keep only the last reported slice
     df_end_slice = df_end_slice[~(df_end_slice.index.duplicated(keep="last"))]
@@ -326,15 +328,15 @@ def get_sf_frame_duration_bounded(
 
     # Calculate the duration of each SurfaceFlinger frame
     df_sf_duration = pd.concat([df_start_slice, df_end_slice], axis=1).dropna()
-    df_sf_duration["dur"] = df_sf_duration["end_ts"] - df_sf_duration["ts"]
-    if ts_start is not None:
-        df_sf_duration = df_sf_duration[df_sf_duration.ts >= ts_start]
-    if ts_end is not None:
-        df_sf_duration = df_sf_duration[df_sf_duration.end_ts <= ts_end]
+    df_sf_duration["dur_ns"] = df_sf_duration["end_ts_ns"] - df_sf_duration["ts_ns"]
+    if ts_start_ns is not None:
+        df_sf_duration = df_sf_duration[df_sf_duration.ts_ns >= ts_start_ns]
+    if ts_end_ns is not None:
+        df_sf_duration = df_sf_duration[df_sf_duration.end_ts_ns <= ts_end_ns]
 
     df_sf_duration.index = df_sf_duration.index.astype(int)
-    df_sf_duration = df_sf_duration[["ts", "dur", "end_ts"]]
-    df_sf_duration.columns = ["sf_ts", "sf_dur", "sf_end_ts"]
+    df_sf_duration = df_sf_duration[["ts_ns", "dur_ns", "end_ts_ns"]]
+    df_sf_duration.columns = ["sf_ts_ns", "sf_dur_ns", "sf_end_ts_ns"]
 
     return df_sf_duration
 
@@ -343,8 +345,8 @@ def get_app_frame_duration_bounded(
     trace_filename: str,
     app_process_name: str,
     df_actual_frametimeline: pd.DataFrame | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the frame duration from an application reported by FrameTimeline
@@ -353,15 +355,15 @@ def get_app_frame_duration_bounded(
     :app_process_name: The application process name
     :df_actual_frametimeline: The pandas DataFrame returned by actual_frame_timeline query.
                               Will be calculated automatically if not provided.
-    :ts_start: Optional start timestamp in nanoseconds
-    :ts_end: Optional end timestamp in nanoseconds
+    :ts_start_ns: Optional start timestamp in nanoseconds
+    :ts_end_ns: Optional end timestamp in nanoseconds
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each application frame:
       sf_token: frame token
-      app_ts: the timestamp the frame started on the application
-      app_dur: the time it took the application to prepare the frame
-      app_end_ts: the timestamp the frame was ready to be passed from the application to SurfaceFlinger
+      app_ts_ns: the timestamp the frame started on the application
+      app_dur_ns: the time it took the application to prepare the frame
+      app_end_ts_ns: the timestamp the frame was ready to be passed from the application to SurfaceFlinger
     """
     if df_actual_frametimeline is None:
         df = run_query(
@@ -372,7 +374,7 @@ def get_app_frame_duration_bounded(
     if df.empty:
         logging.warning("There are no frames reported in the trace")
         return pd.DataFrame()
-    df = df.sort_values(by=["ts"]).reset_index(drop=True)
+    df = df.sort_values(by=["ts_ns"]).reset_index(drop=True)
     _update_process_name(df)
 
     # Get frames from the application
@@ -387,19 +389,19 @@ def get_app_frame_duration_bounded(
     df_app_duration.index.name = "sf_token"
 
     # Calculate and keep only the necessary info
-    df_app_duration["end_ts"] = df_app_duration["ts"] + df_app_duration["dur"]
-    if ts_start is not None:
-        df_app_duration = df_app_duration[df_app_duration.ts >= ts_start]
-    if ts_end is not None:
-        df_app_duration = df_app_duration[df_app_duration.end_ts <= ts_end]
+    df_app_duration["end_ts_ns"] = df_app_duration["ts_ns"] + df_app_duration["dur_ns"]
+    if ts_start_ns is not None:
+        df_app_duration = df_app_duration[df_app_duration.ts_ns >= ts_start_ns]
+    if ts_end_ns is not None:
+        df_app_duration = df_app_duration[df_app_duration.end_ts_ns <= ts_end_ns]
 
     df_app_duration = df_app_duration.drop_duplicates("slice_name", keep="last")
     # Don't include dropped or invalid frames
     df_app_duration = df_app_duration[df_app_duration.jank_type != "Dropped Frame"]
-    df_app_duration = df_app_duration[df_app_duration.dur > 0]
+    df_app_duration = df_app_duration[df_app_duration.dur_ns > 0]
 
-    df_app_duration = df_app_duration[["ts", "dur", "end_ts"]]
-    df_app_duration.columns = ["app_ts", "app_dur", "app_end_ts"]
+    df_app_duration = df_app_duration[["ts_ns", "dur_ns", "end_ts_ns"]]
+    df_app_duration.columns = ["app_ts_ns", "app_dur_ns", "app_end_ts_ns"]
 
     return df_app_duration
 
@@ -446,8 +448,8 @@ def get_total_frame_duration_bounded(
     end_slice_str: str = "composite ",
     df_app_duration: pd.DataFrame | None = None,
     df_sf_duration: pd.DataFrame | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get the total frame duration
@@ -462,27 +464,27 @@ def get_total_frame_duration_bounded(
     :end_slice_str: The thread slice name that marks the end of the frames on SurfaceFlinger.
     :df_app_duration: The pandas DataFrame returned by get_app_frame_duration. Will be calculated automatically if not provided.
     :df_sf_duration: The pandas DataFrame returned by get_sf_frame_duration. Will be calculated automatically if not provided.
-    :ts_start: Optional start timestamp in nanoseconds
-    :ts_end: Optional end timestamp in nanoseconds
+    :ts_start_ns: Optional start timestamp in nanoseconds
+    :ts_end_ns: Optional end timestamp in nanoseconds
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each application frame:
       sf_token: frame token
-      app_ts: the timestamp the frame started on the application
-      app_dur: the time it took the application to prepare the frame
-      app_end_ts: the timestamp the frame was ready to be passed from the application to SurfaceFlinger
-      sf_ts: the timestamp the frame started on SurfaceFlinger
-      sf_dur: the time it took SurfaceFlinger to prepare the frame
-      sf_end_ts: the timestamp the frame was ready to be displayed
-      total_dur: the total duration of the frame
+      app_ts_ns: the timestamp the frame started on the application
+      app_dur_ns: the time it took the application to prepare the frame
+      app_end_ts_ns: the timestamp the frame was ready to be passed from the application to SurfaceFlinger
+      sf_ts_ns: the timestamp the frame started on SurfaceFlinger
+      sf_dur_ns: the time it took SurfaceFlinger to prepare the frame
+      sf_end_ts_ns: the timestamp the frame was ready to be displayed
+      total_dur_ns: the total duration of the frame
     """
     if df_app_duration is None:
         df_app_duration = get_app_frame_duration_bounded(
             trace_filename,
             app_process_name,
             df_actual_frametimeline,
-            ts_start,
-            ts_end,
+            ts_start_ns,
+            ts_end_ns,
             trace_processor=trace_processor,
         )
     if df_app_duration.empty:
@@ -495,8 +497,8 @@ def get_total_frame_duration_bounded(
             sf_thread_name,
             start_slice_str,
             end_slice_str,
-            ts_start,
-            ts_end,
+            ts_start_ns,
+            ts_end_ns,
             trace_processor=trace_processor,
         )
     if df_sf_duration.empty:
@@ -509,8 +511,8 @@ def get_total_frame_duration_bounded(
     df_frame_duration = pd.concat([df_app_duration, df_sf_duration], axis=1).dropna()
     if df_frame_duration.empty:
         return pd.DataFrame()
-    df_frame_duration["total_dur"] = (
-        df_frame_duration["sf_end_ts"] - df_frame_duration["app_ts"]
+    df_frame_duration["total_dur_ns"] = (
+        df_frame_duration["sf_end_ts_ns"] - df_frame_duration["app_ts_ns"]
     )
 
     return df_frame_duration
@@ -519,8 +521,8 @@ def get_total_frame_duration_bounded(
 def get_per_frame_metrics_bounded(
     trace_filename: str,
     df_actual_frametimeline: pd.DataFrame | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     trace_processor: TraceProcessor | None = None,
 ) -> pd.DataFrame:
     """Get per frame metrics
@@ -529,23 +531,23 @@ def get_per_frame_metrics_bounded(
                      atrace_categories: "view" enabled.
     :df_actual_frametimeline: The pandas DataFrame returned by actual_frame_timeline query.
                               Will be calculated automatically if not provided.
-    :ts_start: Optional start timestamp in nanoseconds
-    :ts_end: Optional end timestamp in nanoseconds
+    :ts_start_ns: Optional start timestamp in nanoseconds
+    :ts_end_ns: Optional end timestamp in nanoseconds
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
 
     This function returns a pandas dataframe with the following info for each frame:
       frame_id: Frame id
       display_frame_token: SurfaceFlinger related frame id
-      ts: Timestamp that the actual frame timeline slice starts
-      dur: Duration of the actual frame timeline slice
-      cpu_dur: Duration of frame spent on cpu work
-      rest_dur: Duration of frame spent on no-cpu work
-      app_vsync_delay: Difference between actual frame timeline slice and Choreographer#doFrame
-      overrun: Difference between expected and actual frame timeline slices
-      ui_time: How much time did the frame's Choreographer callbacks take
-      do_frame_dur: Duration of Choreographer#doFrame slice
-      draw_frame_dur: Duration of DrawFrame slice. Summed duration of all DrawFrame slices, if more than one.
-      cpu_time: CPU time across the UI Thread + RenderThread (sum of the two previous values)
+      ts_ns: Timestamp that the actual frame timeline slice starts
+      dur_ns: Duration of the actual frame timeline slice
+      cpu_dur_ns: Duration of frame spent on cpu work
+      rest_dur_ns: Duration of frame spent on no-cpu work
+      app_vsync_delay_ns: Difference between actual frame timeline slice and Choreographer#doFrame
+      overrun_ns: Difference between expected and actual frame timeline slices
+      ui_time_ns: How much time did the frame's Choreographer callbacks take
+      do_frame_dur_ns: Duration of Choreographer#doFrame slice
+      draw_frame_dur_ns: Duration of DrawFrame slice. Summed duration of all DrawFrame slices, if more than one.
+      cpu_time_ns: CPU time across the UI Thread + RenderThread (sum of the two previous values)
       was_jank: Was frame janky
       was_slow_frame: CPU time of the frame took over 20ms
       was_big_jank: CPU time of the frame took over 50ms
@@ -576,26 +578,35 @@ def get_per_frame_metrics_bounded(
         logging.warning("There are no frames reported in the trace")
         return pd.DataFrame()
     df_actual_frametimeline = df_actual_frametimeline.sort_values(
-        by=["ts"]
+        by=["ts_ns"]
     ).reset_index(drop=True)
     _update_process_name(df_actual_frametimeline)
 
-    # Get cpu_ts_end: ts when cpu work is done for each frame
+    # Get cpu_ts_end_ns: ts_ns when CPU work is done for each frame.
     df_frame_slices = df_frame_slices.drop_duplicates(subset="frame_id", keep="last")[
         ["frame_id", "draw_frame_id"]
     ]
     df_frame_slices = df_frame_slices.merge(
-        df_slices[["ts", "dur", "slice_id"]],
+        df_slices[["ts_ns", "dur_ns", "slice_id"]],
         how="inner",
         left_on="draw_frame_id",
         right_on="slice_id",
     )
-    df_frame_slices["cpu_ts_end"] = df_frame_slices["ts"] + df_frame_slices["dur"]
-    df_frame_slices = df_frame_slices[["frame_id", "cpu_ts_end"]]
+    df_frame_slices["cpu_ts_end_ns"] = (
+        df_frame_slices["ts_ns"] + df_frame_slices["dur_ns"]
+    )
+    df_frame_slices = df_frame_slices[["frame_id", "cpu_ts_end_ns"]]
 
     # Merge all useful info together
     df_actual_frametimeline = df_actual_frametimeline[
-        ["ts", "dur", "slice_name", "display_frame_token", "process_name", "jank_type"]
+        [
+            "ts_ns",
+            "dur_ns",
+            "slice_name",
+            "display_frame_token",
+            "process_name",
+            "jank_type",
+        ]
     ]
     df_frame_metrics = df_frame_metrics.merge(
         df_actual_frametimeline, how="inner", left_on="frame_id", right_on="slice_name"
@@ -605,38 +616,38 @@ def get_per_frame_metrics_bounded(
         df_frame_slices, how="inner", on="frame_id"
     )
 
-    # Filter based on ts_start and ts_end
-    if ts_start is not None:
-        df_frame_metrics = df_frame_metrics[df_frame_metrics.ts >= ts_start]
-    if ts_end is not None:
+    # Filter based on ts_start_ns and ts_end_ns.
+    if ts_start_ns is not None:
+        df_frame_metrics = df_frame_metrics[df_frame_metrics.ts_ns >= ts_start_ns]
+    if ts_end_ns is not None:
         df_frame_metrics = df_frame_metrics.assign(
-            ts_end=df_frame_metrics.ts + df_frame_metrics.dur
+            ts_end_ns=df_frame_metrics.ts_ns + df_frame_metrics.dur_ns
         )
-        df_frame_metrics = df_frame_metrics[df_frame_metrics.ts_end <= ts_end]
-        del df_frame_metrics["ts_end"]
+        df_frame_metrics = df_frame_metrics[df_frame_metrics.ts_end_ns <= ts_end_ns]
+        del df_frame_metrics["ts_end_ns"]
 
-    df_frame_metrics["cpu_dur"] = df_frame_metrics["cpu_ts_end"] - (
-        df_frame_metrics["ts"] - df_frame_metrics["app_vsync_delay"]
+    df_frame_metrics["cpu_dur_ns"] = df_frame_metrics["cpu_ts_end_ns"] - (
+        df_frame_metrics["ts_ns"] - df_frame_metrics["app_vsync_delay_ns"]
     )
-    df_frame_metrics["rest_dur"] = (
-        df_frame_metrics["dur"]
-        + df_frame_metrics["app_vsync_delay"]
-        - df_frame_metrics["cpu_dur"]
+    df_frame_metrics["rest_dur_ns"] = (
+        df_frame_metrics["dur_ns"]
+        + df_frame_metrics["app_vsync_delay_ns"]
+        - df_frame_metrics["cpu_dur_ns"]
     )
     df_frame_metrics = df_frame_metrics[
         [
             "frame_id",
             "display_frame_token",
-            "ts",
-            "dur",
-            "cpu_dur",
-            "rest_dur",
-            "app_vsync_delay",
-            "overrun",
-            "ui_time",
-            "do_frame_dur",
-            "draw_frame_dur",
-            "cpu_time",
+            "ts_ns",
+            "dur_ns",
+            "cpu_dur_ns",
+            "rest_dur_ns",
+            "app_vsync_delay_ns",
+            "overrun_ns",
+            "ui_time_ns",
+            "do_frame_dur_ns",
+            "draw_frame_dur_ns",
+            "cpu_time_ns",
             "was_jank",
             "was_slow_frame",
             "was_big_jank",
@@ -645,7 +656,7 @@ def get_per_frame_metrics_bounded(
             "process_name",
         ]
     ]
-    df_frame_metrics.loc[df_frame_metrics.rest_dur < 0, "rest_dur"] = 0
+    df_frame_metrics.loc[df_frame_metrics.rest_dur_ns < 0, "rest_dur_ns"] = 0
     jank_cols = ["was_jank", "was_slow_frame", "was_big_jank", "was_huge_jank"]
     df_frame_metrics[jank_cols] = df_frame_metrics[jank_cols].fillna("0")
     df_frame_metrics[

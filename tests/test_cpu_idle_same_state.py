@@ -20,7 +20,7 @@ def _make_cpuidle_df(values, ts_step=1_000_000):
     """Build a minimal cpu_idle DataFrame for a single CPU."""
     return pd.DataFrame(
         {
-            "ts": [i * ts_step for i in range(len(values))],
+            "ts_ns": [i * ts_step for i in range(len(values))],
             "name": "cpuidle",
             "cpu": 0,
             "value": values,
@@ -36,7 +36,7 @@ class TestCpuIdleSameStateTransitions:
         # idle -> wake -> wake (duplicate) -> idle -> wake
         df = _make_cpuidle_df([C1, WAKE, WAKE, C1, WAKE])
         result = _compute_cluster_utilisation(
-            df, CLUSTER_MAP, ts_start=None, ts_end=None, use_sched=False
+            df, CLUSTER_MAP, ts_start_ns=None, ts_end_ns=None, use_sched=False
         )
         assert (result.active_cores <= 1).all(), (
             "active_cores exceeded 1 due to duplicate BACK_FROM_IDLE event"
@@ -48,7 +48,7 @@ class TestCpuIdleSameStateTransitions:
         # wake -> idle(C1) -> idle(C1 again) -> wake
         df = _make_cpuidle_df([WAKE, C1, C1, WAKE])
         result = _compute_cluster_utilisation(
-            df, CLUSTER_MAP, ts_start=None, ts_end=None, use_sched=False
+            df, CLUSTER_MAP, ts_start_ns=None, ts_end_ns=None, use_sched=False
         )
         assert (result.active_cores <= 1).all()
         assert (result.active_cores >= 0).all()
@@ -58,7 +58,7 @@ class TestCpuIdleSameStateTransitions:
         df = _make_cpuidle_df([C1, WAKE, WAKE, C1])
         with caplog.at_level(logging.WARNING):
             _compute_cluster_utilisation(
-                df, CLUSTER_MAP, ts_start=None, ts_end=None, use_sched=False
+                df, CLUSTER_MAP, ts_start_ns=None, ts_end_ns=None, use_sched=False
             )
         assert any(
             "Active-to-active cpu_idle transition" in msg for msg in caplog.messages
@@ -69,7 +69,7 @@ class TestCpuIdleSameStateTransitions:
         df = _make_cpuidle_df([WAKE, C1, C1, WAKE])
         with caplog.at_level(logging.WARNING):
             _compute_cluster_utilisation(
-                df, CLUSTER_MAP, ts_start=None, ts_end=None, use_sched=False
+                df, CLUSTER_MAP, ts_start_ns=None, ts_end_ns=None, use_sched=False
             )
         assert any(
             "Same idle-state cpu_idle transition" in msg for msg in caplog.messages
@@ -80,7 +80,7 @@ class TestCpuIdleSameStateTransitions:
         df = _make_cpuidle_df([C1, WAKE, C1, WAKE])
         with caplog.at_level(logging.WARNING):
             _compute_cluster_utilisation(
-                df, CLUSTER_MAP, ts_start=None, ts_end=None, use_sched=False
+                df, CLUSTER_MAP, ts_start_ns=None, ts_end_ns=None, use_sched=False
             )
         assert not any(
             "same" in msg.lower() or "Active-to-active" in msg
@@ -95,7 +95,7 @@ class TestCpuIdleUtilisationValues:
         """Single idle/wake cycle: starts idle, wakes, idles, wakes."""
         df = _make_cpuidle_df([C1, WAKE, C1, WAKE])
         result = _compute_cluster_utilisation(
-            df, CLUSTER_MAP, ts_start=None, ts_end=None, use_sched=False
+            df, CLUSTER_MAP, ts_start_ns=None, ts_end_ns=None, use_sched=False
         )
         cores = result.active_cores.tolist()
         # starts idle(0), wakes(1), idles(0), wakes(1)
@@ -107,7 +107,7 @@ class TestCpuIdleUtilisationValues:
         # wake -> C1 -> C2 -> wake
         df = _make_cpuidle_df([WAKE, C1, C2, WAKE])
         result = _compute_cluster_utilisation(
-            df, CLUSTER_MAP, ts_start=None, ts_end=None, use_sched=False
+            df, CLUSTER_MAP, ts_start_ns=None, ts_end_ns=None, use_sched=False
         )
         cores = result.active_cores.tolist()
         # starts active(1), idles(0), stays idle(0), wakes(1)

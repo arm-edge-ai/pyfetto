@@ -20,8 +20,8 @@ def _make_thread_df():
     """Minimal thread activity: one thread slice on CPU 0, 100-200 ns."""
     return pd.DataFrame(
         {
-            "ts": [100],
-            "ts_end": [200],
+            "ts_ns": [100],
+            "ts_end_ns": [200],
             "cpu": [0],
             "process_name": ["app"],
             "thread_name": ["main"],
@@ -36,7 +36,7 @@ def _make_freq_khz_df_with_duplicates():
     """Frequency data for CPU 0 with a duplicate timestamp at ts=50."""
     return pd.DataFrame(
         {
-            "ts": [50, 50, 150],
+            "ts_ns": [50, 50, 150],
             "cpu": [0, 0, 0],
             "freq_khz": [1200000, 1800000, 1800000],
         }
@@ -55,8 +55,8 @@ def test_duplicate_freq_timestamps_does_not_crash():
         raw_freq_khz=raw_freq_khz,
         cluster_map=cluster_map,
         present_cpus=[0],
-        ts_start=0,
-        ts_end=300,
+        ts_start_ns=0,
+        ts_end_ns=300,
     )
 
     assert isinstance(result, pd.DataFrame)

@@ -34,9 +34,7 @@ def build_trace_single_dfs(
     Experimental version: return 3 single DataFrames instead of dicts.
     """
     cpuidle_df = trace_df[trace_df["name"] == "cpuidle"].reset_index(drop=True)
-    cpufreq_khz_df = trace_df[trace_df["name"] == "cpufreq_khz"].reset_index(
-        drop=True
-    )
+    cpufreq_khz_df = trace_df[trace_df["name"] == "cpufreq_khz"].reset_index(drop=True)
     suspend_df = trace_df[trace_df["name"] == "suspend"].reset_index(drop=True)
 
     return cpuidle_df, cpufreq_khz_df, suspend_df
@@ -47,65 +45,69 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     cpuidle_cpu: pd.DataFrame | None,
     cpufreq_khz_cpu: pd.DataFrame | None,
     suspend_cpu: pd.DataFrame | None,
-    trace_first_ts: int,
-    trace_last_ts: int,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    trace_first_ts_ns: int,
+    trace_last_ts_ns: int,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """
     UPDATED version of calculate_idle_and_freq_residency_activity_for_cpu_bounded.
 
     Inputs are already filtered per CPU and per event type, each containing:
-      ts, name, cpu, value
+      ts_ns, name, cpu, value
 
     Each row of the dataframe contains the following information:
-      ts: int - the timestamp of the activity (measured in nanoseconds)
+      ts_ns: int - the timestamp of the activity (measured in nanoseconds)
       name:  "cpuidle"/"cpufreq_khz" - indicates if this event was a change in frequency or idle state
       cpu: int - which CPU id this event relates to.
       value: float - the value of the frequency (in kHz for "cpufreq_khz" rows) or the idle state, -1.0 means unknown frequency.
-      dur_s: float - the period of time (in nanoseconds) the event was in this frequency or idle state
+      dur_ns: int - the duration (in nanoseconds) the event was in this frequency or idle state
     """
 
     def _preprocess_keep(
-        df: pd.DataFrame | None, ts_start_: int | None, ts_end_: int | None
+        df: pd.DataFrame | None,
+        ts_start_ns_: int | None,
+        ts_end_ns_: int | None,
     ) -> pd.DataFrame:
         if df is None or df.empty:
-            return pd.DataFrame(columns=["ts", "name", "cpu", "value", "keep_this_row"])
+            return pd.DataFrame(
+                columns=["ts_ns", "name", "cpu", "value", "keep_this_row"]
+            )
 
-        df = df[["ts", "name", "cpu", "value"]].copy()
+        df = df[["ts_ns", "name", "cpu", "value"]].copy()
 
-        ts_arr = df["ts"].to_numpy(dtype=np.int64)
+        ts_ns_arr = df["ts_ns"].to_numpy(dtype=np.int64)
 
-        # create NumPy array of durations in order to calculate each row's end ts
-        dur = np.empty_like(ts_arr)
-        if len(ts_arr) > 1:
-            dur[:-1] = ts_arr[1:] - ts_arr[:-1]
-        dur[-1] = 0
+        # Create NumPy array of dur_ns values in order to calculate each row's end ts_ns.
+        dur_ns = np.empty_like(ts_ns_arr)
+        if len(ts_ns_arr) > 1:
+            dur_ns[:-1] = ts_ns_arr[1:] - ts_ns_arr[:-1]
+        dur_ns[-1] = 0
 
-        # create NumPy array of ts end times
-        ts_end_arr = ts_arr + dur
+        # Create NumPy array of ts_end_ns values.
+        ts_end_ns_arr = ts_ns_arr + dur_ns
         # create NumPy array Boolean mask with all True values
         keep_col = np.ones(len(df), dtype=bool)
 
-        if ts_start_ is not None:
-            # keep_col value for each row remains True unless ts_start is after current row's end ts
-            keep_col &= ts_end_arr >= ts_start_
-            if ts_arr[-1] < ts_start_:
+        if ts_start_ns_ is not None:
+            # keep_col remains True unless ts_start_ns_ is after the current row's ts_end_ns.
+            keep_col &= ts_end_ns_arr >= ts_start_ns_
+            if ts_ns_arr[-1] < ts_start_ns_:
                 keep_col[-1] = True
 
-        if ts_end_ is not None:
-            # keep_col value for each row remains True (if it currently is) unless ts_end_ is before the current row's ts
-            keep_col &= ts_arr <= ts_end_
+        if ts_end_ns_ is not None:
+            # keep_col remains True (if it currently is) unless ts_end_ns_ is before the current row's ts_ns.
+            keep_col &= ts_ns_arr <= ts_end_ns_
 
         df["keep_this_row"] = keep_col
         return df
 
     # Preprocess each stream
-    cpuidle_cpu = _preprocess_keep(cpuidle_cpu, ts_start, ts_end)
-    cpufreq_khz_cpu = _preprocess_keep(cpufreq_khz_cpu, ts_start, ts_end)
-    suspend_cpu = _preprocess_keep(suspend_cpu, ts_start, ts_end)
+    cpuidle_cpu = _preprocess_keep(cpuidle_cpu, ts_start_ns, ts_end_ns)
+    cpufreq_khz_cpu = _preprocess_keep(cpufreq_khz_cpu, ts_start_ns, ts_end_ns)
+    suspend_cpu = _preprocess_keep(suspend_cpu, ts_start_ns, ts_end_ns)
 
-    # Combine and sort by ts
+    # Combine and sort by ts_ns
     df_list = [cpufreq_khz_cpu, cpuidle_cpu, suspend_cpu]
 
     df_list = [df for df in df_list if df is not None and not df.empty]
@@ -115,19 +117,19 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         return pd.DataFrame()
 
     activity_df = pd.concat(df_list, ignore_index=True)
-    activity_df.sort_values("ts", inplace=True, ignore_index=True)
+    activity_df.sort_values("ts_ns", inplace=True, ignore_index=True)
 
     # Move to numpy for fast state-machine processing
     keep = activity_df["keep_this_row"].to_numpy(dtype=bool, copy=True)
     name = activity_df["name"].to_numpy(dtype=object, copy=True)
     value = activity_df["value"].to_numpy(dtype=float, copy=True)
-    ts = activity_df["ts"].to_numpy(dtype=np.int64)
+    ts_ns = activity_df["ts_ns"].to_numpy(dtype=np.int64)
 
     freq_keep_mask = keep & (name == "cpufreq_khz")
     idle_keep_mask = keep & (name == "cpuidle")
 
     if not np.any(freq_keep_mask):
-        if ts_start is None and ts_end is None:
+        if ts_start_ns is None and ts_end_ns is None:
             logging.warning("This trace has no frequency info for CPU%s.", cpu_id)
         else:
             logging.warning(
@@ -137,7 +139,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
 
     skip_idle = False
     if not np.any(idle_keep_mask):
-        if ts_start is None and ts_end is None:
+        if ts_start_ns is None and ts_end_ns is None:
             logging.warning("This trace has no idle info for CPU%s.", cpu_id)
         else:
             logging.warning("This filtered trace has no idle info for CPU%s.", cpu_id)
@@ -152,15 +154,15 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     if not skip_idle:
         first_idle_index = int(np.flatnonzero(idle_keep_mask)[0])
 
-        real_ts_start = trace_first_ts if ts_start is None else ts_start
-        real_ts_end = trace_last_ts if ts_end is None else ts_end
+        real_ts_start = trace_first_ts_ns if ts_start_ns is None else ts_start_ns
+        real_ts_end = trace_last_ts_ns if ts_end_ns is None else ts_end_ns
         trace_dur = real_ts_end - real_ts_start if real_ts_end > real_ts_start else 0
 
         first_idle_state = value[first_idle_index]
         missing_idle_perc = 0.0
         if trace_dur > 0:
             missing_idle_perc = (
-                (ts[first_idle_index] - real_ts_start) / trace_dur * 100.0
+                (ts_ns[first_idle_index] - real_ts_start) / trace_dur * 100.0
             )
 
         if first_idle_state == BACK_FROM_IDLE_VALUE:
@@ -181,21 +183,21 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     else:
         first_index = first_freq_index
 
-    # If first event appears after ts_start, insert unknown frequency at ts_start
-    if ts_start is not None and len(ts) > 0 and ts[0] > ts_start:
+    # If first event appears after ts_start_ns, insert unknown frequency at ts_start_ns
+    if ts_start_ns is not None and len(ts_ns) > 0 and ts_ns[0] > ts_start_ns:
         activity_df.loc[len(activity_df)] = [
-            ts_start,
+            ts_start_ns,
             "cpufreq_khz",
             cpu_id,
             UNKNOWN_FREQ_VALUE,
             True,
         ]
-        activity_df.sort_values("ts", inplace=True, ignore_index=True)
+        activity_df.sort_values("ts_ns", inplace=True, ignore_index=True)
 
         keep = activity_df["keep_this_row"].to_numpy(dtype=bool, copy=True)
         name = activity_df["name"].to_numpy(dtype=object, copy=True)
         value = activity_df["value"].to_numpy(dtype=float, copy=True)
-        ts = activity_df["ts"].to_numpy(dtype=np.int64)
+        ts_ns = activity_df["ts_ns"].to_numpy(dtype=np.int64)
 
         freq_keep_mask = keep & (name == "cpufreq_khz")
         first_freq_index = int(np.flatnonzero(freq_keep_mask)[0])
@@ -211,7 +213,7 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
     last_seen_freq: float | None = None
 
     # State-machine over events (fast: numpy arrays, no df.loc/df.at)
-    for i in range(first_index, len(ts)):
+    for i in range(first_index, len(ts_ns)):
         if name[i] == "cpufreq_khz":
             last_seen_freq = float(value[i])
             if currently_idle:
@@ -253,17 +255,17 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
             cpu_id,
         )
 
-    if ts_end is None:
-        ts_end = int(ts[-1]) if len(ts) else None
+    if ts_end_ns is None:
+        ts_end_ns = int(ts_ns[-1]) if len(ts_ns) else None
 
-    # Adjust any rows before ts_start
-    kept_ts = ts[keep]
-    if ts_start is not None and len(kept_ts) > 0:
-        kept_ts[kept_ts < ts_start] = ts_start
+    # Adjust any rows before ts_start_ns
+    kept_ts_ns = ts_ns[keep]
+    if ts_start_ns is not None and len(kept_ts_ns) > 0:
+        kept_ts_ns[kept_ts_ns < ts_start_ns] = ts_start_ns
 
     output_activity_df = pd.DataFrame(
         {
-            "ts": kept_ts,
+            "ts_ns": kept_ts_ns,
             "name": name[keep],
             "cpu": cpu_id,
             "value": value[keep],
@@ -274,20 +276,20 @@ def calculate_idle_and_freq_residency_activity_for_cpu_bounded(
         return output_activity_df
 
     # Compute duration to next row
-    dur = np.empty_like(kept_ts)
-    if len(kept_ts) > 1:
-        dur[:-1] = kept_ts[1:] - kept_ts[:-1]
+    dur_ns = np.empty_like(kept_ts_ns)
+    if len(kept_ts_ns) > 1:
+        dur_ns[:-1] = kept_ts_ns[1:] - kept_ts_ns[:-1]
     else:
-        dur[-1] = 0
+        dur_ns[-1] = 0
 
-    # Adjust last duration using ts_end (matches original behaviour)
-    if ts_end is not None and len(kept_ts) > 0:
-        dur[-1] = int(ts_end) - kept_ts[-1]
+    # Adjust last duration using ts_end_ns (matches original behaviour)
+    if ts_end_ns is not None and len(kept_ts_ns) > 0:
+        dur_ns[-1] = int(ts_end_ns) - kept_ts_ns[-1]
 
-    output_activity_df["dur"] = dur
-    output_activity_df = output_activity_df[output_activity_df["dur"] > 0].reset_index(
-        drop=True
-    )
+    output_activity_df["dur_ns"] = dur_ns
+    output_activity_df = output_activity_df[
+        output_activity_df["dur_ns"] > 0
+    ].reset_index(drop=True)
 
     return output_activity_df
 
@@ -296,24 +298,23 @@ def get_activity_breakdown(activity_df: pd.DataFrame) -> pd.DataFrame:
     """Pass the activity dataframe returned by
       calculate_idle_and_freq_residency_activity_for_cpu_bounded.
 
-    This will return the breakdown of how much time was spent at each frequency and idle state.
+    This will return the breakdown of the duration spent at each frequency and idle state.
 
     Each row of the dataframe contains the following information:
       cpu: int - CPU id
       name: "cpufreq_khz"/"cpuidle" - identifies if this information is about frequency or idle
       value: float - the value of the frequency or the idle state
-      dur_s: float - the period of time (in seconds) the trace spent in this frequency or idle state
+      dur_ns: float - the duration (in nanoseconds) the trace spent in this frequency or idle state
     """
     if len(activity_df) == 0:
         return pd.DataFrame()
 
     df = (
-        activity_df[["name", "value", "dur", "cpu"]]
+        activity_df[["name", "value", "dur_ns", "cpu"]]
         .groupby(["cpu", "name", "value"], as_index=False)
         .sum()
     )
 
-    df["dur_s"] = df.pop("dur") / 1e9
     # df["cpu_ID"] = df["cpu"].astype(int)
     df["cpu_id"] = df.pop("cpu")
 
@@ -327,14 +328,14 @@ def prepare_activity_breakdown_for_cores(
     """Pivot and normalise a per-CPU breakdown into a wide, percentage-based
     DataFrame suitable for OPP-residency visualisation.
 
-    activity_breakdown: DataFrame with columns [cpu_id, name, value, dur_s]
+    activity_breakdown: DataFrame with columns [cpu_id, name, value, dur_ns]
     cluster_map: e.g. {"Cortex-A55": [0,1,2,3], "Cortex-A78": [4,5], "Cortex-X1": [6,7]}
 
     Returns:
         DataFrame with:
           - index = state (freq or idle state)
           - columns = MultiIndex (cluster, CPUx or type)
-          - values = percentage of total time per state per CPU column
+          - values = percentage of total duration per state per CPU column
             (each CPU column sums to ~100 across all rows)
     """
     # Early exit
@@ -378,7 +379,7 @@ def prepare_activity_breakdown_for_cores(
     match_cols = ["cluster", "cpu_id", "name", "state"]
     if activity_breakdown.duplicated(subset=match_cols).any():
         activity_breakdown = activity_breakdown.groupby(match_cols, as_index=False)[
-            "dur_s"
+            "dur_ns"
         ].sum()
 
     def build_pivot_table_by_type(
@@ -393,11 +394,11 @@ def prepare_activity_breakdown_for_cores(
         if activity_by_type.empty:
             return None
 
-        # Pivot to wide: row index is 'state', multi-index columns are 'cluster' and 'cpu_id', values=dur_s - type_activity_by_cpu
+        # Pivot to wide: row index is 'state', multi-index columns are 'cluster' and 'cpu_id', values=dur_ns - type_activity_by_cpu
         type_activity_by_cpu = activity_by_type.pivot_table(
             index="state",
             columns=["cluster", "cpu_id"],
-            values="dur_s",
+            values="dur_ns",
             fill_value=0.0,
             aggfunc="sum",
         )
@@ -464,16 +465,16 @@ def get_per_cluster_idle_and_frequency_breakdown_bounded(
       - cpu_id (int)
       - name ("cpufreq_khz"/"cpuidle")
       - value (float)
-      - dur_s (float)
+      - dur_ns (float)
 
     Output:
       - name
       - value
-      - dur_s  (sum across all cores in the cluster)
+      - dur_ns  (sum across all cores in the cluster)
       - cpu_id (cluster label, e.g. "0-3")
     """
     if breakdown_df is None or breakdown_df.empty:
-        return pd.DataFrame(columns=["name", "value", "dur_s", "cpu_id"])
+        return pd.DataFrame(columns=["name", "value", "dur_ns", "cpu_id"])
 
     # Build cpu -> cluster_label mapping like {0: "0-3", 1: "0-3", ...}
     cpu_to_cluster = {}
@@ -498,11 +499,11 @@ def get_per_cluster_idle_and_frequency_breakdown_bounded(
     df = df.dropna(subset=["cpu_id"])
 
     # Aggregate across CPUs within each cluster for each (name, value)
-    result = df.groupby(["cpu_id", "name", "value"], as_index=False)["dur_s"].sum()
+    result = df.groupby(["cpu_id", "name", "value"], as_index=False)["dur_ns"].sum()
 
     # Order and sort
     result = (
-        result[["name", "value", "dur_s", "cpu_id"]]
+        result[["name", "value", "dur_ns", "cpu_id"]]
         .sort_values(by=["cpu_id", "name", "value"])
         .reset_index(drop=True)
     )
@@ -537,19 +538,19 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
     It returns a DataFrame with the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
-        dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
-        dur_s_diff: float - the difference in the period of time (in seconds) spent by both traces in this
-            frequency or idle state. The difference is calculated: dur_s[`trace_A_name`] - dur_s[`trace_B_name`].
+        dur_ns[`trace_A_name`]: float - the duration (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the duration (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the duration (in nanoseconds) spent by both traces in this
+            frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
         cpu_id: int - the id of the cpu
     """
 
-    DUR_S = "dur_s"
+    DUR_NS = "dur_ns"
     JOIN_ON = ["cpu_id", "name", "value"]
 
     # Enforce only the columns we need to avoid
-    breakdown_A = breakdown_A[JOIN_ON + [DUR_S]]
-    breakdown_B = breakdown_B[JOIN_ON + [DUR_S]]
+    breakdown_A = breakdown_A[JOIN_ON + [DUR_NS]]
+    breakdown_B = breakdown_B[JOIN_ON + [DUR_NS]]
 
     # Outer join so that states present in only one trace still appear
     comparison = pd.merge(
@@ -561,18 +562,18 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
     )
 
     # Fill missing durations with 0 so diff works properly
-    comparison[[f"{DUR_S}{trace_A_name}", f"{DUR_S}{trace_B_name}"]] = comparison[
-        [f"{DUR_S}{trace_A_name}", f"{DUR_S}{trace_B_name}"]
+    comparison[[f"{DUR_NS}{trace_A_name}", f"{DUR_NS}{trace_B_name}"]] = comparison[
+        [f"{DUR_NS}{trace_A_name}", f"{DUR_NS}{trace_B_name}"]
     ].fillna(0.0)
 
-    comparison[f"{DUR_S}_diff"] = (
-        comparison[f"{DUR_S}{trace_A_name}"] - comparison[f"{DUR_S}{trace_B_name}"]
+    comparison[f"{DUR_NS}_diff"] = (
+        comparison[f"{DUR_NS}{trace_A_name}"] - comparison[f"{DUR_NS}{trace_B_name}"]
     ).astype(float)
 
     if sort:
         sort_trace = trace_A_name if sort_using_A else trace_B_name
         comparison = comparison.sort_values(
-            by=["cpu_id", f"{DUR_S}{sort_trace}"],
+            by=["cpu_id", f"{DUR_NS}{sort_trace}"],
             ascending=[True, False],
             kind="mergesort",
             ignore_index=True,
@@ -584,21 +585,21 @@ def calculate_comparison_for_idle_and_frequency_breakdown_bounded(
 def _compute_per_cpu_breakdown(
     trace_df: pd.DataFrame,
     cpus_present: list[int],
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Compute per-CPU idle and frequency breakdown from trace data.
 
     :trace_df: Trace DataFrame, optionally with initial-state rows appended.
     :cpus_present: List of present CPU IDs.
-    :ts_start: Start timestamp in nanoseconds.
-    :ts_end: End timestamp in nanoseconds.
+    :ts_start_ns: Start timestamp in nanoseconds.
+    :ts_end_ns: End timestamp in nanoseconds.
     """
     cpu_activity_dfs = []
 
     cpuidle_df, cpufreq_khz_df, suspend_df = build_trace_single_dfs(trace_df)
 
-    ts_series = trace_df["ts"]
+    ts_series = trace_df["ts_ns"]
     if ts_series.is_monotonic_increasing:
         raw_first_ts = int(ts_series.iloc[0])
         raw_last_ts = int(ts_series.iloc[-1])
@@ -609,7 +610,7 @@ def _compute_per_cpu_breakdown(
     # typed empty DataFrame to preserve schema/dtypes when a CPU has no events
     _EMPTY_PER_CPU = pd.DataFrame(
         {
-            "ts": pd.Series(dtype="int64"),
+            "ts_ns": pd.Series(dtype="int64"),
             "name": pd.Series(dtype="object"),
             "cpu": pd.Series(dtype="int64"),
             "value": pd.Series(dtype="float64"),
@@ -643,10 +644,10 @@ def _compute_per_cpu_breakdown(
             cpuidle_cpu=cpuidle_cpu,
             cpufreq_khz_cpu=cpufreq_khz_cpu,
             suspend_cpu=suspend_cpu,
-            trace_first_ts=raw_first_ts,
-            trace_last_ts=raw_last_ts,
-            ts_start=ts_start,
-            ts_end=ts_end,
+            trace_first_ts_ns=raw_first_ts,
+            trace_last_ts_ns=raw_last_ts,
+            ts_start_ns=ts_start_ns,
+            ts_end_ns=ts_end_ns,
         )
 
         df_cpu = get_activity_breakdown(activity_df)
@@ -658,8 +659,8 @@ def _compute_per_cpu_breakdown(
             (df_cpu.name == "cpufreq_khz") & (df_cpu.value == UNKNOWN_FREQ_VALUE)
         ]
         if not unknown_freq_df.empty:
-            unknown_freq_dur = float(unknown_freq_df.iloc[0].dur_s)
-            total_dur = float(df_cpu.dur_s.sum())
+            unknown_freq_dur = float(unknown_freq_df.iloc[0].dur_ns)
+            total_dur = float(df_cpu.dur_ns.sum())
             if total_dur > 0:
                 unknown_perc = unknown_freq_dur / total_dur * 100.0
                 logging.warning(
@@ -674,7 +675,7 @@ def _compute_per_cpu_breakdown(
     if cpu_activity_dfs:
         results = pd.concat(cpu_activity_dfs, ignore_index=True)
     else:
-        results = pd.DataFrame(columns=["name", "value", "dur_s", "cpu_id"])
+        results = pd.DataFrame(columns=["name", "value", "dur_ns", "cpu_id"])
 
     return results
 
@@ -688,25 +689,25 @@ def _compute_per_cpu_breakdown(
 def get_raw_idle_and_freq_residency_info(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
 ) -> pd.DataFrame:
     """Call this function to extract the raw freq/idle info that is needed to be passed
     to calculate_idle_and_freq_residency_activity_for_cpu.
 
     :trace_filename: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events.
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
-    :ts_start: Optional start timestamp in nanoseconds.
-    :ts_end: Optional end timestamp in nanoseconds.
+    :ts_start_ns: Optional start timestamp in nanoseconds.
+    :ts_end_ns: Optional end timestamp in nanoseconds.
 
-    When both ts_start and ts_end are provided, the SQL query filters at the
+    When both ts_start_ns and ts_end_ns are provided, the SQL query filters at the
     database level and includes the last event per CPU per counter type before
-    ts_start for state initialisation.
+    ts_start_ns for state initialisation.
 
     Returns a pandas DataFrame.
     """
-    if ts_start is not None and ts_end is not None:
-        query = qb.cpuidle_and_cpufreq_counter_bounded(ts_start, ts_end)
+    if ts_start_ns is not None and ts_end_ns is not None:
+        query = qb.cpuidle_and_cpufreq_counter_bounded(ts_start_ns, ts_end_ns)
     else:
         query = qb.cpuidle_and_cpufreq_counter
     raw_trace = run_query(trace_filename, query, trace_processor=trace_processor)
@@ -715,17 +716,17 @@ def get_raw_idle_and_freq_residency_info(
         trace_filename, qb.suspend_resume_slices, trace_processor=trace_processor
     )
     if len(suspend_df) != 0:
-        cols = ["ts", "name", "cpu", "value"]
+        cols = ["ts_ns", "name", "cpu", "value"]
         mrts = pd.DataFrame(columns=cols)
         for cpu in raw_trace["cpu"].unique():
             rts = pd.DataFrame(columns=cols)
-            rts["ts"] = suspend_df["ts"]
+            rts["ts_ns"] = suspend_df["ts_ns"]
             rts["name"] = "suspend"
             rts["cpu"] = cpu
             rts["value"] = 0
 
             wts = pd.DataFrame(columns=cols)
-            wts["ts"] = suspend_df["ts"] + suspend_df["dur"]
+            wts["ts_ns"] = suspend_df["ts_ns"] + suspend_df["dur_ns"]
             wts["name"] = "cpuidle"
             wts["value"] = 0xFFFFFFFF
             wts["cpu"] = cpu
@@ -740,8 +741,8 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
     trace_filename: str,
     trace_processor: TraceProcessor | None = None,
     raw_trace: pd.DataFrame | None = None,
-    ts_start: int | None = None,
-    ts_end: int | None = None,
+    ts_start_ns: int | None = None,
+    ts_end_ns: int | None = None,
     initial_freqs: dict[int, int] | None = None,
     initial_idle_states: dict[int, int] | None = None,
 ) -> pd.DataFrame:
@@ -751,17 +752,17 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         :trace_filename: The path to a perfetto trace that has 'cpufreq' and 'cpuidle' ftrace events.
         :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_filename)).
         :raw_trace: The pandas DataFrame returned by get_raw_idle_and_freq_residency_info. Will be calculated automatically if not provided.
-        :ts_start: Optional start timestamp in nanoseconds
-        :ts_end: Optional end timestamp in nanoseconds
-        :initial_freqs: Optional dictionary with initial frequencies for each core at ts_start
-        :initial_idle_states: Optional dictionary with initial idle state for each core at ts_start:
+        :ts_start_ns: Optional start timestamp in nanoseconds
+        :ts_end_ns: Optional end timestamp in nanoseconds
+        :initial_freqs: Optional dictionary with initial frequencies for each core at ts_start_ns
+        :initial_idle_states: Optional dictionary with initial idle state for each core at ts_start_ns:
             BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
 
         The function returns a Pandas DataFrame.
         Each row of the dataframe contains the following information:
           name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
           value: float - the value of the frequency or the idle state
-          dur_s: float - the period of time (in seconds) the trace spent in this frequency or idle state
+          dur_ns: float - the duration (in nanoseconds) the trace spent in this frequency or idle state
           cpu_id: int - the id of the core
     """
     if initial_freqs is None:
@@ -774,8 +775,8 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         raw_trace = get_raw_idle_and_freq_residency_info(
             trace_filename,
             trace_processor=trace_processor,
-            ts_start=ts_start,
-            ts_end=ts_end,
+            ts_start_ns=ts_start_ns,
+            ts_end_ns=ts_end_ns,
         )
     else:
         raw_trace = raw_trace.copy(deep=True)
@@ -784,20 +785,25 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
         raw_trace=raw_trace, trace_processor=trace_processor
     )
     # Set first and last timestamps if not given
-    ts_start, ts_end = resolve_timestamps(
-        trace_filename, ts_start, ts_end, trace_processor
+    ts_start_ns, ts_end_ns = resolve_timestamps(
+        trace_filename, ts_start_ns, ts_end_ns, trace_processor
     )
 
     # Append initial state for each core that is present in cpus_present
     if len(initial_freqs) != 0:
         freq_rows_data = [
-            {"ts": ts_start, "name": "cpufreq_khz", "cpu": cpu, "value": freq_khz}
+            {
+                "ts_ns": ts_start_ns,
+                "name": "cpufreq_khz",
+                "cpu": cpu,
+                "value": freq_khz,
+            }
             for (cpu, freq_khz) in initial_freqs.items()
             if cpu in cpus_present
         ]
         freq_rows_msgs = [
             f"CPU{cpu} frequency information already exists for "
-            "ts_start, overwriting period with initial_freqs"
+            "ts_start_ns, overwriting period with initial_freqs"
             for cpu in initial_freqs.keys()
             if cpu in cpus_present
         ]
@@ -810,13 +816,13 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
 
     if len(initial_idle_states) != 0:
         idle_rows_data = [
-            {"ts": ts_start, "name": "cpuidle", "cpu": cpu, "value": idle}
+            {"ts_ns": ts_start_ns, "name": "cpuidle", "cpu": cpu, "value": idle}
             for (cpu, idle) in initial_idle_states.items()
             if cpu in cpus_present
         ]
         idle_rows_msgs = [
             f"CPU{cpu} frequency information already exists for "
-            "ts_start, overwriting period with initial_idle_states"
+            "ts_start_ns, overwriting period with initial_idle_states"
             for cpu in initial_idle_states.keys()
             if cpu in cpus_present
         ]
@@ -827,7 +833,7 @@ def get_per_cpu_idle_and_frequency_breakdown_bounded(
             rows_msgs=idle_rows_msgs,
         )
 
-    return _compute_per_cpu_breakdown(raw_trace, cpus_present, ts_start, ts_end)
+    return _compute_per_cpu_breakdown(raw_trace, cpus_present, ts_start_ns, ts_end_ns)
 
 
 def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
@@ -836,13 +842,13 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     trace_processor_a: TraceProcessor | None = None,
     trace_processor_b: TraceProcessor | None = None,
     raw_trace_A: pd.DataFrame | None = None,
-    ts_start_A: int | None = None,
-    ts_end_A: int | None = None,
+    ts_start_A_ns: int | None = None,
+    ts_end_A_ns: int | None = None,
     initial_freqs_A: dict[int, int] | None = None,
     initial_idle_states_A: dict[int, int] | None = None,
     raw_trace_B: pd.DataFrame | None = None,
-    ts_start_B: int | None = None,
-    ts_end_B: int | None = None,
+    ts_start_B_ns: int | None = None,
+    ts_end_B_ns: int | None = None,
     initial_freqs_B: dict[int, int] | None = None,
     initial_idle_states_B: dict[int, int] | None = None,
     trace_A_name: str = "Trace_A_",
@@ -857,16 +863,16 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     :trace_processor_a: Optional TraceProcessor instance for trace A (from query_runner.get_trace_processor(trace_path_A)).
     :trace_processor_b: Optional TraceProcessor instance for trace B (from query_runner.get_trace_processor(trace_path_B)).
     :raw_trace_A: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace A. Will be calculated automatically if not provided.
-    :ts_start_A: Optional start timestamp in nanoseconds for trace A.
-    :ts_end_A: Optional end timestamp in nanoseconds for trace A.
-    :initial_freqs_A: Optional dictionary with initial frequencies for each core at ts_start for trace A.
-    :initial_idle_states_A: Optional dictionary with initial idle state for each core at ts_start_A:
+    :ts_start_A_ns: Optional start timestamp in nanoseconds for trace A.
+    :ts_end_A_ns: Optional end timestamp in nanoseconds for trace A.
+    :initial_freqs_A: Optional dictionary with initial frequencies for each core at ts_start_ns for trace A.
+    :initial_idle_states_A: Optional dictionary with initial idle state for each core at ts_start_A_ns:
         BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
     :raw_trace_B: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace B. Will be calculated automatically if not provided.
-    :ts_start_B: Optional start timestamp in nanoseconds for trace B.
-    :ts_end_B: Optional end timestamp in nanoseconds for trace B.
-    :initial_freqs_B: Optional dictionary with initial frequencies for each core at ts_start for trace B.
-    :initial_idle_states_B: Optional dictionary with initial idle state for each core at ts_start_B:
+    :ts_start_B_ns: Optional start timestamp in nanoseconds for trace B.
+    :ts_end_B_ns: Optional end timestamp in nanoseconds for trace B.
+    :initial_freqs_B: Optional dictionary with initial frequencies for each core at ts_start_ns for trace B.
+    :initial_idle_states_B: Optional dictionary with initial idle state for each core at ts_start_B_ns:
         BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
     :trace_A_name: (default: "Trace_A_") trace name used to append column names for trace A breakdown dataframes in returning dict to resolve conflicts.
                    If it starts with an underscore (_), then it will not appear in the legend of a subsequent graph made using the returning df.
@@ -879,9 +885,9 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
     It returns a DataFrame with the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
-        dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
-        dur_s_diff: float - the difference in the period of time (in seconds) spent by both traces in this frequency or idle state. The difference is calculated: dur_s[`trace_A_name`] - dur_s[`trace_B_name`].
+        dur_ns[`trace_A_name`]: float - the duration (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the duration (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the duration (in nanoseconds) spent by both traces in this frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
         cpu_id: int - the id of the cpu
     """
     if initial_freqs_A is None:
@@ -897,8 +903,8 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
         trace_path_A,
         trace_processor=trace_processor_a,
         raw_trace=raw_trace_A,
-        ts_start=ts_start_A,
-        ts_end=ts_end_A,
+        ts_start_ns=ts_start_A_ns,
+        ts_end_ns=ts_end_A_ns,
         initial_freqs=initial_freqs_A,
         initial_idle_states=initial_idle_states_A,
     )
@@ -906,8 +912,8 @@ def get_per_cpu_comparison_for_idle_and_frequency_breakdown_bounded(
         trace_path_B,
         trace_processor=trace_processor_b,
         raw_trace=raw_trace_B,
-        ts_start=ts_start_B,
-        ts_end=ts_end_B,
+        ts_start_ns=ts_start_B_ns,
+        ts_end_ns=ts_end_B_ns,
         initial_freqs=initial_freqs_B,
         initial_idle_states=initial_idle_states_B,
     )
@@ -929,13 +935,13 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     trace_processor_a: TraceProcessor | None = None,
     trace_processor_b: TraceProcessor | None = None,
     raw_trace_A: pd.DataFrame | None = None,
-    ts_start_A: int | None = None,
-    ts_end_A: int | None = None,
+    ts_start_A_ns: int | None = None,
+    ts_end_A_ns: int | None = None,
     initial_freqs_A: dict[int, int] | None = None,
     initial_idle_states_A: dict[int, int] | None = None,
     raw_trace_B: pd.DataFrame | None = None,
-    ts_start_B: int | None = None,
-    ts_end_B: int | None = None,
+    ts_start_B_ns: int | None = None,
+    ts_end_B_ns: int | None = None,
     initial_freqs_B: dict[int, int] | None = None,
     initial_idle_states_B: dict[int, int] | None = None,
     trace_A_name: str = "Trace_A_",
@@ -951,16 +957,16 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     :trace_processor_a: Optional TraceProcessor instance for trace A (from query_runner.get_trace_processor(trace_filename_A)).
     :trace_processor_b: Optional TraceProcessor instance for trace B (from query_runner.get_trace_processor(trace_filename_B)).
     :raw_trace_A: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace A. Will be calculated automatically if not provided.
-    :ts_start_A: Optional start timestamp in nanoseconds for trace A.
-    :ts_end_A: Optional end timestamp in nanoseconds for trace A.
-    :initial_freqs_A: Optional dictionary with initial frequencies for each core at ts_start for trace A.
-    :initial_idle_states_A: Optional dictionary with initial idle state for each core at ts_start_A:
+    :ts_start_A_ns: Optional start timestamp in nanoseconds for trace A.
+    :ts_end_A_ns: Optional end timestamp in nanoseconds for trace A.
+    :initial_freqs_A: Optional dictionary with initial frequencies for each core at ts_start_ns for trace A.
+    :initial_idle_states_A: Optional dictionary with initial idle state for each core at ts_start_A_ns:
         BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
     :raw_trace_B: (Optional) The pandas DataFrame returned by get_raw_idle_and_freq_residency_info for trace B. Will be calculated automatically if not provided.
-    :ts_start_B: Optional start timestamp in nanoseconds for trace B.
-    :ts_end_B: Optional end timestamp in nanoseconds for trace B.
-    :initial_freqs_B: Optional dictionary with initial frequencies for each core at ts_start for trace B.
-    :initial_idle_states_B: Optional dictionary with initial idle state for each core at ts_start_B:
+    :ts_start_B_ns: Optional start timestamp in nanoseconds for trace B.
+    :ts_end_B_ns: Optional end timestamp in nanoseconds for trace B.
+    :initial_freqs_B: Optional dictionary with initial frequencies for each core at ts_start_ns for trace B.
+    :initial_idle_states_B: Optional dictionary with initial idle state for each core at ts_start_B_ns:
         BACK_FROM_IDLE_VALUE value is 4294967295 and other >= 0 values are power saving idle states
     :trace_A_name: (default: "Trace_A_") trace name used to append column names for trace A breakdown dataframes in returning dict to resolve conflicts.
                    If it starts with an underscore (_), then it will not appear in the legend of a subsequent graph made using the returning df.
@@ -974,10 +980,10 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
     Each dataframe consists of the following columns:
         name: "cpufreq_khz"/"cpuidle" - identifies if this information is about freq or idle
         value: float - the value of the frequency or the idle state
-        dur_s[`trace_A_name`]: float - the period of time (in seconds) the trace A spent in this frequency or idle state
-        dur_s[`trace_B_name`]: float - the period of time (in seconds) the trace B spent in this frequency or idle state
-        dur_s_diff: float - the difference in the period of time (in seconds) spent by both traces in this
-            frequency or idle state. The difference is calculated: dur_s[`trace_A_name`] - dur_s[`trace_B_name`].
+        dur_ns[`trace_A_name`]: float - the duration (in nanoseconds) the trace A spent in this frequency or idle state
+        dur_ns[`trace_B_name`]: float - the duration (in nanoseconds) the trace B spent in this frequency or idle state
+        dur_ns_diff: float - the difference in the duration (in nanoseconds) spent by both traces in this
+            frequency or idle state. The difference is calculated: dur_ns[`trace_A_name`] - dur_ns[`trace_B_name`].
     """
     if initial_freqs_A is None:
         initial_freqs_A = {}
@@ -992,8 +998,8 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
         trace_filename_A,
         trace_processor=trace_processor_a,
         raw_trace=raw_trace_A,
-        ts_start=ts_start_A,
-        ts_end=ts_end_A,
+        ts_start_ns=ts_start_A_ns,
+        ts_end_ns=ts_end_A_ns,
         initial_freqs=initial_freqs_A,
         initial_idle_states=initial_idle_states_A,
     )
@@ -1001,8 +1007,8 @@ def get_per_cluster_comparison_for_idle_and_frequency_breakdown_bounded(
         trace_filename_B,
         trace_processor=trace_processor_b,
         raw_trace=raw_trace_B,
-        ts_start=ts_start_B,
-        ts_end=ts_end_B,
+        ts_start_ns=ts_start_B_ns,
+        ts_end_ns=ts_end_B_ns,
         initial_freqs=initial_freqs_B,
         initial_idle_states=initial_idle_states_B,
     )

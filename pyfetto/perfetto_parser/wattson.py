@@ -29,8 +29,8 @@ def get_timestamp_estimates(
     :trace_processor: Optional TraceProcessor instance (from query_runner.get_trace_processor(trace_file)).
 
     This function returns a pandas.DataFrame with the following columns:
-        ts: int
-        dur: int
+        ts_ns: int
+        dur_ns: int
         cpu0_mw: object
         cpu1_mw: object
         ... (other cpus)
@@ -40,6 +40,7 @@ def get_timestamp_estimates(
     estimates_df = run_query(
         trace_file, qb.wattson_estimates, trace_processor=trace_processor
     )
+    estimates_df = estimates_df.rename(columns={"ts": "ts_ns", "dur": "dur_ns"})
 
     if fill_null is None:
         return estimates_df

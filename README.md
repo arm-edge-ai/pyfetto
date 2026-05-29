@@ -106,7 +106,7 @@ pyfetto query -i my_perfetto_trace.perfetto-trace -q pid_tgid_map
 pyfetto query -i my_perfetto_trace.perfetto-trace -q pid_tgid_map -o workload_runtime.csv
 
 # Pass arguments to a parameterized query
-pyfetto query -i my_perfetto_trace.perfetto-trace -q thread_cpu_runtime_ms_bounded -a start=10000,end=40000
+pyfetto query -i my_perfetto_trace.perfetto-trace -q thread_cpu_runtime_ns_bounded -a start_ns=10000,end_ns=40000
 
 # Output as confluence table
 pyfetto query -i my_perfetto_trace.perfetto-trace -q pid_tgid_map -c
@@ -124,10 +124,10 @@ pyfetto list
 pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_present_cpus
 
 # Pass arguments (key=value pairs)
-pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_thread_activity_bounded -a ts_start=100000,ts_end=500000
+pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_thread_activity_bounded -a ts_start_ns=100000,ts_end_ns=500000
 
 # Functions that need a cluster_map auto-resolve it from the trace
-pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_cluster_parallelism_bounded -a ts_start=0,ts_end=999999999
+pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_cluster_parallelism_bounded -a ts_start_ns=0,ts_end_ns=999999999
 
 # Override auto-resolved cluster_map with a JSON file
 pyfetto analyze -i my_perfetto_trace.perfetto-trace -f calculate_power_activity_per_cpu --cluster-map-json cluster_map.json

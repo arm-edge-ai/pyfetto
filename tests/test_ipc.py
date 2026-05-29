@@ -31,26 +31,31 @@ def _make_pmu_samples(
         for counter in counters:
             val = (base_inst + i * 100) if "INST" in counter else (base_cycles + i * 50)
             rows.append(
-                {"ts": ts, "cpu": cpu, "counter_name": counter, "counter_value": val}
+                {
+                    "ts_ns": ts,
+                    "cpu": cpu,
+                    "counter_name": counter,
+                    "counter_value": val,
+                }
             )
     return pd.DataFrame(rows)
 
 
 def _make_thread_durations(threads):
-    """threads: list of (thread_name, process_name, duration, utid)"""
+    """threads: list of (thread_name, process_name, dur_ns, utid)"""
     return pd.DataFrame(
-        threads, columns=["thread_name", "process_name", "duration", "utid"]
+        threads, columns=["thread_name", "process_name", "dur_ns", "utid"]
     )
 
 
 def _make_thread_sched_out_samples(entries):
-    """entries: list of (ts, cpu, utid, thread_name)"""
-    return pd.DataFrame(entries, columns=["ts", "cpu", "utid", "thread_name"])
+    """entries: list of (ts_ns, cpu, utid, thread_name)"""
+    return pd.DataFrame(entries, columns=["ts_ns", "cpu", "utid", "thread_name"])
 
 
 def _make_freq_khz_samples(entries):
-    """entries: list of (ts, cpu, freq_khz)"""
-    return pd.DataFrame(entries, columns=["ts", "cpu", "freq_khz"])
+    """entries: list of (ts_ns, cpu, freq_khz)"""
+    return pd.DataFrame(entries, columns=["ts_ns", "cpu", "freq_khz"])
 
 
 class TestGetPerThreadIpc:
@@ -111,7 +116,7 @@ class TestGetPerThreadIpc:
         )
 
         assert isinstance(result, pd.DataFrame)
-        expected_cols = {"ts", "cpu", "IPC", "freq_khz", "thread_name", "cluster"}
+        expected_cols = {"ts_ns", "cpu", "IPC", "freq_khz", "thread_name", "cluster"}
         assert set(result.columns) == expected_cols
 
     @patch("pyfetto.perfetto_parser.perf._get_freq_khz_samples")

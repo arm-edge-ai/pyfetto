@@ -22,8 +22,8 @@ PATH_DATA_POWER_RAILS = DIR_TRACE / "power-rails.pickle"
 def _make_mock_run_query(rails_data):
     """Create a mock run_query that returns data based on the SQL string.
 
-    rails_data: dict mapping rail name to list of (ts, value) tuples.
-    Values use realistic types: ts as int64 (nanoseconds), value as float64
+    rails_data: dict mapping rail name to list of (ts_ns, value) tuples.
+    Values use realistic types: ts_ns as int64 (nanoseconds), value as float64
     (cumulative energy in microwatt-seconds).
     """
     all_names = list(rails_data.keys()) + ["cpu_frequency", "cpu_idle"]
@@ -35,12 +35,12 @@ def _make_mock_run_query(rails_data):
         for rail_name, data in rails_data.items():
             if query_sql == qb.energy_rail_by_name(rail_name=rail_name):
                 rows = [
-                    {"ts": ts, "name": rail_name, "value": float(val)}
+                    {"ts_ns": ts, "name": rail_name, "value": float(val)}
                     for ts, val in data
                 ]
                 return pd.DataFrame(rows)
         if query_sql == qb.power_rails_cpu_energy:
-            return pd.DataFrame(columns=["track_id", "ts", "value", "name"])
+            return pd.DataFrame(columns=["track_id", "ts_ns", "value", "name"])
         return pd.DataFrame()
 
     return mock_run_query
@@ -65,7 +65,7 @@ class TestGetPowerRails:
 
         assert isinstance(result, pd.DataFrame)
         assert "power.rails.cpu.little" in result.columns
-        assert result.index.name == "ts"
+        assert result.index.name == "ts_ns"
         assert result.index.dtype == "int64"
         assert len(result) == 1  # first row dropped due to diff NaN
         assert result["power.rails.cpu.little"].iloc[0] == pytest.approx(2.0)
@@ -198,7 +198,7 @@ class TestGetPowerRails:
             assert result["power.rails.cpu.little"].iloc[i] == pytest.approx(expected)
 
     def test_index_is_sorted_by_timestamp(self, monkeypatch):
-        """Result DataFrame index (ts) should be sorted."""
+        """Result DataFrame index (ts_ns) should be sorted."""
         rails_data = {
             "power.rails.cpu.little": [
                 (1410290410000000, 0.0),
@@ -249,7 +249,7 @@ def test_get_power_rails_integration():
     result = get_power_rails(str(PATH_TRACE_POWER))
 
     assert isinstance(result, pd.DataFrame)
-    assert result.index.name == "ts"
+    assert result.index.name == "ts_ns"
     assert result.index.dtype == "int64"
     assert all(result.dtypes == "float64")
     assert result.columns.tolist() == expected.columns.tolist()

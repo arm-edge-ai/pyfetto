@@ -228,13 +228,13 @@ def _make_suspend_data():
                 {
                     "name": "cpufreq_khz",
                     "value": freq_khz,
-                    "dur_s": 5.0,
+                    "dur_ns": 5.0 * 1e9,
                     "cpu_id": cpu,
                 }
             )
-        rows.append({"name": "cpuidle", "value": 1, "dur_s": 1.5, "cpu_id": cpu})
-        rows.append({"name": "cpuidle", "value": 2, "dur_s": 0.8, "cpu_id": cpu})
-        rows.append({"name": "suspend", "value": 0, "dur_s": 2.0, "cpu_id": cpu})
+        rows.append({"name": "cpuidle", "value": 1, "dur_ns": 1.5 * 1e9, "cpu_id": cpu})
+        rows.append({"name": "cpuidle", "value": 2, "dur_ns": 0.8 * 1e9, "cpu_id": cpu})
+        rows.append({"name": "suspend", "value": 0, "dur_ns": 2.0 * 1e9, "cpu_id": cpu})
     return pd.DataFrame(rows)
 
 

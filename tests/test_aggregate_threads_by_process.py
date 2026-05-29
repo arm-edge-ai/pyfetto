@@ -16,7 +16,7 @@ CLUSTER_MAP = {"little": [0, 1, 2, 3], "mid": [4, 5, 6], "big": [7]}
 def _make_thread_df(rows):
     """Build a thread-level DataFrame matching get_thread_time_and_cluster_residency_bounded output.
 
-    Each row is a dict with at minimum: process_name, thread_name, runtime_ms,
+    Each row is a dict with at minimum: process_name, thread_name, runtime_ns,
     and one entry per cluster in CLUSTER_MAP (percentage).
     """
     defaults = {
@@ -40,7 +40,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "main",
                     "tid": 1,
                     "pid": 10,
-                    "runtime_ms": 100.0,
+                    "runtime_ns": 100.0,
                     "little": 60.0,
                     "mid": 30.0,
                     "big": 10.0,
@@ -50,7 +50,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "worker",
                     "tid": 2,
                     "pid": 20,
-                    "runtime_ms": 50.0,
+                    "runtime_ns": 50.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -60,7 +60,7 @@ class TestAggregateThreadsByProcess:
         result = aggregate_threads_by_process(df, CLUSTER_MAP)
 
         assert len(result) == 2
-        # Sorted by runtime_ms descending
+        # Sorted by runtime_ns descending
         assert result.iloc[0]["process_name"] == "app"
         assert result.iloc[1]["process_name"] == "daemon"
         # Cluster percentages should be preserved
@@ -79,7 +79,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "main",
                     "tid": 1,
                     "pid": 10,
-                    "runtime_ms": 100.0,
+                    "runtime_ns": 100.0,
                     "little": 60.0,
                     "mid": 40.0,
                     "big": 0.0,
@@ -89,7 +89,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "render",
                     "tid": 2,
                     "pid": 10,
-                    "runtime_ms": 100.0,
+                    "runtime_ns": 100.0,
                     "little": 40.0,
                     "mid": 60.0,
                     "big": 0.0,
@@ -101,7 +101,7 @@ class TestAggregateThreadsByProcess:
         assert len(result) == 1
         row = result.iloc[0]
         assert row["process_name"] == "app"
-        assert row["runtime_ms"] == pytest.approx(200.0)
+        assert row["runtime_ns"] == pytest.approx(200.0)
         # Weighted average: (60*100 + 40*100) / 200 = 50%
         assert row["little"] == pytest.approx(50.0)
         assert row["mid"] == pytest.approx(50.0)
@@ -116,7 +116,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "kworker/0:1",
                     "tid": 100,
                     "pid": 100,
-                    "runtime_ms": 30.0,
+                    "runtime_ns": 30.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -126,7 +126,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "kworker/2:0",
                     "tid": 101,
                     "pid": 101,
-                    "runtime_ms": 20.0,
+                    "runtime_ns": 20.0,
                     "little": 0.0,
                     "mid": 100.0,
                     "big": 0.0,
@@ -136,7 +136,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "main",
                     "tid": 1,
                     "pid": 10,
-                    "runtime_ms": 50.0,
+                    "runtime_ns": 50.0,
                     "little": 50.0,
                     "mid": 50.0,
                     "big": 0.0,
@@ -149,7 +149,7 @@ class TestAggregateThreadsByProcess:
 
         assert set(result["process_name"]) == {"kworker", "app"}
         kw = result[result["process_name"] == "kworker"].iloc[0]
-        assert kw["runtime_ms"] == pytest.approx(50.0)
+        assert kw["runtime_ns"] == pytest.approx(50.0)
         # 30ms little + 20ms mid = 50ms total; little = 30/50*100 = 60%
         assert kw["little"] == pytest.approx(60.0)
         assert kw["mid"] == pytest.approx(40.0)
@@ -163,7 +163,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "kworker/0:1",
                     "tid": 100,
                     "pid": 100,
-                    "runtime_ms": 30.0,
+                    "runtime_ns": 30.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -173,7 +173,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "kworker/2:0",
                     "tid": 101,
                     "pid": 101,
-                    "runtime_ms": 20.0,
+                    "runtime_ns": 20.0,
                     "little": 0.0,
                     "mid": 100.0,
                     "big": 0.0,
@@ -193,7 +193,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "kworker/3:2",
                     "tid": 200,
                     "pid": 200,
-                    "runtime_ms": 10.0,
+                    "runtime_ns": 10.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -203,7 +203,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "kworker/0:1",
                     "tid": 100,
                     "pid": 100,
-                    "runtime_ms": 10.0,
+                    "runtime_ns": 10.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -226,7 +226,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "kworker/0:1",
                     "tid": 100,
                     "pid": 100,
-                    "runtime_ms": 30.0,
+                    "runtime_ns": 30.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -236,7 +236,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "ksoftirqd/0",
                     "tid": 200,
                     "pid": 200,
-                    "runtime_ms": 20.0,
+                    "runtime_ns": 20.0,
                     "little": 0.0,
                     "mid": 100.0,
                     "big": 0.0,
@@ -246,7 +246,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "migration/0",
                     "tid": 300,
                     "pid": 300,
-                    "runtime_ms": 10.0,
+                    "runtime_ns": 10.0,
                     "little": 0.0,
                     "mid": 0.0,
                     "big": 100.0,
@@ -256,7 +256,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "main",
                     "tid": 1,
                     "pid": 10,
-                    "runtime_ms": 50.0,
+                    "runtime_ns": 50.0,
                     "little": 50.0,
                     "mid": 50.0,
                     "big": 0.0,
@@ -270,7 +270,7 @@ class TestAggregateThreadsByProcess:
 
         assert set(result["process_name"]) == {"kernel", "app"}
         kern = result[result["process_name"] == "kernel"].iloc[0]
-        assert kern["runtime_ms"] == pytest.approx(60.0)
+        assert kern["runtime_ns"] == pytest.approx(60.0)
         # 30ms little + 20ms mid + 10ms big = 60ms
         # little: 30/60*100 = 50%, mid: 20/60*100 = 33.33%, big: 10/60*100 = 16.67%
         assert kern["little"] == pytest.approx(50.0)
@@ -286,7 +286,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "kworker/0:1",
                     "tid": 100,
                     "pid": 100,
-                    "runtime_ms": 30.0,
+                    "runtime_ns": 30.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -296,7 +296,7 @@ class TestAggregateThreadsByProcess:
                     "thread_name": "main",
                     "tid": 1,
                     "pid": 10,
-                    "runtime_ms": 50.0,
+                    "runtime_ns": 50.0,
                     "little": 50.0,
                     "mid": 50.0,
                     "big": 0.0,
@@ -316,7 +316,7 @@ class TestAggregateThreadsByProcess:
                 "tid",
                 "pid",
                 "utid",
-                "runtime_ms",
+                "runtime_ns",
                 "perc_of_bounds",
                 "perc_of_cputime",
                 "little",
@@ -328,13 +328,13 @@ class TestAggregateThreadsByProcess:
         assert result.empty
 
     def test_sorted_by_runtime_descending(self):
-        """Output should be sorted by runtime_ms in descending order."""
+        """Output should be sorted by runtime_ns in descending order."""
         df = _make_thread_df(
             [
                 {
                     "process_name": "low",
                     "thread_name": "t",
-                    "runtime_ms": 10.0,
+                    "runtime_ns": 10.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -342,7 +342,7 @@ class TestAggregateThreadsByProcess:
                 {
                     "process_name": "high",
                     "thread_name": "t",
-                    "runtime_ms": 100.0,
+                    "runtime_ns": 100.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -350,7 +350,7 @@ class TestAggregateThreadsByProcess:
                 {
                     "process_name": "medium",
                     "thread_name": "t",
-                    "runtime_ms": 50.0,
+                    "runtime_ns": 50.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -368,7 +368,7 @@ class TestAggregateThreadsByProcess:
                 {
                     "process_name": "app",
                     "thread_name": "t1",
-                    "runtime_ms": 100.0,
+                    "runtime_ns": 100.0,
                     "perc_of_bounds": 10.0,
                     "perc_of_cputime": 25.0,
                     "little": 100.0,
@@ -378,7 +378,7 @@ class TestAggregateThreadsByProcess:
                 {
                     "process_name": "app",
                     "thread_name": "t2",
-                    "runtime_ms": 100.0,
+                    "runtime_ns": 100.0,
                     "perc_of_bounds": 10.0,
                     "perc_of_cputime": 25.0,
                     "little": 100.0,
@@ -400,7 +400,7 @@ class TestAggregateThreadsByProcess:
                     "process_name": "kworker/0:1",
                     "thread_name": "kworker/0:1",
                     "pid": 100,
-                    "runtime_ms": 10.0,
+                    "runtime_ns": 10.0,
                     "little": 100.0,
                     "mid": 0.0,
                     "big": 0.0,
@@ -421,14 +421,14 @@ class TestAggregateThreadsByProcess:
                 {
                     "process_name": "app",
                     "thread_name": "t1",
-                    "runtime_ms": 80.0,
+                    "runtime_ns": 80.0,
                     "c1": 75.0,
                     "c2": 25.0,
                 },
                 {
                     "process_name": "app",
                     "thread_name": "t2",
-                    "runtime_ms": 20.0,
+                    "runtime_ns": 20.0,
                     "c1": 0.0,
                     "c2": 100.0,
                 },
@@ -438,7 +438,7 @@ class TestAggregateThreadsByProcess:
 
         assert len(result) == 1
         row = result.iloc[0]
-        assert row["runtime_ms"] == pytest.approx(100.0)
+        assert row["runtime_ns"] == pytest.approx(100.0)
         # Weighted: (75*80 + 0*20) / 100 = 60%
         assert row["c1"] == pytest.approx(60.0)
         # (25*80 + 100*20) / 100 = 40%
