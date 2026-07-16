@@ -454,8 +454,8 @@ def create_freq_and_idle_graph(
         known_freqs = [x for x in freq_data.index if x > 0]
         if freq_ranges_mhz and (cluster + 1) <= len(freq_ranges_mhz):
             freq_min_mhz, freq_max_mhz = (
-                int(freq_ranges_mhz[cluster][0]),
-                int(freq_ranges_mhz[cluster][1]),
+                math.floor(freq_ranges_mhz[cluster][0]),
+                math.ceil(freq_ranges_mhz[cluster][1]),
             )
             # Validate data against range only if freq_data is not empty (offline cores have no data)
             if not freq_data.empty and known_freqs:
