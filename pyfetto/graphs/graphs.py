@@ -481,8 +481,8 @@ def create_freq_and_idle_graph(
                 freq_min_mhz = 0
                 freq_max_mhz = 1
             else:
-                freq_min_mhz = int(min(known_freqs) / 1000)
-                freq_max_mhz = int(max(known_freqs) / 1000)
+                freq_min_mhz = math.floor(min(known_freqs) / 1000)
+                freq_max_mhz = math.ceil(max(known_freqs) / 1000)
                 # Change freq_min_mhz if there is only one freq in tmp
                 if freq_min_mhz == freq_max_mhz:
                     freq_min_mhz = 0
