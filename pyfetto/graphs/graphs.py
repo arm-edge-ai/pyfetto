@@ -241,6 +241,165 @@ def _format_ghz(freq_mhz: float) -> str:
     return f"{ghz:.3f}".rstrip("0").rstrip(".")
 
 
+def _split_cpu_util_timeline_by_cluster(
+    cpu_utilisation: pd.DataFrame,
+) -> list[tuple[str, pd.DataFrame]]:
+    """Partition an already prepared timeline by its optional cluster column."""
+    if "cluster" not in cpu_utilisation:
+        return [("All CPUs", cpu_utilisation)]
+    return [
+        (str(cluster), cluster_df)
+        for cluster, cluster_df in cpu_utilisation.groupby("cluster", sort=False)
+    ]
+
+
+def create_cpu_util_timeline_per_core_graph(
+    cpu_utilisation: pd.DataFrame,
+    title: str = "",
+    filename: str | None = None,
+    transparent: bool = False,
+    savepath: str = "",
+    hide_plot: bool = False,
+) -> None:
+    """Create a per-core CPU utilisation line graph from a prepared timeline.
+
+    :cpu_utilisation: Prepared timeline with ``cpu``, ``time_ms``, and
+                      ``cpu_utilisation_perc`` columns. An optional ``cluster``
+                      column creates one subplot per cluster.
+    :title: Display title. Defaults to "CPU Utilisation Per Core".
+    :filename: Custom filename without its extension.
+    :transparent: Save a transparent PNG when true.
+    :savepath: Directory in which to save the chart. An empty string disables saving.
+    :hide_plot: When true, do not display the chart interactively.
+    """
+    required_columns = {"cpu", "time_ms", "cpu_utilisation_perc"}
+    if cpu_utilisation is None or cpu_utilisation.empty:
+        logging.warning("Unable to create per-core CPU utilisation graph, missing data")
+        return
+    if not required_columns.issubset(cpu_utilisation.columns):
+        missing = ", ".join(sorted(required_columns - set(cpu_utilisation.columns)))
+        raise ValueError(f"Per-core CPU utilisation data is missing columns: {missing}")
+
+    hide_plot = _handle_plot_display(hide_plot)
+    display_title, save_filename = _resolve_title_and_filename(
+        title, filename, "CPU Utilisation Per Core"
+    )
+    df = cpu_utilisation.sort_values(["cpu", "time_ms"])
+
+    cluster_data = _split_cpu_util_timeline_by_cluster(df)
+    fig, axs = plt.subplots(
+        nrows=len(cluster_data),
+        figsize=(12, 4 * len(cluster_data)),
+        sharex=True,
+        constrained_layout=True,
+    )
+    axes = [axs] if len(cluster_data) == 1 else list(axs)
+    for ax, (cluster, cluster_df) in zip(axes, cluster_data, strict=True):
+        colours = sns.color_palette("colorblind", n_colors=cluster_df["cpu"].nunique())
+        for colour, (cpu, cpu_df) in zip(
+            colours, cluster_df.groupby("cpu", sort=True), strict=True
+        ):
+            ax.plot(
+                cpu_df["time_ms"],
+                cpu_df["cpu_utilisation_perc"],
+                label=f"CPU {cpu}",
+                color=colour,
+            )
+        ax.set_title(f"{display_title} - {cluster}")
+        ax.set_ylabel("CPU Utilisation (%)")
+        ax.set_ylim(0, 100)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}%"))
+        ax.grid(alpha=0.3)
+        if not cluster_df.empty:
+            ax.legend(title="CPU Core", ncols=2)
+    axes[-1].set_xlabel("Time (ms)")
+
+    if savepath:
+        Path(savepath).mkdir(parents=True, exist_ok=True)
+        savename = Path(savepath) / f"cpuutil-cores-{save_filename}.png"
+        fig.savefig(savename, bbox_inches="tight", transparent=transparent)
+    if not hide_plot:
+        plt.show()
+
+
+def create_cpu_util_timeline_per_thread_graph(
+    thread_utilisation: pd.DataFrame,
+    title: str = "",
+    filename: str | None = None,
+    transparent: bool = False,
+    savepath: str = "",
+    hide_plot: bool = False,
+) -> None:
+    """Create a per-thread CPU utilisation line graph from a prepared timeline.
+
+    :thread_utilisation: Prepared timeline with ``thread_label``, ``time_ms``,
+                         and ``cpu_utilisation_perc`` columns. An optional
+                         ``cluster`` column creates one subplot per cluster.
+    :title: Display title. Defaults to "CPU Utilisation Per Thread".
+    :filename: Custom filename without its extension.
+    :transparent: Save a transparent PNG when true.
+    :savepath: Directory in which to save the chart. An empty string disables saving.
+    :hide_plot: When true, do not display the chart interactively.
+    """
+    required_columns = {
+        "thread_label",
+        "time_ms",
+        "cpu_utilisation_perc",
+    }
+    if thread_utilisation is None or thread_utilisation.empty:
+        logging.warning(
+            "Unable to create per-thread CPU utilisation graph, missing data"
+        )
+        return
+    if not required_columns.issubset(thread_utilisation.columns):
+        missing = ", ".join(sorted(required_columns - set(thread_utilisation.columns)))
+        raise ValueError(
+            f"Per-thread CPU utilisation data is missing columns: {missing}"
+        )
+    hide_plot = _handle_plot_display(hide_plot)
+    display_title, save_filename = _resolve_title_and_filename(
+        title, filename, "CPU Utilisation Per Thread"
+    )
+    df = thread_utilisation.copy()
+    cluster_data = _split_cpu_util_timeline_by_cluster(df)
+    fig, axs = plt.subplots(
+        nrows=len(cluster_data),
+        figsize=(12, 4 * len(cluster_data)),
+        sharex=True,
+        constrained_layout=True,
+    )
+    axes = [axs] if len(cluster_data) == 1 else list(axs)
+    for ax, (cluster, cluster_df) in zip(axes, cluster_data, strict=True):
+        colours = sns.color_palette(
+            "colorblind", n_colors=cluster_df["thread_label"].nunique()
+        )
+        for colour, (thread_label, thread_df) in zip(
+            colours, cluster_df.groupby("thread_label", sort=False), strict=True
+        ):
+            ax.plot(
+                thread_df["time_ms"],
+                thread_df["cpu_utilisation_perc"],
+                label=thread_label,
+                color=colour,
+            )
+
+        ax.set_title(f"{display_title} - {cluster}")
+        ax.set_ylabel("CPU Utilisation (%)")
+        ax.set_ylim(bottom=0)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}%"))
+        ax.grid(alpha=0.3)
+        if not cluster_df.empty:
+            ax.legend(title="Thread", bbox_to_anchor=(1.02, 1), loc="upper left")
+    axes[-1].set_xlabel("Time (ms)")
+
+    if savepath:
+        Path(savepath).mkdir(parents=True, exist_ok=True)
+        savename = Path(savepath) / f"cpuutil-threads-{save_filename}.png"
+        fig.savefig(savename, bbox_inches="tight", transparent=transparent)
+    if not hide_plot:
+        plt.show()
+
+
 def create_freq_and_idle_graph(
     activity_breakdown: pd.DataFrame,
     cluster_map: dict[str, list[int]] | None = None,

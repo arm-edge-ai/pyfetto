@@ -14,6 +14,8 @@ from pyfetto.graphs.graphs import (
     create_freq_and_idle_comparison_graph,
     create_utility_heatmap_graph,
     create_throughput_heatmap_graph,
+    create_cpu_util_timeline_per_core_graph,
+    create_cpu_util_timeline_per_thread_graph,
 )
 
 __all__ = [
@@ -25,6 +27,8 @@ __all__ = [
     "create_freq_and_idle_comparison_graph",
     "create_utility_heatmap_graph",
     "create_throughput_heatmap_graph",
+    "create_cpu_util_timeline_per_core_graph",
+    "create_cpu_util_timeline_per_thread_graph",
 ]
 
 _plugin_graphs_loaded = False
