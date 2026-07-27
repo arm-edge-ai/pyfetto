@@ -385,7 +385,7 @@ def create_cpu_util_timeline_per_thread_graph(
 
         ax.set_title(f"{display_title} - {cluster}")
         ax.set_ylabel("CPU Utilisation (%)")
-        ax.set_ylim(bottom=0)
+        ax.set_ylim(0, 100)
         ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}%"))
         ax.grid(alpha=0.3)
         if not cluster_df.empty:
