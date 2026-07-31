@@ -24,6 +24,8 @@ import pytest
 
 from pyfetto.graphs import (
     create_cluster_parallelism_graph,
+    create_cpu_util_timeline_per_core_graph,
+    create_cpu_util_timeline_per_thread_graph,
     create_freq_and_idle_comparison_graph,
     create_freq_and_idle_graph,
     create_thread_freq_summary_graph,
@@ -120,6 +122,176 @@ def per_cpu_breakdown():
 @pytest.fixture(scope="session")
 def freq_ranges_mhz(per_cpu_breakdown):
     return _derive_freq_ranges_mhz(per_cpu_breakdown, CLUSTER_MAP)
+
+
+# CPU Utilisation Graph
+
+
+def _core_utilisation_timeline(utilisation_perc: float = 50.0) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "cpu": [0],
+            "cluster": ["P-core"],
+            "time_ms": [0.0],
+            "cpu_utilisation_perc": [utilisation_perc],
+        }
+    )
+
+
+def _thread_utilisation_timeline(utilisation_perc: float = 50.0) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "thread_label": ["worker"],
+            "cluster": ["P-core"],
+            "time_ms": [0.0],
+            "cpu_utilisation_perc": [utilisation_perc],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("graph_function", "timeline", "missing_column", "message"),
+    [
+        (
+            create_cpu_util_timeline_per_core_graph,
+            _core_utilisation_timeline(),
+            "cpu",
+            "Per-core CPU utilisation data is missing columns: cpu",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            _thread_utilisation_timeline(),
+            "thread_label",
+            "Per-thread CPU utilisation data is missing columns: thread_label",
+        ),
+    ],
+)
+def test_cpu_utilisation_graphs_validate_columns(
+    graph_function, timeline, missing_column, message
+):
+    with pytest.raises(ValueError, match=message):
+        graph_function(timeline.drop(columns=missing_column), hide_plot=True)
+
+
+@pytest.mark.parametrize(
+    ("graph_function", "timeline_factory"),
+    [
+        (create_cpu_util_timeline_per_core_graph, _core_utilisation_timeline),
+        (create_cpu_util_timeline_per_thread_graph, _thread_utilisation_timeline),
+    ],
+)
+@pytest.mark.parametrize("utilisation_perc", [0.0, 50.0, 100.0])
+def test_single_window_cpu_utilisation_is_visible(
+    monkeypatch, graph_function, timeline_factory, utilisation_perc
+):
+    monkeypatch.setattr(plt, "show", lambda: None)
+
+    graph_function(timeline_factory(utilisation_perc), hide_plot=False)
+
+    line = plt.gcf().axes[0].lines[0]
+    assert line.get_drawstyle() == "default"
+    assert line.get_marker() == "o"
+    assert line.get_ydata().tolist() == [utilisation_perc]
+    lower, upper = line.axes.get_ylim()
+    assert lower < utilisation_perc < upper
+
+
+@pytest.mark.parametrize(
+    ("graph_function", "timeline"),
+    [
+        (create_cpu_util_timeline_per_core_graph, _core_utilisation_timeline()),
+        (create_cpu_util_timeline_per_thread_graph, _thread_utilisation_timeline()),
+    ],
+)
+def test_cpu_utilisation_graphs_can_hide_markers(
+    monkeypatch,
+    graph_function,
+    timeline,
+):
+    monkeypatch.setattr(plt, "show", lambda: None)
+
+    graph_function(timeline, hide_plot=False, show_markers=False)
+
+    line = plt.gcf().axes[0].lines[0]
+    assert line.get_drawstyle() == "default"
+    assert line.get_marker() == "None"
+
+
+@pytest.mark.parametrize(
+    ("graph_function", "timeline", "prefix"),
+    [
+        (
+            create_cpu_util_timeline_per_core_graph,
+            pd.DataFrame(
+                {
+                    "cpu": [0, 4],
+                    "cluster": ["P-core", "E-core"],
+                    "time_ms": [0.0, 0.0],
+                    "cpu_utilisation_perc": [25.0, 75.0],
+                }
+            ),
+            "cpuutil-cores",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            pd.DataFrame(
+                {
+                    "thread_label": ["worker-p", "worker-e"],
+                    "cluster": ["P-core", "E-core"],
+                    "time_ms": [0.0, 0.0],
+                    "cpu_utilisation_perc": [25.0, 75.0],
+                }
+            ),
+            "cpuutil-threads",
+        ),
+    ],
+)
+def test_cpu_utilisation_graphs_split_clusters_and_save_filename(
+    monkeypatch, tmp_path, graph_function, timeline, prefix
+):
+    monkeypatch.setattr(plt, "show", lambda: None)
+
+    graph_function(
+        timeline,
+        title="Timeline",
+        filename="custom-name",
+        savepath=str(tmp_path),
+        hide_plot=False,
+    )
+
+    assert [axis.get_title() for axis in plt.gcf().axes] == [
+        "Timeline - P-core",
+        "Timeline - E-core",
+    ]
+    assert (tmp_path / f"{prefix}-custom-name.png").exists()
+
+
+def test_thread_cpu_utilisation_scales_to_cluster_capacity(monkeypatch):
+    monkeypatch.setattr(plt, "show", lambda: None)
+
+    create_cpu_util_timeline_per_thread_graph(
+        _thread_utilisation_timeline(200.0),
+        hide_plot=False,
+    )
+
+    lower, upper = plt.gcf().axes[0].get_ylim()
+    assert lower < 0
+    assert upper > 200
+
+
+@pytest.mark.parametrize(
+    ("graph_function", "timeline"),
+    [
+        (create_cpu_util_timeline_per_core_graph, _core_utilisation_timeline()),
+        (create_cpu_util_timeline_per_thread_graph, _thread_utilisation_timeline()),
+    ],
+)
+def test_hidden_cpu_utilisation_graphs_close_figures(graph_function, timeline):
+    figures_before = set(plt.get_fignums())
+
+    graph_function(timeline, hide_plot=True)
+
+    assert set(plt.get_fignums()) == figures_before
 
 
 # Freq and Idle Graph
