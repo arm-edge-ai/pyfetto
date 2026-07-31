@@ -260,6 +260,7 @@ def create_cpu_util_timeline_per_core_graph(
     transparent: bool = False,
     savepath: str = "",
     hide_plot: bool = False,
+    show_markers: bool = True,
 ) -> None:
     """Create a per-core CPU utilisation line graph from a prepared timeline.
 
@@ -271,6 +272,7 @@ def create_cpu_util_timeline_per_core_graph(
     :transparent: Save a transparent PNG when true.
     :savepath: Directory in which to save the chart. An empty string disables saving.
     :hide_plot: When true, do not display the chart interactively.
+    :show_markers: When true, show a marker at each window sample.
     """
     required_columns = {"cpu", "time_ms", "cpu_utilisation_perc"}
     if cpu_utilisation is None or cpu_utilisation.empty:
@@ -304,10 +306,11 @@ def create_cpu_util_timeline_per_core_graph(
                 cpu_df["cpu_utilisation_perc"],
                 label=f"CPU {cpu}",
                 color=colour,
+                marker="o" if show_markers else None,
             )
         ax.set_title(f"{display_title} - {cluster}")
         ax.set_ylabel("CPU Utilisation (%)")
-        ax.set_ylim(0, 100)
+        ax.set_ylim(-5, 105)
         ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}%"))
         ax.grid(alpha=0.3)
         if not cluster_df.empty:
@@ -318,7 +321,9 @@ def create_cpu_util_timeline_per_core_graph(
         Path(savepath).mkdir(parents=True, exist_ok=True)
         savename = Path(savepath) / f"cpuutil-cores-{save_filename}.png"
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
-    if not hide_plot:
+    if hide_plot:
+        plt.close(fig)
+    else:
         plt.show()
 
 
@@ -329,6 +334,7 @@ def create_cpu_util_timeline_per_thread_graph(
     transparent: bool = False,
     savepath: str = "",
     hide_plot: bool = False,
+    show_markers: bool = True,
 ) -> None:
     """Create a per-thread CPU utilisation line graph from a prepared timeline.
 
@@ -340,6 +346,7 @@ def create_cpu_util_timeline_per_thread_graph(
     :transparent: Save a transparent PNG when true.
     :savepath: Directory in which to save the chart. An empty string disables saving.
     :hide_plot: When true, do not display the chart interactively.
+    :show_markers: When true, show a marker at each window sample.
     """
     required_columns = {
         "thread_label",
@@ -381,11 +388,14 @@ def create_cpu_util_timeline_per_thread_graph(
                 thread_df["cpu_utilisation_perc"],
                 label=thread_label,
                 color=colour,
+                marker="o" if show_markers else None,
             )
 
         ax.set_title(f"{display_title} - {cluster}")
         ax.set_ylabel("CPU Utilisation (%)")
-        ax.set_ylim(0, 100)
+        capacity_perc = max(100.0, float(cluster_df["cpu_utilisation_perc"].max()))
+        padding_perc = capacity_perc * 0.05
+        ax.set_ylim(-padding_perc, capacity_perc + padding_perc)
         ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}%"))
         ax.grid(alpha=0.3)
         if not cluster_df.empty:
@@ -396,7 +406,9 @@ def create_cpu_util_timeline_per_thread_graph(
         Path(savepath).mkdir(parents=True, exist_ok=True)
         savename = Path(savepath) / f"cpuutil-threads-{save_filename}.png"
         fig.savefig(savename, bbox_inches="tight", transparent=transparent)
-    if not hide_plot:
+    if hide_plot:
+        plt.close(fig)
+    else:
         plt.show()
 
 
