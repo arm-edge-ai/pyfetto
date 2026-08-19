@@ -370,17 +370,41 @@ def slice_startup_timestamps(process_pattern, startup_slice_pattern="Startup"):
 
 
 def jank_frames_percentage(process_pattern):
-    """Find and calculate janky frame count and percentage of layers whose name matches a SQL LIKE pattern.
+    """Find and calculate janky frame count and percentage for a process pattern.
 
     Returns (jank_ratio_percentage, jank_frame_count, total_frame_count)
     """
     return (
         "INCLUDE PERFETTO module android.frames.timeline; "
         "WITH frames AS ( "
-        "SELECT f.ts, f.dur, f.jank_type, p.name, f.layer_name"
-        "FROM actual_frame_timeline_slice AS f"
-        "JOIN process AS p ON p.upid=f.upid"
-        f"WHERE p.name LIKE '{process_pattern}'"
+        "SELECT f.ts, f.dur, f.jank_type, p.name, f.layer_name "
+        "FROM actual_frame_timeline_slice AS f "
+        "JOIN process AS p ON p.upid=f.upid "
+        f"WHERE p.name LIKE '{process_pattern}' "
+        ") "
+        "SELECT "
+        "100.0 * SUM(CASE WHEN jank_type != 'None' THEN 1 ELSE 0 END) / COUNT(*) AS jank_ratio_percentage, "
+        "SUM(CASE WHEN jank_type != 'None' THEN 1 ELSE 0 END) AS jank_frame_count, "
+        "COUNT(*) AS total_frame_count "
+        "FROM frames "
+    )
+
+
+def jank_frames_percentage_by_layer(layer_pattern):
+    """Find and calculate janky frames for layers matching a SQL LIKE pattern.
+
+    This measures compositor frame rows by ``layer_name``. It is distinct from
+    :func:`jank_frames_percentage`, which attributes rows to processes via
+    ``actual_frame_timeline_slice.upid``.
+
+    Returns (jank_ratio_percentage, jank_frame_count, total_frame_count)
+    """
+    return (
+        "INCLUDE PERFETTO module android.frames.timeline; "
+        "WITH frames AS ( "
+        "SELECT ts, dur, jank_type, layer_name "
+        "FROM actual_frame_timeline_slice "
+        f"WHERE layer_name LIKE '{layer_pattern}' "
         ") "
         "SELECT "
         "100.0 * SUM(CASE WHEN jank_type != 'None' THEN 1 ELSE 0 END) / COUNT(*) AS jank_ratio_percentage, "
