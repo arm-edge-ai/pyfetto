@@ -377,9 +377,10 @@ def jank_frames_percentage(process_pattern):
     return (
         "INCLUDE PERFETTO module android.frames.timeline; "
         "WITH frames AS ( "
-        "SELECT ts, dur, jank_type "
-        "FROM actual_frame_timeline_slice "
-        f"WHERE layer_name LIKE '{process_pattern}'"
+        "SELECT f.ts, f.dur, f.jank_type, p.name, f.layer_name"
+        "FROM actual_frame_timeline_slice AS f"
+        "JOIN process AS p ON p.upid=f.upid"
+        f"WHERE p.name LIKE '{process_pattern}'"
         ") "
         "SELECT "
         "100.0 * SUM(CASE WHEN jank_type != 'None' THEN 1 ELSE 0 END) / COUNT(*) AS jank_ratio_percentage, "
