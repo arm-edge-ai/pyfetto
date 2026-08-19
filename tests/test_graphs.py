@@ -218,6 +218,134 @@ def test_cpu_utilisation_graphs_can_hide_markers(
 
 
 @pytest.mark.parametrize(
+    ("graph_function", "identity_column", "time_ms", "value_ms", "expected"),
+    [
+        (
+            create_cpu_util_timeline_per_core_graph,
+            "cpu",
+            [0.0, 10_000.0],
+            1_234.0,
+            "1,234",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            "thread_label",
+            [0.0, 10_000.0],
+            1_234.0,
+            "1,234",
+        ),
+        (
+            create_cpu_util_timeline_per_core_graph,
+            "cpu",
+            [0.0, 0.5],
+            0.1,
+            "0.1",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            "thread_label",
+            [0.0, 0.5],
+            0.1,
+            "0.1",
+        ),
+        (
+            create_cpu_util_timeline_per_core_graph,
+            "cpu",
+            [0.0, 1.0],
+            0.2,
+            "0.2",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            "thread_label",
+            [0.0, 1.0],
+            0.2,
+            "0.2",
+        ),
+        (
+            create_cpu_util_timeline_per_core_graph,
+            "cpu",
+            [0.0, 1.66],
+            0.25,
+            "0.25",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            "thread_label",
+            [0.0, 1.66],
+            0.25,
+            "0.25",
+        ),
+        (
+            create_cpu_util_timeline_per_core_graph,
+            "cpu",
+            [0.0, 0.05],
+            0.01,
+            "0.01",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            "thread_label",
+            [0.0, 0.05],
+            0.01,
+            "0.01",
+        ),
+        (
+            create_cpu_util_timeline_per_core_graph,
+            "cpu",
+            [0.0, 0.005],
+            0.001,
+            "0.001",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            "thread_label",
+            [0.0, 0.005],
+            0.001,
+            "0.001",
+        ),
+        (
+            create_cpu_util_timeline_per_core_graph,
+            "cpu",
+            [1_234.0, 1_234.5],
+            1_234.1,
+            "1,234.1",
+        ),
+        (
+            create_cpu_util_timeline_per_thread_graph,
+            "thread_label",
+            [1_234.0, 1_234.5],
+            1_234.1,
+            "1,234.1",
+        ),
+    ],
+)
+def test_cpu_utilisation_graphs_format_millisecond_ticks(
+    monkeypatch, graph_function, identity_column, time_ms, value_ms, expected
+):
+    monkeypatch.setattr(plt, "show", lambda: None)
+    timeline = pd.DataFrame(
+        {
+            identity_column: [0, 0]
+            if identity_column == "cpu"
+            else ["worker", "worker"],
+            "time_ms": time_ms,
+            "cpu_utilisation_perc": [25.0, 75.0],
+        }
+    )
+
+    graph_function(timeline, hide_plot=False)
+
+    axis = plt.gcf().axes[0]
+    formatter = axis.xaxis.get_major_formatter()
+    assert formatter(value_ms, 0) == expected
+    tick_labels = [formatter(value, 0) for value in axis.get_xticks()]
+    assert len(tick_labels) == len(set(tick_labels))
+    numeric_tick_labels = [float(label.replace(",", "")) for label in tick_labels]
+    assert numeric_tick_labels == pytest.approx(axis.get_xticks())
+
+
+@pytest.mark.parametrize(
     ("graph_function", "timeline", "prefix"),
     [
         (
@@ -277,6 +405,64 @@ def test_thread_cpu_utilisation_scales_to_cluster_capacity(monkeypatch):
     lower, upper = plt.gcf().axes[0].get_ylim()
     assert lower < 0
     assert upper > 200
+
+
+@pytest.mark.parametrize(
+    ("graph_function", "timeline"),
+    [
+        (create_cpu_util_timeline_per_core_graph, _core_utilisation_timeline()),
+        (create_cpu_util_timeline_per_thread_graph, _thread_utilisation_timeline()),
+    ],
+)
+def test_cpu_utilisation_graphs_reserve_a_bounded_legend_column(
+    monkeypatch, graph_function, timeline
+):
+    monkeypatch.setattr(plt, "show", lambda: None)
+
+    graph_function(timeline, hide_plot=False)
+
+    axis = plt.gcf().axes[0]
+    legend = axis.get_legend()
+    assert axis.get_position().width == pytest.approx(2 / 3)
+    assert legend is not None
+    assert legend.get_window_extent().x0 > axis.get_window_extent().x1
+
+
+@pytest.mark.parametrize(
+    ("graph_function", "timeline"),
+    [
+        (create_cpu_util_timeline_per_core_graph, _core_utilisation_timeline()),
+        (create_cpu_util_timeline_per_thread_graph, _thread_utilisation_timeline()),
+    ],
+)
+@pytest.mark.parametrize("plot_area_ratio", [0.5, 0.8])
+def test_cpu_utilisation_graphs_accept_plot_area_ratio(
+    monkeypatch, graph_function, timeline, plot_area_ratio
+):
+    monkeypatch.setattr(plt, "show", lambda: None)
+
+    graph_function(
+        timeline,
+        hide_plot=False,
+        plot_area_ratio=plot_area_ratio,
+    )
+
+    assert plt.gcf().axes[0].get_position().width == pytest.approx(plot_area_ratio)
+
+
+@pytest.mark.parametrize(
+    ("graph_function", "timeline"),
+    [
+        (create_cpu_util_timeline_per_core_graph, _core_utilisation_timeline()),
+        (create_cpu_util_timeline_per_thread_graph, _thread_utilisation_timeline()),
+    ],
+)
+@pytest.mark.parametrize("plot_area_ratio", [0.0, 1.0, -0.1, 1.1])
+def test_cpu_utilisation_graphs_reject_invalid_plot_area_ratio(
+    graph_function, timeline, plot_area_ratio
+):
+    with pytest.raises(ValueError, match="plot_area_ratio"):
+        graph_function(timeline, plot_area_ratio=plot_area_ratio)
 
 
 @pytest.mark.parametrize(
