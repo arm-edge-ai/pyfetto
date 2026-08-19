@@ -253,6 +253,29 @@ def _split_cpu_util_timeline_by_cluster(
     ]
 
 
+def _cpu_util_plot_bounds(plot_area_ratio: float) -> tuple[float, float]:
+    if not 0.0 < plot_area_ratio < 1.0:
+        raise ValueError("plot_area_ratio must be greater than 0.0 and less than 1.0")
+    left = min(0.08, (1.0 - plot_area_ratio) / 4)
+    return left, left + plot_area_ratio
+
+
+def _milliseconds_tick_formatter(axis: Axes) -> FuncFormatter:
+    tick_locations_ms = axis.xaxis.get_majorticklocs()
+    tick_steps_ms = np.diff(np.unique(tick_locations_ms))
+    smallest_step_ms = float(tick_steps_ms[tick_steps_ms > 0].min())
+    decimals = max(0, int(math.ceil(-math.log10(smallest_step_ms))))
+    scaled_step_ms = smallest_step_ms * 10**decimals
+    if not math.isclose(scaled_step_ms, round(scaled_step_ms)):
+        decimals += 1
+
+    def _format_tick(value: float, _position: float) -> str:
+        formatted_value = f"{value:,.{decimals}f}"
+        return formatted_value.rstrip("0").rstrip(".") if decimals else formatted_value
+
+    return FuncFormatter(_format_tick)
+
+
 def create_cpu_util_timeline_per_core_graph(
     cpu_utilisation: pd.DataFrame,
     title: str = "",
@@ -261,6 +284,7 @@ def create_cpu_util_timeline_per_core_graph(
     savepath: str = "",
     hide_plot: bool = False,
     show_markers: bool = True,
+    plot_area_ratio: float = 2 / 3,
 ) -> None:
     """Create a per-core CPU utilisation line graph from a prepared timeline.
 
@@ -273,6 +297,7 @@ def create_cpu_util_timeline_per_core_graph(
     :savepath: Directory in which to save the chart. An empty string disables saving.
     :hide_plot: When true, do not display the chart interactively.
     :show_markers: When true, show a marker at each window sample.
+    :plot_area_ratio: Fraction of figure width used for plotted axes.
     """
     required_columns = {"cpu", "time_ms", "cpu_utilisation_perc"}
     if cpu_utilisation is None or cpu_utilisation.empty:
@@ -289,12 +314,13 @@ def create_cpu_util_timeline_per_core_graph(
     df = cpu_utilisation.sort_values(["cpu", "time_ms"])
 
     cluster_data = _split_cpu_util_timeline_by_cluster(df)
+    left, right = _cpu_util_plot_bounds(plot_area_ratio)
     fig, axs = plt.subplots(
         nrows=len(cluster_data),
         figsize=(12, 4 * len(cluster_data)),
         sharex=True,
-        constrained_layout=True,
     )
+    fig.subplots_adjust(left=left, right=right, hspace=0.35)
     axes = [axs] if len(cluster_data) == 1 else list(axs)
     for ax, (cluster, cluster_df) in zip(axes, cluster_data, strict=True):
         colours = sns.color_palette("colorblind", n_colors=cluster_df["cpu"].nunique())
@@ -312,9 +338,16 @@ def create_cpu_util_timeline_per_core_graph(
         ax.set_ylabel("CPU Utilisation (%)")
         ax.set_ylim(-5, 105)
         ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}%"))
+        ax.xaxis.set_major_formatter(_milliseconds_tick_formatter(ax))
         ax.grid(alpha=0.3)
         if not cluster_df.empty:
-            ax.legend(title="CPU Core", ncols=2)
+            ax.legend(
+                title="CPU Core",
+                bbox_to_anchor=(1.02, 1),
+                loc="upper left",
+                fontsize="small",
+                title_fontsize="small",
+            )
     axes[-1].set_xlabel("Time (ms)")
 
     if savepath:
@@ -335,6 +368,7 @@ def create_cpu_util_timeline_per_thread_graph(
     savepath: str = "",
     hide_plot: bool = False,
     show_markers: bool = True,
+    plot_area_ratio: float = 2 / 3,
 ) -> None:
     """Create a per-thread CPU utilisation line graph from a prepared timeline.
 
@@ -347,6 +381,7 @@ def create_cpu_util_timeline_per_thread_graph(
     :savepath: Directory in which to save the chart. An empty string disables saving.
     :hide_plot: When true, do not display the chart interactively.
     :show_markers: When true, show a marker at each window sample.
+    :plot_area_ratio: Fraction of figure width used for plotted axes.
     """
     required_columns = {
         "thread_label",
@@ -369,12 +404,13 @@ def create_cpu_util_timeline_per_thread_graph(
     )
     df = thread_utilisation.copy()
     cluster_data = _split_cpu_util_timeline_by_cluster(df)
+    left, right = _cpu_util_plot_bounds(plot_area_ratio)
     fig, axs = plt.subplots(
         nrows=len(cluster_data),
         figsize=(12, 4 * len(cluster_data)),
         sharex=True,
-        constrained_layout=True,
     )
+    fig.subplots_adjust(left=left, right=right, hspace=0.35)
     axes = [axs] if len(cluster_data) == 1 else list(axs)
     for ax, (cluster, cluster_df) in zip(axes, cluster_data, strict=True):
         colours = sns.color_palette(
@@ -397,9 +433,16 @@ def create_cpu_util_timeline_per_thread_graph(
         padding_perc = capacity_perc * 0.05
         ax.set_ylim(-padding_perc, capacity_perc + padding_perc)
         ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}%"))
+        ax.xaxis.set_major_formatter(_milliseconds_tick_formatter(ax))
         ax.grid(alpha=0.3)
         if not cluster_df.empty:
-            ax.legend(title="Thread", bbox_to_anchor=(1.02, 1), loc="upper left")
+            ax.legend(
+                title="Thread",
+                bbox_to_anchor=(1.02, 1),
+                loc="upper left",
+                fontsize="small",
+                title_fontsize="small",
+            )
     axes[-1].set_xlabel("Time (ms)")
 
     if savepath:
