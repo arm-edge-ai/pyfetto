@@ -371,6 +371,8 @@ def slice_startup_timestamps(process_pattern, startup_slice_pattern="Startup"):
 
 def jank_frames_percentage(process_pattern):
     """Find and calculate janky frame count and percentage for a process pattern.
+    This is the preferred query for a particular process. Ideally, the frametimeline.py
+    function `get_jank_frames_per_process_bounded` should be used.
 
     Returns (jank_ratio_percentage, jank_frame_count, total_frame_count)
     """
