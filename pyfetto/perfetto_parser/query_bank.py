@@ -314,3 +314,85 @@ def ftrace_marker_events(pattern: str) -> str:
         f"AND a.string_value LIKE '{pattern}' "
         f"ORDER BY f.ts"
     )
+
+
+def process_start_timestamps(process_pattern):
+    """Find start timestamps for processes whose name matches a SQL LIKE pattern.
+
+    Returns (name, start_ts) rows ordered by start timestamp.
+    First match = earliest timestamp, last match = latest timestamp.
+    """
+    return (
+        "SELECT name, start_ts "
+        "FROM process "
+        f"WHERE name LIKE '{process_pattern}'"
+        "AND start_ts IS NOT NULL "
+        "ORDER BY start_ts "
+    )
+
+
+def slice_startup_timestamps(process_pattern, startup_slice_pattern="Startup"):
+    """Find start timestamps for startup slices of processes whose name matches a SQL LIKE pattern.
+    :startup_slice_pattern: is used to define the slice pattern for SQL LIKE matching.
+
+    Returns (process_name, slice_name, start_ts) rows ordered by start timestamp.
+    First match = earliest timestamp, last match = latest timestamp.
+    """
+    return (
+        "SELECT p.name AS process_name, s.name AS slice_name, ts "
+        "FROM thread_track t "
+        "LEFT JOIN thread th ON t.utid = th.utid "
+        "LEFT JOIN process p ON th.upid = p.upid "
+        "LEFT JOIN slice s ON t.id = s.track_id "
+        f"WHERE p.name LIKE '{process_pattern}' "
+        f"AND s.name LIKE '{startup_slice_pattern}' "
+        "AND ts IS NOT NULL "
+        "ORDER BY ts"
+    )
+
+
+def jank_frames_percentage(process_pattern):
+    """Find and calculate janky frame count and percentage for a process pattern.
+    This is the preferred query for a particular process. Ideally, the frametimeline.py
+    function `get_jank_frames_per_process_bounded` should be used.
+
+    Returns (jank_ratio_percentage, jank_frame_count, total_frame_count)
+    """
+    return (
+        "INCLUDE PERFETTO module android.frames.timeline; "
+        "WITH frames AS ( "
+        "SELECT f.ts, f.dur, f.jank_type, p.name, f.layer_name "
+        "FROM actual_frame_timeline_slice AS f "
+        "JOIN process AS p ON p.upid=f.upid "
+        f"WHERE p.name LIKE '{process_pattern}' "
+        ") "
+        "SELECT "
+        "100.0 * SUM(CASE WHEN jank_type != 'None' THEN 1 ELSE 0 END) / COUNT(*) AS jank_ratio_percentage, "
+        "SUM(CASE WHEN jank_type != 'None' THEN 1 ELSE 0 END) AS jank_frame_count, "
+        "COUNT(*) AS total_frame_count "
+        "FROM frames "
+    )
+
+
+def jank_frames_percentage_by_layer(layer_pattern):
+    """Find and calculate janky frames for layers matching a SQL LIKE pattern.
+
+    This measures compositor frame rows by ``layer_name``. It is distinct from
+    :func:`jank_frames_percentage`, which attributes rows to processes via
+    ``actual_frame_timeline_slice.upid``.
+
+    Returns (jank_ratio_percentage, jank_frame_count, total_frame_count)
+    """
+    return (
+        "INCLUDE PERFETTO module android.frames.timeline; "
+        "WITH frames AS ( "
+        "SELECT ts, dur, jank_type, layer_name "
+        "FROM actual_frame_timeline_slice "
+        f"WHERE layer_name LIKE '{layer_pattern}' "
+        ") "
+        "SELECT "
+        "100.0 * SUM(CASE WHEN jank_type != 'None' THEN 1 ELSE 0 END) / COUNT(*) AS jank_ratio_percentage, "
+        "SUM(CASE WHEN jank_type != 'None' THEN 1 ELSE 0 END) AS jank_frame_count, "
+        "COUNT(*) AS total_frame_count "
+        "FROM frames "
+    )
