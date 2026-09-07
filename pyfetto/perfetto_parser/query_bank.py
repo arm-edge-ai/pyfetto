@@ -162,6 +162,9 @@ def cpu_utilization_timeline_per_core(
 ) -> str:
     """Return per-core busy-time utilisation in fixed-width time buckets."""
     return (
+        "DROP TABLE IF EXISTS cpu_utilization_busy_spans; "
+        "DROP VIEW IF EXISTS cpu_utilization_running_spans; "
+        "DROP VIEW IF EXISTS cpu_utilization_buckets; "
         "CREATE VIEW cpu_utilization_buckets AS "
         "WITH RECURSIVE "
         "bounds AS ("
@@ -216,6 +219,10 @@ def cpu_utilization_timeline_per_thread(
 ) -> str:
     """Return per-thread busy-time utilisation in fixed-width time buckets."""
     return (
+        "DROP TABLE IF EXISTS cpu_utilization_thread_busy_spans; "
+        "DROP VIEW IF EXISTS cpu_utilization_thread_buckets; "
+        "DROP VIEW IF EXISTS cpu_utilization_active_threads; "
+        "DROP VIEW IF EXISTS cpu_utilization_thread_running_spans; "
         "CREATE VIEW cpu_utilization_thread_running_spans AS "
         "SELECT sched_slice.utid AS utid, "
         "sched_slice.ts AS ts, "
@@ -293,6 +300,8 @@ def cpu_utilization_timeline_per_thread_per_core(
 ) -> str:
     """Return per-thread, per-core utilisation in fixed-width time buckets."""
     return (
+        "DROP VIEW IF EXISTS cpu_util_tpc_buckets; "
+        "DROP VIEW IF EXISTS cpu_util_tpc_running; "
         "CREATE VIEW cpu_util_tpc_running AS "
         "SELECT sched_slice.utid, "
         "sched_slice.cpu AS cpu_id, "
