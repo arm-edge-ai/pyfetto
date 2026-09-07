@@ -30,6 +30,110 @@ class TestSchedThreadActivityBounded:
         assert "ORDER BY ts_ns ASC" in sql
 
 
+class TestCpuUtilizationTimelinePerCore:
+    def test_drops_previous_intermediate_objects(self):
+        sql = qb.cpu_utilization_timeline_per_core(100, 200, 10)
+        assert sql.index("DROP TABLE IF EXISTS cpu_utilization_busy_spans") < sql.index(
+            "CREATE VIRTUAL TABLE cpu_utilization_busy_spans"
+        )
+        assert sql.index("DROP VIEW IF EXISTS cpu_utilization_running_spans") < sql.index(
+            "CREATE VIEW cpu_utilization_running_spans"
+        )
+        assert sql.index("DROP VIEW IF EXISTS cpu_utilization_buckets") < sql.index(
+            "CREATE VIEW cpu_utilization_buckets"
+        )
+
+    def test_uses_ns_bounds_and_ms_window(self):
+        sql = qb.cpu_utilization_timeline_per_core(
+            ts_start_ns=100_000_000,
+            ts_end_ns=300_000_000,
+            window_ms=50,
+        )
+        assert "CAST(100000000 AS INT) AS ts_start" in sql
+        assert "CAST(300000000 AS INT) AS ts_end" in sql
+        assert "CAST(50 AS INT) * 1000000 AS bucket_ns" in sql
+
+    def test_returns_per_core_utilization(self):
+        sql = qb.cpu_utilization_timeline_per_core(100, 200, 10)
+        assert "SPAN_JOIN" in sql
+        assert "COALESCE(thread.is_idle, 0) = 0" in sql
+        assert "SELECT b.cpu_id" in sql
+        assert "b.bucket_start AS ts_ns" in sql
+        assert "AS utilization_pct" in sql
+
+
+class TestCpuUtilizationTimelinePerThread:
+    def test_drops_previous_intermediate_objects(self):
+        sql = qb.cpu_utilization_timeline_per_thread(100, 200, 10)
+        assert sql.index(
+            "DROP TABLE IF EXISTS cpu_utilization_thread_busy_spans"
+        ) < sql.index("CREATE VIRTUAL TABLE cpu_utilization_thread_busy_spans")
+        for view_name in (
+            "cpu_utilization_thread_buckets",
+            "cpu_utilization_active_threads",
+            "cpu_utilization_thread_running_spans",
+        ):
+            assert sql.index(f"DROP VIEW IF EXISTS {view_name}") < sql.index(
+                f"CREATE VIEW {view_name}"
+            )
+
+    def test_uses_ns_bounds_and_ms_window(self):
+        sql = qb.cpu_utilization_timeline_per_thread(
+            ts_start_ns=100_000_000,
+            ts_end_ns=300_000_000,
+            window_ms=50,
+        )
+        assert "CAST(100000000 AS INT) AS ts_start" in sql
+        assert "CAST(300000000 AS INT) AS ts_end" in sql
+        assert "CAST(50 AS INT) * 1000000 AS bucket_ns" in sql
+
+    def test_constrains_running_spans_to_the_time_window(self):
+        sql = qb.cpu_utilization_timeline_per_thread(100, 200, 10)
+        assert "sched_slice.ts + sched_slice.dur > CAST(100 AS INT)" in sql
+        assert "sched_slice.ts < CAST(200 AS INT)" in sql
+        assert "CASE WHEN sched_slice.dur = -1 THEN CAST(200 AS INT)" in sql
+
+    def test_returns_per_thread_utilization_timeline(self):
+        sql = qb.cpu_utilization_timeline_per_thread(100, 200, 10)
+        assert "SPAN_JOIN(cpu_utilization_thread_buckets PARTITIONED utid" in sql
+        assert "SELECT b.utid" in sql
+        assert "b.bucket_start AS ts_ns" in sql
+        assert "AS utilization_pct" in sql
+
+
+class TestCpuUtilizationTimelinePerThreadPerCore:
+    def test_drops_previous_intermediate_objects(self):
+        sql = qb.cpu_utilization_timeline_per_thread_per_core(100, 200, 10)
+        for view_name in ("cpu_util_tpc_buckets", "cpu_util_tpc_running"):
+            assert sql.index(f"DROP VIEW IF EXISTS {view_name}") < sql.index(
+                f"CREATE VIEW {view_name}"
+            )
+
+    def test_uses_ns_bounds_and_ms_window(self):
+        sql = qb.cpu_utilization_timeline_per_thread_per_core(
+            ts_start_ns=100_000_000,
+            ts_end_ns=300_000_000,
+            window_ms=50,
+        )
+        assert "CAST(100000000 AS INT) AS ts_start" in sql
+        assert "CAST(300000000 AS INT) AS ts_end" in sql
+        assert "CAST(50 AS INT) * 1000000 AS bucket_ns" in sql
+
+    def test_constrains_running_spans_to_the_time_window(self):
+        sql = qb.cpu_utilization_timeline_per_thread_per_core(100, 200, 10)
+        assert "sched_slice.ts + sched_slice.dur > CAST(100 AS INT)" in sql
+        assert "sched_slice.ts < CAST(200 AS INT)" in sql
+        assert "CASE WHEN sched_slice.dur = -1 THEN CAST(200 AS INT)" in sql
+
+    def test_returns_per_thread_per_core_utilization_timeline(self):
+        sql = qb.cpu_utilization_timeline_per_thread_per_core(100, 200, 10)
+        assert "sched_slice.cpu AS cpu_id" in sql
+        assert "b.bucket_start AS ts_ns" in sql
+        assert "GROUP BY r.cpu_id, r.utid" in sql
+        assert "MIN(r.ts + r.dur, b.bucket_start + b.bucket_dur_ns)" in sql
+        assert "AS utilization_pct" in sql
+
+
 class TestCpufreqCounterBounded:
     def test_contains_range_filter(self):
         sql = qb.cpufreq_counter_bounded(100, 200)
