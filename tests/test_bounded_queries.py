@@ -36,9 +36,9 @@ class TestCpuUtilizationTimelinePerCore:
         assert sql.index("DROP TABLE IF EXISTS cpu_utilization_busy_spans") < sql.index(
             "CREATE VIRTUAL TABLE cpu_utilization_busy_spans"
         )
-        assert sql.index("DROP VIEW IF EXISTS cpu_utilization_running_spans") < sql.index(
-            "CREATE VIEW cpu_utilization_running_spans"
-        )
+        assert sql.index(
+            "DROP VIEW IF EXISTS cpu_utilization_running_spans"
+        ) < sql.index("CREATE VIEW cpu_utilization_running_spans")
         assert sql.index("DROP VIEW IF EXISTS cpu_utilization_buckets") < sql.index(
             "CREATE VIEW cpu_utilization_buckets"
         )
