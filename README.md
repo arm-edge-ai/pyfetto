@@ -81,6 +81,41 @@ graphs.create_thread_summary_graph(
 )
 ```
 
+#### CPU utilisation timelines
+
+The per-core and per-thread timeline analysis results can be passed directly
+to the existing graph helpers. The per-core analysis obtains CPU cluster data
+from the trace and creates one subplot per cluster. The per-thread analysis
+aggregates each thread across CPUs, so it produces a single all-CPU chart.
+
+```python
+from pyfetto import graphs
+from pyfetto.perfetto_parser import complex
+
+perfetto_trace = "path/to/trace.perfetto-trace"
+
+per_core_utilisation = complex.get_cpu_utilisation_timeline_per_core_bounded(
+    perfetto_trace,
+    window_ms=1000,
+)
+graphs.create_cpu_util_timeline_per_core_graph(
+    per_core_utilisation,
+    savepath="output_dir",
+    hide_plot=True,
+)
+
+per_thread_utilisation = complex.get_cpu_utilisation_timeline_per_thread_bounded(
+    perfetto_trace,
+    window_ms=1000,
+)
+graphs.create_cpu_util_timeline_per_thread_graph(
+    per_thread_utilisation,
+    num_threads=10,
+    savepath="output_dir",
+    hide_plot=True,
+)
+```
+
 #### Graph gallery
 
 Screenshots below show a few outputs (thread residency, OPP residency, concurrency, etc.). The notebook documents the function that produces each chart, when to use it, and the relevant parameters.

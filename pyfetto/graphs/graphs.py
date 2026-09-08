@@ -369,6 +369,7 @@ def create_cpu_util_timeline_per_thread_graph(
     hide_plot: bool = False,
     show_markers: bool = True,
     plot_area_ratio: float = 2 / 3,
+    num_threads: int | None = None,
 ) -> None:
     """Create a per-thread CPU utilisation line graph from a prepared timeline.
 
@@ -382,6 +383,7 @@ def create_cpu_util_timeline_per_thread_graph(
     :hide_plot: When true, do not display the chart interactively.
     :show_markers: When true, show a marker at each window sample.
     :plot_area_ratio: Fraction of figure width used for plotted axes.
+    :num_threads: Maximum number of threads to plot, selected by total busy time.
     """
     required_columns = {
         "thread_label",
@@ -403,6 +405,24 @@ def create_cpu_util_timeline_per_thread_graph(
         title, filename, "CPU Utilisation Per Thread"
     )
     df = thread_utilisation.copy()
+    if num_threads is not None:
+        if num_threads <= 0:
+            logging.error("Provided num_threads must be greater than zero")
+            return
+        if num_threads < df["thread_label"].nunique():
+            if "busy_dur_ms" not in df.columns:
+                raise ValueError(
+                    "Per-thread CPU utilisation data requires busy_dur_ms "
+                    "when num_threads limits the plotted threads"
+                )
+            top_threads = (
+                df.groupby("thread_label", sort=False)["busy_dur_ms"]
+                .sum()
+                .sort_values(ascending=False, kind="stable")
+                .head(num_threads)
+                .index
+            )
+            df = df[df["thread_label"].isin(top_threads)]
     cluster_data = _split_cpu_util_timeline_by_cluster(df)
     left, right = _cpu_util_plot_bounds(plot_area_ratio)
     fig, axs = plt.subplots(

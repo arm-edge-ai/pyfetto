@@ -12,6 +12,7 @@ from pyfetto.perfetto_parser.thread import *  # noqa: F401,F403
 from pyfetto.perfetto_parser.cluster import *  # noqa: F401,F403
 from pyfetto.perfetto_parser.power import *  # noqa: F401,F403
 from pyfetto.perfetto_parser.perf import *  # noqa: F401,F403
+from pyfetto.perfetto_parser.cpu_utilisation import *  # noqa: F401,F403
 
 # Private helpers that tests/plugins import directly — star-import skips these
 from pyfetto.perfetto_parser.thread import (  # noqa: F401

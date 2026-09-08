@@ -407,6 +407,93 @@ def test_thread_cpu_utilisation_scales_to_cluster_capacity(monkeypatch):
     assert upper > 200
 
 
+def test_thread_cpu_utilisation_limits_threads_by_total_busy_time(monkeypatch):
+    monkeypatch.setattr(plt, "show", lambda: None)
+    timeline = pd.DataFrame(
+        {
+            "thread_label": ["bursty", "steady", "busy", "bursty", "steady", "busy"],
+            "time_ms": [0.0, 0.0, 0.0, 10.0, 10.0, 10.0],
+            "cpu_utilisation_perc": [90.0, 40.0, 30.0, 0.0, 40.0, 30.0],
+            "busy_dur_ms": [9.0, 4.0, 6.0, 0.0, 4.0, 6.0],
+        }
+    )
+
+    create_cpu_util_timeline_per_thread_graph(
+        timeline,
+        num_threads=2,
+        hide_plot=False,
+    )
+
+    lines_by_thread = {
+        line.get_label(): line.get_ydata().tolist() for line in plt.gcf().axes[0].lines
+    }
+    assert lines_by_thread == {
+        "bursty": [90.0, 0.0],
+        "busy": [30.0, 30.0],
+    }
+
+
+def test_thread_cpu_utilisation_limit_is_global_across_clusters(monkeypatch):
+    monkeypatch.setattr(plt, "show", lambda: None)
+    timeline = pd.DataFrame(
+        {
+            "thread_label": ["p-top", "p-low", "e-top", "e-low"],
+            "cluster": ["P-core", "P-core", "E-core", "E-core"],
+            "time_ms": [0.0, 0.0, 0.0, 0.0],
+            "cpu_utilisation_perc": [80.0, 10.0, 70.0, 60.0],
+            "busy_dur_ms": [8.0, 1.0, 7.0, 6.0],
+        }
+    )
+
+    create_cpu_util_timeline_per_thread_graph(
+        timeline,
+        num_threads=2,
+        hide_plot=False,
+    )
+
+    plotted_threads = {
+        line.get_label() for axis in plt.gcf().axes for line in axis.lines
+    }
+    assert plotted_threads == {"p-top", "e-top"}
+
+
+def test_thread_cpu_utilisation_requires_busy_time_only_when_truncated(monkeypatch):
+    monkeypatch.setattr(plt, "show", lambda: None)
+    timeline = pd.DataFrame(
+        {
+            "thread_label": ["worker-a", "worker-b"],
+            "time_ms": [0.0, 0.0],
+            "cpu_utilisation_perc": [50.0, 25.0],
+        }
+    )
+
+    create_cpu_util_timeline_per_thread_graph(
+        timeline,
+        num_threads=2,
+        hide_plot=False,
+    )
+
+    with pytest.raises(ValueError, match="requires busy_dur_ms"):
+        create_cpu_util_timeline_per_thread_graph(
+            timeline,
+            num_threads=1,
+            hide_plot=False,
+        )
+
+
+def test_thread_cpu_utilisation_rejects_non_positive_limit(caplog):
+    figures_before = set(plt.get_fignums())
+
+    create_cpu_util_timeline_per_thread_graph(
+        _thread_utilisation_timeline(),
+        num_threads=0,
+        hide_plot=True,
+    )
+
+    assert set(plt.get_fignums()) == figures_before
+    assert "num_threads must be greater than zero" in caplog.text
+
+
 @pytest.mark.parametrize(
     ("graph_function", "timeline"),
     [
