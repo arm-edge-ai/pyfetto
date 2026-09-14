@@ -31,7 +31,29 @@ uv run pre-commit install
 
 ## Interactive walkthrough
 
-Start with [`template.ipynb`](template.ipynb) for the full walkthrough. Launch it in Jupyter (for example, `uv run jupyter lab template.ipynb`) to cover setup, trace capture, parser queries, graphs, and CLI usage. This README provides the quick facts and entry points.
+Start with [`template.ipynb`](template.ipynb) for the full walkthrough. Run
+`uv sync --group dev` before opening it so the project virtual environment has
+the notebook dependencies.
+
+### Jupyter Lab
+
+Launch the notebook from the repository root:
+
+```bash
+uv run jupyter lab template.ipynb
+```
+
+This runs Jupyter Lab from the project `.venv`, which contains pyfetto and its
+dependencies.
+
+### VS Code
+
+1. Open `template.ipynb`.
+2. Click **Select Kernel**.
+3. Choose **Python Environments**.
+4. Select the Python interpreter under the repository's `.venv` directory.
+
+VS Code should remember the selected kernel for the workspace.
 
 ## Usage
 
