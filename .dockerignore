@@ -1,0 +1,14 @@
+.git
+.venv
+.env
+.env.*
+.ci
+plugins
+tests/traces
+tests/graph_output
+__pycache__
+**/__pycache__
+.pytest_cache
+.ruff_cache
+build
+dist

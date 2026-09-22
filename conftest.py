@@ -1,4 +1,4 @@
-"""Root conftest: plugin test discovery, shared CLI options, and fixtures."""
+"""Root conftest: optional test discovery, shared CLI options, and fixtures."""
 
 from pathlib import Path
 
@@ -10,6 +10,7 @@ from tests.fixtures import DummyClusterMap, make_cpufreq_khz_timeline
 load_dotenv()
 
 PLUGINS_DIR = Path(__file__).parent / "plugins"
+CI_TESTS_DIR = Path(__file__).parent / ".ci" / "tests"
 
 
 def pytest_addoption(parser):
@@ -66,6 +67,16 @@ def pytest_configure(config):
     # --run-diff implies --run-visual (need to generate branch PNGs first)
     if config.getoption("--run-diff", default=False):
         config.option.run_visual = True
+    requested_paths = {Path(arg.split("::", 1)[0]).resolve() for arg in config.args}
+    root = Path(__file__).parent.resolve()
+    full_suite_requested = bool(requested_paths & {root, root / "tests"})
+    if (
+        full_suite_requested
+        and CI_TESTS_DIR.is_dir()
+        and CI_TESTS_DIR.resolve() not in requested_paths
+    ):
+        config.args.append(str(CI_TESTS_DIR))
+
     if config.getoption("--no-plugins", default=False) or not PLUGINS_DIR.is_dir():
         return
     plugin_test_dirs = [

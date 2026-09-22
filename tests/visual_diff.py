@@ -301,7 +301,7 @@ def _parse_verdict(response_text: str) -> tuple[str, str]:
 
 
 def _create_openai_client():
-    """Create an OpenAI client, supporting the Arm proxy via OPENAI_BASE_URL."""
+    """Create an OpenAI client with an optional custom API endpoint."""
     import httpx
     from openai import OpenAI
 

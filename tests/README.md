@@ -28,55 +28,50 @@ Integration tests require real Perfetto trace files and `trace_processor_shell`.
 
 ### Running Locally
 
-1. Set your Artifactory credentials (see `.env.example`).
+Place the required trace files and golden fixtures in `tests/traces/`, then set
+`TRACE_PROCESSOR_SHELL` to your trace processor binary (see `.env.example`).
+Trace files are not distributed with this repository.
 
-2. Download the trace files:
-   ```bash
-   uv run python tests/download-traces.py
-   ```
-
-3. Run integration tests:
-   ```bash
-   uv run pytest --run-integration
-   ```
+```bash
+uv run pytest --run-integration
+uv run pytest --run-integration --backend api
+```
 
 Integration tests are skipped by default. The `--run-integration` flag enables them.
+Use the trace processor version against which your fixtures were generated;
+different processor versions can produce different query results.
 
 ### Running with Docker
 
-Docker handles trace downloads and dependencies automatically.
+Provision `tests/traces/` on the host first. The checkout is mounted into the
+container, so the same files are available to the tests. Docker does not download
+test data or require storage credentials.
 
-1. Copy the environment template:
-   ```bash
-   cp .env.example .env
-   ```
+```bash
+docker compose run test-unit
+docker compose run test-integration
+docker compose run test-integration uv run pytest --run-integration --backend api
+```
 
-2. Edit `.env` and add your Artifactory credentials:
-   ```
-   ARTIFACTORY_API_KEY=your-api-key
-   ARTIFACTORY_USER=your-username
-   ```
+## Automation and Optional Test Overlays
 
-3. Run tests:
-   ```bash
-   # Run unit tests in Docker
-   docker compose run test-unit
+Automation uses the same lint, build and pytest commands as local development:
 
-   # Run integration tests in Docker (downloads traces automatically)
-   docker compose run test-integration
-   ```
+```bash
+uv run ruff check pyfetto tests
+uv run ruff format --check pyfetto tests
+uv run pytest
+uv build
+```
 
-## CI Pipeline
+An optional checkout under `.ci/` can supply additional tests in `.ci/tests/`.
+When present, these tests are included in the normal pytest invocation alongside
+plugin tests. Without the overlay, public tests work as usual. Test data
+provisioning and environment-specific pipeline definitions are maintained with
+the corresponding automation, not in the package.
 
-The Jenkinsfile runs the following stages automatically on push:
-
-1. **Setup** - Environment setup via setup-env.sh
-2. **Lint** - ruff check and format validation
-3. **Visual Regression** - Generates main baseline via worktree, then runs `--run-diff` (skipped on main)
-4. **Test (CLI backend)** - Downloads traces and runs integration tests with CLI backend
-5. **Test (API backend)** - Runs integration tests with Python API backend
-
-See [Jenkinsfile](../Jenkinsfile) for the exact commands used in CI.
+Visual baseline generation and comparison remain available through
+`--run-visual` and `--run-diff`, as documented below.
 
 ---
 
@@ -275,9 +270,8 @@ Tests are skipped if the API key is not set.
 conftest.py              # --run-integration, --run-visual, --run-diff, --no-plugins flags, shared fixtures
 tests/
     fixtures.py          # make_cpufreq_khz_timeline(), DummyClusterMap, etc.
-    download-traces.py   # Downloads traces from Artifactory
     regenerate_pickles.py # Regenerate golden pickle fixtures
-    traces/              # Trace files + pickle fixtures (gitignored except .gitkeep)
+    traces/              # Trace files + pickle fixtures (gitignored)
     graph_output/        # Visual test PNG output (gitignored, namespaced by branch)
     visual_diff.py       # Visual regression comparison script (two-pass: deterministic + AI)
     test_*.py            # Test files
@@ -292,13 +286,6 @@ plugins/
 
 ## Adding New Trace Files
 
-1. Upload trace to Artifactory
-2. Add filename to `tests/download-traces.py`:
-   ```python
-   TRACE_FILES = [
-       "no-sysinfo.pftrace",
-       "yes-sysinfo.pftrace",
-       "your-new-trace.pftrace",  # Add here
-   ]
-   ```
-3. Reference in test: `tests/traces/your-new-trace.pftrace`
+Provision the fixture in `tests/traces/` using your chosen data source and
+reference that path in the integration test. Keep fixture retrieval in your
+automation or optional overlay. Do not commit traces or golden pickle files.

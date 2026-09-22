@@ -2,7 +2,7 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-"""Regression test for TID reuse data collision (UXPERF-4160).
+"""Regression test for TID reuse data collisions.
 
 Two threads share the same tid=1000 but have different utids. One runs
 exclusively on a little core (CPU 0), the other on a big core (CPU 4).

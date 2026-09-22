@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Environment setup script for pyfetto testing
-# Used by: Jenkinsfile, manual testing (the Dockerfile reimplements these steps inline)
+# The Dockerfile provides the same development dependencies for containers.
 set -euo pipefail
 
 echo "Installing curl..."

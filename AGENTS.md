@@ -8,8 +8,7 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests �
 - `template.ipynb` — canonical end-to-end walkthrough (device config, queries, graphs, CLI).
 - `tests/README.md` — testing guide, flags, visual regression, integration/Docker setup.
 - `pyproject.toml` — pinned Python version, dependencies, lint/type config.
-- `Jenkinsfile` — canonical CI stages and command lines.
-- `.env.example` — required environment variables (Artifactory, visual diff, OpenAI).
+- `.env.example` — optional environment variables (trace processor, visual diff, OpenAI).
 
 ## Repo layout (non-obvious bits only)
 
@@ -43,8 +42,8 @@ See [`tests/README.md`](tests/README.md) for the unit/integration/visual/diff ta
 - Before running integration tests that use the CLI backend, set `TRACE_PROCESSOR_SHELL` for your local environment. `conftest.py` calls `load_dotenv()`, so adding the var to `.env` is enough — no shell export needed (see `.env.example`).
 - After completing a change set, run both integration paths locally: `uv run pytest --run-integration` and `uv run pytest --run-integration --backend api`.
 - For worktree-based merge request validation, generate the `main` visual baseline in the baseline worktree with `uv run pytest --run-visual`, then run `uv run pytest --run-diff` in the feature-branch worktree. Fresh worktrees need symlinks back to the source repo for `.env`, `.venv`, and `tests/traces/`; `tests/graph_output/` must be **shared** between baseline and feature worktrees (symlink the feature worktree's `tests/graph_output` to the baseline's), so `--run-diff` finds `tests/graph_output/main/` from the feature side.
-- If you change test flags, graph outputs, or setup assumptions, update [`tests/README.md`](tests/README.md) and [`Jenkinsfile`](Jenkinsfile) together.
+- If you change test flags, graph outputs, or setup assumptions, update [`tests/README.md`](tests/README.md) to match.
 
 ## CI notes
 
-See [`Jenkinsfile`](Jenkinsfile) for the exact stages and commands, and [`tests/README.md` § CI Pipeline](tests/README.md#ci-pipeline) for the high-level stage list including the baseline-worktree mechanism used to stage main's visual baseline against the feature branch.
+Use the local commands in [`tests/README.md`](tests/README.md) as the test contract. Optional test overlays must preserve the same flags, parameterised cases and CLI/API backend coverage.
