@@ -1,7 +1,11 @@
 """Keep optional test discovery independent of local checkouts."""
 
 import importlib.util
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -21,14 +25,15 @@ def discovery(tmp_path, monkeypatch):
     return hooks
 
 
-def _config(args, *, no_plugins=False):
+def _config(args, *, no_plugins=False, core_only=False):
     return SimpleNamespace(
         args=list(args),
         option=SimpleNamespace(run_visual=False),
         addinivalue_line=lambda *_args: None,
-        getoption=lambda name, default=False: (
-            no_plugins if name == "--no-plugins" else default
-        ),
+        getoption=lambda name, default=False: {
+            "--no-plugins": no_plugins,
+            "--core-only": core_only,
+        }.get(name, default),
     )
 
 
@@ -78,3 +83,174 @@ def test_overlay_and_plugin_switch_remain_independent(discovery, no_plugins):
     if not no_plugins:
         expected.append(str(plugin_tests))
     assert config.args == expected
+
+
+@pytest.mark.parametrize(
+    "requested", [".", "tests", "tests/test_example.py::test_case"]
+)
+def test_core_only_does_not_append_any_optional_tests(
+    discovery, monkeypatch, requested
+):
+    discovery.CI_TESTS_DIR.mkdir(parents=True)
+    (discovery.PLUGINS_DIR / "example" / "tests").mkdir(parents=True)
+    configured = []
+    monkeypatch.setattr(
+        discovery, "_configure_core_only", lambda config: configured.append(True)
+    )
+    config = _config([requested], core_only=True)
+    discovery.pytest_configure(config)
+    assert configured == [True] and config.args == [requested]
+
+
+@pytest.mark.parametrize(
+    "requested",
+    ["plugins", ".ci/tests", "plugins/example/tests/test_one.py::test_case"],
+)
+def test_core_only_rejects_explicit_optional_paths(discovery, requested):
+    with pytest.raises(pytest.UsageError, match="cannot select optional"):
+        discovery.pytest_configure(_config([requested], core_only=True))
+
+
+def test_core_only_rejects_a_symlink_alias_to_optional_tests(discovery):
+    discovery.CI_TESTS_DIR.mkdir(parents=True)
+    alias = Path("alias")
+    alias.symlink_to(discovery.CI_TESTS_DIR, target_is_directory=True)
+    with pytest.raises(pytest.UsageError, match="cannot select optional"):
+        discovery.pytest_configure(_config([str(alias)], core_only=True))
+
+
+@pytest.mark.parametrize("core_only", [False, True])
+def test_recursive_collection_excludes_extensions_only_when_selected(
+    discovery, core_only
+):
+    config = _config(["."], core_only=core_only)
+    expected = True if core_only else None
+    assert (
+        discovery.pytest_ignore_collect(discovery.PLUGINS_DIR / "example", config)
+        is expected
+    )
+    assert discovery.pytest_ignore_collect(discovery.CI_TESTS_DIR, config) is expected
+    assert discovery.pytest_ignore_collect(Path("tests/test_core.py"), config) is None
+
+
+def test_core_mode_restores_environment_and_discovery(discovery, monkeypatch, tmp_path):
+    from pyfetto import plugin_loader
+
+    original = plugin_loader.discover_plugins
+    cleanups = []
+    monkeypatch.setenv("PYFETTO_PLUGINS_PATH", "original-plugin-path")
+    monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "0")
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setitem(sys.modules, "plugins.example", None)
+    discovery._configure_core_only(SimpleNamespace(add_cleanup=cleanups.append))
+    try:
+        assert os.environ["PYTHON_DOTENV_DISABLED"] == "1"
+        assert "PYFETTO_PLUGINS_PATH" not in os.environ
+        assert plugin_loader.discover_plugins() == []
+        assert plugin_loader.discover_plugins(discovery.PLUGINS_DIR) == []
+        synthetic = tmp_path / "synthetic" / "example"
+        synthetic.mkdir(parents=True)
+        (synthetic / "__init__.py").write_text(
+            "PLUGIN_META = object()\nAVAILABLE_FUNCTIONS = {}\n", encoding="utf-8"
+        )
+        assert len(plugin_loader.discover_plugins(synthetic.parent)) == 1
+    finally:
+        for cleanup in reversed(cleanups):
+            cleanup()
+    assert plugin_loader.discover_plugins is original
+    assert os.environ["PYFETTO_PLUGINS_PATH"] == "original-plugin-path"
+    assert os.environ["PYTHON_DOTENV_DISABLED"] == "0"
+
+
+@pytest.fixture
+def isolated_suite(tmp_path):
+    source = Path(__file__).parents[1]
+    root = tmp_path / "suite"
+    root.mkdir()
+    shutil.copy2(source / "conftest.py", root / "conftest.py")
+    tests = root / "tests"
+    tests.mkdir()
+    shutil.copy2(source / "tests" / "fixtures.py", tests / "fixtures.py")
+    (tests / "__init__.py").touch()
+    (root / "pytest.ini").write_text(
+        "[pytest]\npythonpath = .\ntestpaths = tests\n", encoding="utf-8"
+    )
+    for path in (root / "plugins" / "example" / "tests", root / ".ci" / "tests"):
+        path.mkdir(parents=True)
+        (path / "conftest.py").write_text(
+            "raise RuntimeError('optional conftest must not be imported')\n",
+            encoding="utf-8",
+        )
+        (path / "test_extension.py").write_text(
+            "raise RuntimeError('optional tests must not be imported')\n",
+            encoding="utf-8",
+        )
+    marker = root / "plugin-executed"
+    (root / "plugins" / "example" / "__init__.py").write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).touch()\n"
+        "PLUGIN_META = object()\nAVAILABLE_FUNCTIONS = {}\n",
+        encoding="utf-8",
+    )
+    (root / ".env").write_text(
+        "PYFETTO_TEST_DOTENV_CANARY=must-not-load\n", encoding="utf-8"
+    )
+    (tests / "test_core.py").write_text(
+        "import os\nimport pytest\n"
+        "from pyfetto.cli import create_app\n"
+        "from pyfetto.plugin_loader import discover_plugins\n"
+        "from typer.testing import CliRunner\n"
+        "@pytest.mark.parametrize('args', [['--help'], ['query', '--help'], ['list']])\n"
+        "def test_core(args):\n"
+        "    result = CliRunner().invoke(create_app(), args)\n"
+        "    assert result.exit_code == 0, result.output\n"
+        "    assert discover_plugins() == []\n"
+        "    assert 'PYFETTO_TEST_DOTENV_CANARY' not in os.environ\n"
+        "@pytest.mark.requires_plugins\n"
+        "def test_installed_plugins():\n"
+        "    pytest.fail('installed plugin case must be skipped')\n",
+        encoding="utf-8",
+    )
+    return root
+
+
+@pytest.mark.parametrize("selection", ["tests", "."])
+def test_subprocess_core_mode_isolates_collection_and_cli(isolated_suite, selection):
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "--core-only", selection, "-q"],
+        cwd=isolated_suite,
+        env={
+            "PATH": os.defpath,
+            "PYTHONPATH": str(Path(__file__).parents[1]),
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYFETTO_PLUGINS_PATH": str(isolated_suite / "plugins"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "3 passed, 1 skipped" in result.stdout
+    assert not (isolated_suite / "plugin-executed").exists()
+
+
+def test_fixture_plugin_runs_without_core_selection(isolated_suite):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from pyfetto.cli import create_app; assert create_app() is not None",
+        ],
+        cwd=isolated_suite,
+        env={
+            "PATH": os.defpath,
+            "PYTHONPATH": str(Path(__file__).parents[1]),
+            "PYFETTO_PLUGINS_PATH": str(isolated_suite / "plugins"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (isolated_suite / "plugin-executed").is_file()

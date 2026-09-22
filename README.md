@@ -29,6 +29,11 @@ Set up pre-commit hooks:
 uv run pre-commit install
 ```
 
+The hooks run Ruff and the core-only unit suite on each commit. To run the same
+checks manually, use `uv run --locked pre-commit run --all-files`. See the
+[testing guide](tests/README.md#core-only-checks) for core-only, optional extension
+and integration test commands.
+
 ## Interactive walkthrough
 
 Start with [`template.ipynb`](template.ipynb) for the full walkthrough. Run

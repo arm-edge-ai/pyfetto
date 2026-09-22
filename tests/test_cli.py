@@ -24,9 +24,7 @@ runner = CliRunner()
 TRACES_DIR = Path(__file__).parent / "traces"
 SMALL_TRACE = TRACES_DIR / "yes-sysinfo.pftrace"
 PLUGINS_DIR = Path(__file__).parent.parent / "plugins"
-has_plugins = pytest.mark.skipif(
-    not PLUGINS_DIR.is_dir(), reason="plugins/ directory not present"
-)
+has_plugins = pytest.mark.requires_plugins
 
 
 # ---------------------------------------------------------------------------

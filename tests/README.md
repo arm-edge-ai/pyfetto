@@ -20,7 +20,41 @@ uv run pytest tests/test_update_cluster_map.py
 uv run pytest --cov=pyfetto --cov-report=html
 ```
 
-Unit tests use mocked data and run in seconds. These are the tests that run in pre-commit hooks.
+Unit tests use mocked data and run in seconds. Pre-commit runs the core-only
+selection below; the ordinary command also includes installed optional tests.
+
+### Core-only checks
+
+Run the same checks as pre-commit, then build the package:
+
+```bash
+uv run --locked pre-commit run --all-files
+uv build
+```
+
+To run just the core test selection:
+
+```bash
+uv run --locked pytest --core-only --no-plugins
+```
+
+`--core-only` excludes optional test overlays and installed plugins, including
+runtime plugin discovery during CLI tests. It disables dotenv
+loading for the test run and ignores `PYFETTO_PLUGINS_PATH`. Explicit synthetic
+plugin directories still exercise the actual plugin loader. Tests requiring
+installed plugins use `@pytest.mark.requires_plugins` and are skipped in this
+mode. Selecting an optional extension path with `--core-only` is an error.
+
+This is a reproducible test selection, not a security sandbox: arbitrary test
+code and third-party pytest plugins are still executable. A public CI runner
+must separately isolate untrusted code and must not contain credentials or
+private data. No runner configuration is defined by these local commands.
+
+Integration, visual and diff tests retain their existing opt-in flags. Core-only
+does not replace the full test run; omit it to include installed extensions.
+The pre-commit Ruff hooks operate on tracked Python files, excluding optional
+extension directories, and can fix formatting/lint findings. Re-run after fixes;
+CI should fail if running the hooks changes tracked files.
 
 ## Integration Tests
 
@@ -55,18 +89,18 @@ docker compose run test-integration uv run pytest --run-integration --backend ap
 
 ## Automation and Optional Test Overlays
 
-Automation uses the same lint, build and pytest commands as local development:
+Core automation uses the shared pre-commit checks and direct package build:
 
 ```bash
-uv run ruff check pyfetto tests
-uv run ruff format --check pyfetto tests
-uv run pytest
+uv run --locked pre-commit run --all-files
 uv build
 ```
 
 An optional checkout under `.ci/` can supply additional tests in `.ci/tests/`.
 When present, these tests are included in the normal pytest invocation alongside
-plugin tests. Without the overlay, public tests work as usual. Test data
+plugin tests. `--core-only` suppresses both kinds of extension and their recursive
+collection; plain `uv run pytest` preserves the assembled run. Without the
+overlay, core tests work as usual. Test data
 provisioning and environment-specific pipeline definitions are maintained with
 the corresponding automation, not in the package.
 
@@ -185,6 +219,9 @@ uv run pytest
 # Skip plugin tests
 uv run pytest --no-plugins
 
+# Run only the core checks, without optional test overlays or plugin discovery
+uv run pytest --core-only --no-plugins
+
 # Run only plugin tests
 uv run pytest plugins/
 ```
@@ -267,7 +304,7 @@ Tests are skipped if the API key is not set.
 ## Directory Structure
 
 ```
-conftest.py              # --run-integration, --run-visual, --run-diff, --no-plugins flags, shared fixtures
+conftest.py              # Core/extension selection, opt-in test flags and shared fixtures
 tests/
     fixtures.py          # make_cpufreq_khz_timeline(), DummyClusterMap, etc.
     regenerate_pickles.py # Regenerate golden pickle fixtures

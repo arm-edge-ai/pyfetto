@@ -7,8 +7,6 @@ from dotenv import load_dotenv
 
 from tests.fixtures import DummyClusterMap, make_cpufreq_khz_timeline
 
-load_dotenv()
-
 PLUGINS_DIR = Path(__file__).parent / "plugins"
 CI_TESTS_DIR = Path(__file__).parent / ".ci" / "tests"
 
@@ -38,6 +36,12 @@ def pytest_addoption(parser):
         help="Run visual regression diff tests (compares branch graphs against main baseline)",
     )
     parser.addoption(
+        "--core-only",
+        action="store_true",
+        default=False,
+        help="Run core tests without optional test overlays, installed plugins or dotenv",
+    )
+    parser.addoption(
         "--no-plugins",
         action="store_true",
         default=False,
@@ -52,6 +56,16 @@ def pytest_addoption(parser):
 
 
 def pytest_configure(config):
+    core_only = config.getoption("--core-only", default=False)
+    if core_only:
+        if any(_is_extension_path(Path(arg.split("::", 1)[0])) for arg in config.args):
+            raise pytest.UsageError(
+                "--core-only cannot select optional extension paths"
+            )
+        _configure_core_only(config)
+    else:
+        load_dotenv()
+    config.addinivalue_line("markers", "requires_plugins: requires installed plugins")
     config.addinivalue_line(
         "markers",
         "integration: requires trace_processor_shell and trace files",
@@ -71,19 +85,62 @@ def pytest_configure(config):
     root = Path(__file__).parent.resolve()
     full_suite_requested = bool(requested_paths & {root, root / "tests"})
     if (
-        full_suite_requested
+        not core_only
+        and full_suite_requested
         and CI_TESTS_DIR.is_dir()
         and CI_TESTS_DIR.resolve() not in requested_paths
     ):
         config.args.append(str(CI_TESTS_DIR))
 
-    if config.getoption("--no-plugins", default=False) or not PLUGINS_DIR.is_dir():
+    if (
+        core_only
+        or config.getoption("--no-plugins", default=False)
+        or not PLUGINS_DIR.is_dir()
+    ):
         return
     plugin_test_dirs = [
         str(d) for d in sorted(PLUGINS_DIR.glob("*/tests")) if d.is_dir()
     ]
     if plugin_test_dirs:
         config.args.extend(plugin_test_dirs)
+
+
+def _is_extension_path(path: Path) -> bool:
+    return any(
+        path.absolute().is_relative_to(root.absolute())
+        or path.resolve().is_relative_to(root.resolve())
+        for root in (PLUGINS_DIR, CI_TESTS_DIR.parent)
+    )
+
+
+def _configure_core_only(config: pytest.Config) -> None:
+    """Isolate default plugin discovery before CLI modules are collected.
+
+    Explicit synthetic plugin directories still exercise the real loader. This
+    is test selection, not a sandbox for arbitrary test code or pytest plugins.
+    """
+    from pyfetto import plugin_loader
+
+    patch = pytest.MonkeyPatch()
+    config.add_cleanup(patch.undo)
+    patch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    patch.delenv("PYFETTO_PLUGINS_PATH", raising=False)
+    original_discover = plugin_loader.discover_plugins
+
+    def discover(plugins_dir: Path | None = None) -> list[plugin_loader.LoadedPlugin]:
+        if plugins_dir is None or _is_extension_path(plugins_dir):
+            return []
+        return original_discover(plugins_dir=plugins_dir)
+
+    patch.setattr(plugin_loader, "discover_plugins", discover)
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    if config.getoption("--core-only", default=False) and _is_extension_path(
+        collection_path
+    ):
+        return True
+    return None
 
 
 def pytest_collection_modifyitems(config, items):
@@ -94,7 +151,16 @@ def pytest_collection_modifyitems(config, items):
     skip_integration = pytest.mark.skip(reason="need --run-integration to run")
     skip_visual = pytest.mark.skip(reason="need --run-visual to run")
     skip_diff = pytest.mark.skip(reason="need --run-diff to run")
+    skip_plugins = (
+        config.getoption("--core-only", default=False)
+        or config.getoption("--no-plugins", default=False)
+        or not PLUGINS_DIR.is_dir()
+    )
     for item in items:
+        if skip_plugins and "requires_plugins" in item.keywords:
+            item.add_marker(
+                pytest.mark.skip(reason="installed plugin tests not selected")
+            )
         if not run_integration and "integration" in item.keywords:
             item.add_marker(skip_integration)
         if not run_visual and "visual" in item.keywords:
