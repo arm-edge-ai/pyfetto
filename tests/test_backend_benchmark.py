@@ -4,11 +4,11 @@
 
 """Benchmark comparing CLI subprocess vs Python API query execution times.
 
-Requires ``--run-integration`` and a ``trace_processor_shell`` binary (either
-via ``TRACE_PROCESSOR_SHELL`` env var or on ``PATH``).
+Requires ``--run-integration``, ``--run-benchmark`` and a ``trace_processor_shell``
+binary (either via ``TRACE_PROCESSOR_SHELL`` env var or on ``PATH``).
 
 Usage:
-    pytest tests/test_backend_benchmark.py --run-integration -s
+    uv run pytest tests/test_backend_benchmark.py --run-integration --run-benchmark -s
 """
 
 import os
@@ -31,6 +31,7 @@ _has_cli_binary = bool(
 
 pytestmark = [
     pytest.mark.integration,
+    pytest.mark.benchmark,
     pytest.mark.skipif(
         not _has_cli_binary,
         reason="trace_processor_shell binary not available; benchmark needs both backends",

@@ -109,6 +109,18 @@ Tests deliberately comparing both backends retain direct imports of the CLI and
 API functions before fixture setup, as `test_backend_parity.py` does. The fixture
 restores normal dispatch afterwards; production query APIs are unchanged.
 
+### Optional Backend Timings
+
+The informational timing benchmark requires both opt-in flags below, plus the
+same trace files and processor binary as integration tests. It times every
+static query on both CLI and API regardless of `--backend`; run it once, not
+once per backend. Ordinary integration runs skip it. The separate assertion-bearing
+backend parity tests remain part of normal integration coverage.
+
+```bash
+uv run pytest tests/test_backend_benchmark.py --run-integration --run-benchmark -s
+```
+
 ### Running with Docker
 
 Provision `tests/traces/` on the host first. Compose mounts the checkout read-write

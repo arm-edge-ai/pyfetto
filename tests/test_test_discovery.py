@@ -10,6 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests import test_backend_benchmark as benchmark_tests
+from tests import test_backend_parity as parity_tests
+
 
 @pytest.fixture
 def discovery(tmp_path, monkeypatch):
@@ -25,7 +28,14 @@ def discovery(tmp_path, monkeypatch):
     return hooks
 
 
-def _config(args, *, no_plugins=False, core_only=False):
+def _config(
+    args,
+    *,
+    no_plugins=False,
+    core_only=False,
+    run_integration=False,
+    run_benchmark=False,
+):
     return SimpleNamespace(
         args=list(args),
         option=SimpleNamespace(run_visual=False),
@@ -33,7 +43,41 @@ def _config(args, *, no_plugins=False, core_only=False):
         getoption=lambda name, default=False: {
             "--no-plugins": no_plugins,
             "--core-only": core_only,
+            "--run-integration": run_integration,
+            "--run-benchmark": run_benchmark,
         }.get(name, default),
+    )
+
+
+@pytest.mark.parametrize(
+    ("run_integration", "run_benchmark"),
+    [(False, False), (True, False), (False, True), (True, True)],
+)
+def test_benchmark_requires_integration_and_explicit_opt_in(
+    discovery, run_integration: bool, run_benchmark: bool
+) -> None:
+    benchmark_markers = {marker.name for marker in benchmark_tests.pytestmark}
+    parity_markers = {marker.name for marker in parity_tests.pytestmark}
+    assert {"integration", "benchmark"} <= benchmark_markers
+    assert "integration" in parity_markers and "benchmark" not in parity_markers
+    benchmark_skips = []
+    parity_skips = []
+    items = [
+        SimpleNamespace(keywords=benchmark_markers, add_marker=benchmark_skips.append),
+        SimpleNamespace(keywords=parity_markers, add_marker=parity_skips.append),
+    ]
+    config = _config([], run_integration=run_integration, run_benchmark=run_benchmark)
+
+    discovery.pytest_collection_modifyitems(config, items)
+
+    expected = set()
+    if not run_integration:
+        expected.add("need --run-integration to run")
+    if not run_benchmark:
+        expected.add("need --run-benchmark to run")
+    assert {marker.kwargs["reason"] for marker in benchmark_skips} == expected
+    assert {marker.kwargs["reason"] for marker in parity_skips} == (
+        set() if run_integration else {"need --run-integration to run"}
     )
 
 
@@ -213,10 +257,15 @@ def isolated_suite(tmp_path):
     return root
 
 
-@pytest.mark.parametrize("selection", ["tests", "."])
-def test_subprocess_core_mode_isolates_collection_and_cli(isolated_suite, selection):
+@pytest.mark.parametrize(
+    ("selection", "flags"),
+    [("tests", []), (".", []), ("tests", ["--run-integration", "--run-benchmark"])],
+)
+def test_subprocess_core_mode_isolates_collection_and_cli(
+    isolated_suite, selection, flags
+):
     result = subprocess.run(
-        [sys.executable, "-m", "pytest", "--core-only", selection, "-q"],
+        [sys.executable, "-m", "pytest", "--core-only", *flags, selection, "-q"],
         cwd=isolated_suite,
         env={
             "PATH": os.defpath,

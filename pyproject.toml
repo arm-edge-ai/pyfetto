@@ -62,6 +62,7 @@ addopts = "-v --tb=short -r fExXws"
 markers = [
     "requires_plugins: requires installed plugins",
     "integration: requires trace files",
+    "benchmark: optional informational backend timing comparisons",
     "visual: graph rendering tests that produce PNG artifacts",
     "diff: visual regression diff tests (compare branch vs main)",
 ]

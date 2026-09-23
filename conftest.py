@@ -21,6 +21,12 @@ def pytest_addoption(parser):
         help="Run integration tests (requires trace_processor_shell and trace files)",
     )
     parser.addoption(
+        "--run-benchmark",
+        action="store_true",
+        default=False,
+        help="Run optional backend timings (also requires --run-integration)",
+    )
+    parser.addoption(
         "--run-visual",
         action="store_true",
         default=False,
@@ -76,6 +82,9 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers",
         "integration: requires trace_processor_shell and trace files",
+    )
+    config.addinivalue_line(
+        "markers", "benchmark: optional informational backend timing comparisons"
     )
     config.addinivalue_line(
         "markers",
@@ -151,11 +160,13 @@ def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool 
 
 
 def pytest_collection_modifyitems(config, items):
-    """Skip integration/visual/visual_diff tests unless their opt-in flags are passed."""
+    """Skip opt-in test groups unless their corresponding flags are passed."""
     run_integration = config.getoption("--run-integration")
+    run_benchmark = config.getoption("--run-benchmark")
     run_visual = config.getoption("--run-visual")
     run_diff = config.getoption("--run-diff")
     skip_integration = pytest.mark.skip(reason="need --run-integration to run")
+    skip_benchmark = pytest.mark.skip(reason="need --run-benchmark to run")
     skip_visual = pytest.mark.skip(reason="need --run-visual to run")
     skip_diff = pytest.mark.skip(reason="need --run-diff to run")
     skip_plugins = (
@@ -170,6 +181,8 @@ def pytest_collection_modifyitems(config, items):
             )
         if not run_integration and "integration" in item.keywords:
             item.add_marker(skip_integration)
+        if not run_benchmark and "benchmark" in item.keywords:
+            item.add_marker(skip_benchmark)
         if not run_visual and "visual" in item.keywords:
             item.add_marker(skip_visual)
         if not run_diff and "diff" in item.keywords:
