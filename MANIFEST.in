@@ -1,0 +1,4 @@
+prune .ci
+prune plugins
+prune tests
+global-exclude .env .env.*

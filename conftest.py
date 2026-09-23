@@ -53,6 +53,11 @@ def pytest_addoption(parser):
         default="cli",
         help="Query backend for integration tests: cli (subprocess) or api (Python TraceProcessor)",
     )
+    parser.addoption(
+        "--distribution-dir",
+        default=None,
+        help="Validate pre-built release archives from this directory",
+    )
 
 
 def pytest_configure(config):

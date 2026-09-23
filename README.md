@@ -4,7 +4,7 @@ Performance trace processing and visualization toolkit for Android/Perfetto trac
 
 ## Prerequisites
 
-- Python 3.12+
+- Python 3.12
 - [uv](https://docs.astral.sh/uv/) package manager
 - Perfetto [trace_processor](https://perfetto.dev/docs/analysis/trace-processor)
 
@@ -33,6 +33,10 @@ The hooks run Ruff and the core-only unit suite on each commit. To run the same
 checks manually, use `uv run --locked pre-commit run --all-files`. See the
 [testing guide](tests/README.md#core-only-checks) for core-only, optional extension
 and integration test commands.
+
+Release archives contain the installable package, not the contributor test suite.
+Use this Git checkout for testing and see the
+[distribution checks](tests/README.md#distribution-checks) for validating built archives.
 
 ## Interactive walkthrough
 
