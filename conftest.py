@@ -110,6 +110,7 @@ def pytest_configure(config):
 
     if (
         core_only
+        or not full_suite_requested
         or config.getoption("--no-plugins", default=False)
         or not PLUGINS_DIR.is_dir()
     ):

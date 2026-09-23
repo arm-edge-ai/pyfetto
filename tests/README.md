@@ -266,7 +266,15 @@ See `tests/fixtures.py` for reusable factories like `make_cpufreq_khz_timeline()
 
 ## Plugin Tests
 
-When the `plugins/` directory is present, pytest auto-discovers and runs tests from `plugins/*/tests/`. This is configured in the root `conftest.py`.
+When the `plugins/` directory is present, full-suite commands such as `uv run
+pytest` and `uv run pytest tests` auto-discover tests from `plugins/*/tests/`.
+This is configured in the root `conftest.py`.
+
+Selecting a specific file, test node or plugin directory does not automatically
+add other optional tests. Explicit plugin paths still collect their requested
+cases, including parameterisations. This only narrows test collection; runtime
+plugin loading is unchanged. Use `--core-only` when core tests must also run
+without installed runtime plugins.
 
 ```bash
 # Run all tests including plugin tests

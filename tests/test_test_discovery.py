@@ -97,13 +97,20 @@ def test_explicit_overlay_is_not_added_twice(discovery, requested_path):
 
 @pytest.mark.parametrize(
     "requested_path",
-    ["tests/test_example.py::test_case", ".ci/tests/test_example.py", ".ci/tests"],
+    [
+        "tests/test_example.py",
+        "tests/test_example.py::test_case",
+        ".ci/tests/test_example.py",
+        ".ci/tests",
+        "plugins/example/tests",
+        "plugins/example/tests/test_example.py::test_case",
+    ],
 )
-def test_focused_selection_does_not_expand_to_the_whole_overlay(
-    discovery, requested_path
-):
+def test_focused_selection_does_not_expand_to_optional_tests(discovery, requested_path):
     discovery.CI_TESTS_DIR.mkdir(parents=True)
-    config = _config([requested_path], no_plugins=True)
+    for name in ("example", "other"):
+        (discovery.PLUGINS_DIR / name / "tests").mkdir(parents=True)
+    config = _config([requested_path])
     discovery.pytest_configure(config)
     assert config.args == [requested_path]
 
@@ -111,9 +118,15 @@ def test_focused_selection_does_not_expand_to_the_whole_overlay(
 @pytest.mark.parametrize("requested_path", [".", "tests", "tests/"])
 def test_full_suite_includes_optional_overlay(discovery, requested_path):
     discovery.CI_TESTS_DIR.mkdir(parents=True)
-    config = _config([requested_path], no_plugins=True)
+    plugin_tests = discovery.PLUGINS_DIR / "example" / "tests"
+    plugin_tests.mkdir(parents=True)
+    config = _config([requested_path])
     discovery.pytest_configure(config)
-    assert config.args == [requested_path, str(discovery.CI_TESTS_DIR)]
+    assert config.args == [
+        requested_path,
+        str(discovery.CI_TESTS_DIR),
+        str(plugin_tests),
+    ]
 
 
 @pytest.mark.parametrize("no_plugins", [False, True])
@@ -281,6 +294,53 @@ def test_subprocess_core_mode_isolates_collection_and_cli(
     assert result.returncode == 0, result.stdout + result.stderr
     assert "3 passed, 1 skipped" in result.stdout
     assert not (isolated_suite / "plugin-executed").exists()
+
+
+@pytest.mark.parametrize(
+    ("selection", "expected_count"),
+    [
+        ("tests/test_core.py", 4),
+        ("tests/test_core.py::test_core", 3),
+        ("plugins/example/tests/test_extension.py", 2),
+        ("plugins/example/tests/test_extension.py::test_extension[1]", 1),
+    ],
+)
+def test_subprocess_focused_selection_preserves_requested_cases(
+    isolated_suite: Path, selection: str, expected_count: int
+) -> None:
+    plugin_tests = isolated_suite / "plugins" / "example" / "tests"
+    (plugin_tests / "conftest.py").write_text("", encoding="utf-8")
+    (plugin_tests / "test_extension.py").write_text(
+        "import pytest\n"
+        "@pytest.mark.parametrize('value', [1, 2])\n"
+        "def test_extension(value):\n"
+        "    assert value in (1, 2)\n",
+        encoding="utf-8",
+    )
+    other_plugin = isolated_suite / "plugins" / "other" / "tests"
+    other_plugin.mkdir(parents=True)
+    (other_plugin / "conftest.py").write_text(
+        "raise RuntimeError('unselected plugin must not be imported')\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", selection, "--collect-only", "-q"],
+        cwd=isolated_suite,
+        env={
+            "PATH": os.defpath,
+            "PYTHONPATH": str(Path(__file__).parents[1]),
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYTHON_DOTENV_DISABLED": "1",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    collected = [line for line in result.stdout.splitlines() if "::" in line]
+    assert len(collected) == expected_count
+    assert all(node.startswith(selection) for node in collected)
 
 
 def test_fixture_plugin_runs_without_core_selection(isolated_suite):
