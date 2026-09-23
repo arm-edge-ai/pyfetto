@@ -10,9 +10,22 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest
 
-import conftest as hooks
 from pyfetto.perfetto_parser import power, query_runner
 from pyfetto.perfetto_parser import run_query as package_query
+
+
+def _load_root_hooks() -> ModuleType:
+    """Avoid optional overlays shadowing the root conftest module."""
+    spec = importlib.util.spec_from_file_location(
+        "backend_selection_root_hooks", Path(__file__).parents[1] / "conftest.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+hooks = _load_root_hooks()
 
 
 @pytest.fixture
