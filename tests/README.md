@@ -271,6 +271,12 @@ Visual tests render all graph types with different parameter variations and save
 PNGs to `tests/graph_output/<branch>/`. This makes it easy to visually compare
 graph output across branches.
 
+The synthetic graph argument, column, range and figure checks in
+`tests/test_graphs.py` run in the ordinary unit suite, including pre-commit.
+The saved-PNG gallery and its optional plugin-discovery check carry the `visual`
+marker and require `--run-visual`; their existing parameter variations and
+fixture requirements are unchanged.
+
 ### Running Visual Tests
 
 ```bash
@@ -297,7 +303,15 @@ uv run pytest --run-diff
 ```
 
 `--run-diff` implies `--run-visual`, so it generates branch PNGs and compares
-them in one step. It uses a two-pass approach:
+them in one step. Use the same `--graph-output-dir` value for baseline generation
+and comparison when overriding the default. Under that root, baseline images
+live in `main/` and candidate images in `<branch>/`. Generated difference images
+for changed pairs live in `diffs/`.
+Both rendering and comparison honour the option; the default remains
+`tests/graph_output`.
+
+It uses a two-pass approach:
+
 - **Pass 1**: `matplotlib.testing.compare.compare_images()` finds which PNGs changed
 - **Pass 2**: Changed images are sent to OpenAI vision with the `git diff` to determine
   whether visual differences are explained by the code changes

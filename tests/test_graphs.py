@@ -2,10 +2,10 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-"""Visual regression tests for all graph creation functions.
+"""Synthetic graph contracts and opt-in PNG gallery tests.
 
-Renders every graph type with meaningful parameter variations, saving PNGs
-to tests/graph_output/<branch>/ for A/B comparison across branches.
+Synthetic contracts run as ordinary unit tests. The visual gallery renders
+graph types with parameter variations for A/B comparison across branches.
 
 See tests/README.md for usage and the A/B comparison workflow.
 """
@@ -37,8 +37,6 @@ from pyfetto.graphs import (
 from pyfetto.perfetto_parser.complex import (
     get_per_cluster_idle_and_frequency_breakdown_bounded,
 )
-
-pytestmark = pytest.mark.visual
 
 DIR_TRACE = Path(__file__).parent / "traces"
 
@@ -583,6 +581,7 @@ def test_hidden_cpu_utilisation_graphs_close_figures(graph_function, timeline):
         ("unknown_freq_idle", {"show_unknown_freq": True, "show_idle": True}),
     ],
 )
+@pytest.mark.visual
 def test_freq_and_idle_graph_per_core(
     graph_output_dir, per_cpu_breakdown, freq_ranges_mhz, test_id, kwargs
 ):
@@ -614,6 +613,7 @@ def test_freq_and_idle_graph_per_core(
         ("show_idle", {"show_idle": True}),
     ],
 )
+@pytest.mark.visual
 def test_freq_and_idle_graph_per_cluster(
     graph_output_dir, per_cpu_breakdown, freq_ranges_mhz, test_id, kwargs
 ):
@@ -694,6 +694,7 @@ def _make_suspend_data():
         ("suspend_no_idle", {"show_idle": False, "show_suspend": True}),
     ],
 )
+@pytest.mark.visual
 def test_freq_and_idle_graph_suspend(graph_output_dir, test_id, kwargs):
     subdir = graph_output_dir / "freq_idle"
     subdir.mkdir(exist_ok=True)
@@ -729,6 +730,7 @@ def test_freq_and_idle_graph_suspend(graph_output_dir, test_id, kwargs):
         ("print_percentages", {"print_percentages": True}),
     ],
 )
+@pytest.mark.visual
 def test_cluster_parallelism_graph(graph_output_dir, test_id, kwargs):
     subdir = graph_output_dir / "cluster_parallelism"
     subdir.mkdir(exist_ok=True)
@@ -767,6 +769,7 @@ def test_cluster_parallelism_graph(graph_output_dir, test_id, kwargs):
         ),
     ],
 )
+@pytest.mark.visual
 def test_thread_summary_graph(graph_output_dir, test_id, kwargs):
     subdir = graph_output_dir / "thread_summary"
     subdir.mkdir(exist_ok=True)
@@ -803,6 +806,7 @@ def test_thread_summary_graph(graph_output_dir, test_id, kwargs):
         ),
     ],
 )
+@pytest.mark.visual
 def test_process_summary_graph(graph_output_dir, test_id, kwargs):
     from pyfetto.perfetto_parser.thread import aggregate_threads_by_process
 
@@ -845,6 +849,7 @@ def test_process_summary_graph(graph_output_dir, test_id, kwargs):
         ("unknown_freq", {"show_unknown_freq": True}),
     ],
 )
+@pytest.mark.visual
 def test_thread_freq_summary_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
     subdir = graph_output_dir / "thread_freq_summary"
     subdir.mkdir(exist_ok=True)
@@ -877,6 +882,7 @@ def test_thread_freq_summary_graph(graph_output_dir, freq_ranges_mhz, test_id, k
         ("darkmode", {"darkmode": True}),
     ],
 )
+@pytest.mark.visual
 def test_utility_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
     subdir = graph_output_dir / "utility_heatmap"
     subdir.mkdir(exist_ok=True)
@@ -909,6 +915,7 @@ def test_utility_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kwarg
         ("darkmode", {"darkmode": True}),
     ],
 )
+@pytest.mark.visual
 def test_throughput_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
     subdir = graph_output_dir / "throughput_heatmap"
     subdir.mkdir(exist_ok=True)
@@ -943,6 +950,7 @@ def test_throughput_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kw
         ("portrait", {"landscape": False}),
     ],
 )
+@pytest.mark.visual
 def test_thread_summary_comparison_graph(graph_output_dir, test_id, kwargs):
     subdir = graph_output_dir / "thread_summary_comparison"
     subdir.mkdir(exist_ok=True)
@@ -978,6 +986,7 @@ def test_thread_summary_comparison_graph(graph_output_dir, test_id, kwargs):
         ("darkmode", {"darkmode": True}),
     ],
 )
+@pytest.mark.visual
 def test_freq_and_idle_comparison_graph(graph_output_dir, test_id, kwargs):
     subdir = graph_output_dir / "freq_idle_comparison"
     subdir.mkdir(exist_ok=True)
@@ -1005,6 +1014,7 @@ def test_freq_and_idle_comparison_graph(graph_output_dir, test_id, kwargs):
 # Plugin Graph Functions (smoke test)
 
 
+@pytest.mark.visual
 def test_plugin_graph_functions(graph_output_dir):
     """Discover and smoke-test any plugin-registered graph functions."""
     try:
