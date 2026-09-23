@@ -10,8 +10,10 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 # Install Python dependencies
 WORKDIR /app
+ENV UV_PROJECT_ENVIRONMENT=/opt/pyfetto-venv
+ENV PATH="/opt/pyfetto-venv/bin:$PATH"
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --group dev
+RUN uv sync --locked --group dev --no-install-project
 
 # Install trace_processor
 RUN curl -Lo /usr/local/bin/trace_processor_shell \
@@ -21,5 +23,6 @@ ENV TRACE_PROCESSOR_SHELL=/usr/local/bin/trace_processor_shell
 
 # Copy source
 COPY . .
+RUN uv sync --locked --group dev
 
-CMD ["uv", "run", "pytest", "--tb=short"]
+CMD ["uv", "run", "--locked", "pytest", "--tb=short"]

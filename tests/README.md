@@ -111,14 +111,23 @@ restores normal dispatch afterwards; production query APIs are unchanged.
 
 ### Running with Docker
 
-Provision `tests/traces/` on the host first. The checkout is mounted into the
-container, so the same files are available to the tests. Docker does not download
-test data or require storage credentials.
+Provision `tests/traces/` on the host first. Compose mounts the checkout read-write
+at `/app`, making files inside it available to tests. Docker does not download
+test data or require storage credentials. Host symlinks pointing outside the
+checkout do not make their targets available inside the container: use a
+disposable checkout containing the required files, or explicitly mount their
+resolved targets at the corresponding container paths.
+
+The image keeps its virtual environment at `/opt/pyfetto-venv`, outside the
+source mount, so container dependency updates do not use the host's `.venv`.
+The build installs locked dependencies first, then the complete project.
+Runtime commands also check the lockfile; resolve dependency changes locally
+and rebuild the image when its dependencies change.
 
 ```bash
-docker compose run test-unit
-docker compose run test-integration
-docker compose run test-integration uv run pytest --run-integration --backend api
+docker compose run --build test-unit
+docker compose run --build test-integration
+docker compose run --build test-integration uv run --locked pytest --run-integration --backend api
 ```
 
 ## Automation and Optional Test Overlays

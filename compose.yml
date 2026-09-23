@@ -3,16 +3,16 @@ services:
     build: .
     volumes:
       - .:/app
-    command: uv run pytest --tb=short -q -m "not integration"
+    command: uv run --locked pytest --tb=short -q -m "not integration"
 
   test-integration:
     build: .
     volumes:
       - .:/app
-    command: uv run pytest --run-integration --tb=short
+    command: uv run --locked pytest --run-integration --tb=short
 
   lint:
     build: .
     volumes:
       - .:/app
-    command: sh -c "uv run ruff check . && uv run ruff format --check ."
+    command: sh -c "uv run --locked ruff check . && uv run --locked ruff format --check ."
