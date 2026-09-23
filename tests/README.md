@@ -100,6 +100,14 @@ Integration tests are skipped by default. The `--run-integration` flag enables t
 Use the trace processor version against which your fixtures were generated;
 different processor versions can produce different query results.
 
+`--backend api` redirects the shared default-query fallback, so existing and newly
+imported `run_query` aliases in core modules and plugins use the Python API too.
+Explicitly supplied trace processors are preserved. During these tests, a direct
+lookup of `query_runner.run_query_using_cli_subprocess` also follows that fallback.
+Tests deliberately comparing both backends retain direct imports of the CLI and
+API functions before fixture setup, as `test_backend_parity.py` does. The fixture
+restores normal dispatch afterwards; production query APIs are unchanged.
+
 ### Running with Docker
 
 Provision `tests/traces/` on the host first. The checkout is mounted into the

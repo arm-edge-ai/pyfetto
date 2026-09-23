@@ -1,7 +1,9 @@
 """Root conftest: optional test discovery, shared CLI options, and fixtures."""
 
+from collections.abc import Iterator
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from dotenv import load_dotenv
 
@@ -175,8 +177,8 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _backend_override(request):
-    """When --backend api, patch run_query to inject a TraceProcessor."""
+def _backend_override(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Route default query dispatch through the selected test backend."""
     backend = request.config.getoption("--backend")
     if backend != "api":
         yield
@@ -184,16 +186,22 @@ def _backend_override(request):
 
     import pyfetto.perfetto_parser.query_runner as qr
 
-    original = qr.run_query
+    original = qr.run_query_using_cli_subprocess
 
-    def _api_run_query(trace_filename, query_string, trace_processor=None):
-        if trace_processor is None:
-            trace_processor = qr.get_trace_processor(trace_filename)
-        return original(trace_filename, query_string, trace_processor=trace_processor)
+    def _api_default_query(trace_filename: str, query_string: str) -> pd.DataFrame:
+        return qr.run_query_using_tp_python_api(
+            trace_filename,
+            query_string,
+            trace_processor=qr.get_trace_processor(trace_filename),
+        )
 
-    qr.run_query = _api_run_query
-    yield
-    qr.run_query = original
+    # Imported run_query aliases retain their function object but resolve this
+    # shared fallback dynamically. Explicit processors bypass it unchanged.
+    qr.run_query_using_cli_subprocess = _api_default_query
+    try:
+        yield
+    finally:
+        qr.run_query_using_cli_subprocess = original
 
 
 @pytest.fixture
