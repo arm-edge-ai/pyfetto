@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "pyfetto"
 version = "0.5.0"
 description = "Performance trace processing and visualization toolkit"
+readme = "README.md"
 license = "BSD-3-Clause"
 requires-python = "==3.12.*"
 dependencies = [

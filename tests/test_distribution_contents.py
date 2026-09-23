@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tomllib
 import zipfile
 
 import pytest
@@ -112,6 +113,40 @@ def test_release_archives_contain_only_package_payload(distributions):
     assert sdist_roots <= ALLOWED_SDIST_ROOTS, (
         f"unexpected sdist roots: {sdist_roots - ALLOWED_SDIST_ROOTS}"
     )
+
+
+def test_release_archives_preserve_licence_and_readme(distributions):
+    wheel, sdist = distributions
+    root = Path(__file__).parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]
+    readme_name = project["readme"]
+    assert isinstance(readme_name, str)
+    expected_files = {
+        name: (root / name).read_bytes() for name in ("LICENSE", readme_name)
+    }
+
+    metadata_path = _wheel_metadata_path(_wheel_paths(wheel))
+    with zipfile.ZipFile(wheel) as archive:
+        licence = archive.read(str(metadata_path.parent / "licenses" / "LICENSE"))
+        assert licence == expected_files["LICENSE"]
+        metadata = BytesParser().parsebytes(archive.read(str(metadata_path)))
+    assert metadata.get_all("License-File") == ["LICENSE"]
+    assert metadata["License-Expression"] == project["license"]
+    assert metadata["Description-Content-Type"] == "text/markdown"
+    description = metadata.get_payload(decode=True)
+    assert isinstance(description, bytes)
+    assert description.rstrip(b"\r\n") == expected_files[readme_name].rstrip(b"\r\n")
+
+    _sdist_paths(sdist)
+    with tarfile.open(sdist, mode="r:gz") as archive:
+        archive_root = PurePosixPath(archive.getmembers()[0].name).parts[0]
+        for name, expected in expected_files.items():
+            stream = archive.extractfile(f"{archive_root}/{name}")
+            assert stream is not None
+            with stream:
+                assert stream.read() == expected
 
 
 def test_built_wheel_imports_from_clean_environment(distributions, tmp_path):

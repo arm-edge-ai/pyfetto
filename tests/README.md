@@ -65,7 +65,8 @@ the source distribution is intended for building/installing the package.
 
 After `uv build`, the command above validates the wheel and source archive,
 rejects unexpected payloads, unsafe paths and links, and installs the wheel into
-a fresh temporary environment using `uv`. Installation uses `--no-deps --no-index`;
+a fresh temporary environment using `uv`. The checks also verify that the licence
+and README metadata match the checkout. Installation uses `--no-deps --no-index`;
 the isolated import/version check is a packaging smoke test, not a replacement
 for functional or dependency compatibility tests. Existing environments are not
 modified. The directory must contain exactly one Pyfetto wheel and source archive
@@ -77,7 +78,7 @@ uv build --out-dir "$distribution_dir"
 uv run --locked pytest --core-only --no-plugins tests/test_distribution_contents.py --distribution-dir "$distribution_dir" -q
 ```
 
-The two built-archive checks are opt-in via `--distribution-dir`; ordinary unit
+The built-archive checks are opt-in via `--distribution-dir`; ordinary unit
 tests and per-commit hooks do not build or install packages. Their small synthetic
 archive regressions run normally. CI runs the same explicit post-build command.
 

@@ -13,14 +13,14 @@ Performance trace processing and visualization toolkit for Android/Perfetto trac
 Clone the repository:
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/arm-edge-ai/pyfetto.git
 cd pyfetto
 ```
 
 Install dependencies:
 
 ```bash
-uv sync --group dev
+uv sync --locked --group dev
 ```
 
 Set up pre-commit hooks:
@@ -37,11 +37,24 @@ and integration test commands.
 Release archives contain the installable package, not the contributor test suite.
 Use this Git checkout for testing and see the
 [distribution checks](tests/README.md#distribution-checks) for validating built archives.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution and validation checklist.
+
+### Dependency management
+
+`pyproject.toml` defines the dependency ranges published with Pyfetto. `uv.lock`
+records the exact resolution used for development and automated checks; keep it
+committed and in sync with `pyproject.toml`. Normal setup uses `--locked` so stale
+lockfiles fail instead of changing implicitly.
+
+Use `uv add <package>` for runtime dependencies or
+`uv add --group dev <package>` for development tools. After an intentional
+dependency update, run `uv lock --check` and the relevant
+[contribution checks](CONTRIBUTING.md#validation). Do not edit `uv.lock` by hand.
 
 ## Interactive walkthrough
 
 Start with [`template.ipynb`](template.ipynb) for the full walkthrough. Run
-`uv sync --group dev` before opening it so the project virtual environment has
+`uv sync --locked --group dev` before opening it so the project virtual environment has
 the notebook dependencies.
 
 ### Jupyter Lab
