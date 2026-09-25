@@ -356,8 +356,10 @@ Tests are skipped if the API key is not set.
    uv run python tests/regenerate_pickles.py
    ```
 
-2. Add a parametrized test function to `tests/test_graphs.py`:
+2. Add a parametrised gallery test to `tests/test_graphs.py` and mark it
+   `visual` so PNG generation stays opt-in:
    ```python
+   @pytest.mark.visual
    @pytest.mark.parametrize(
        ("test_id", "kwargs"),
        [
