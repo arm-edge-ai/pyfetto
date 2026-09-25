@@ -14,7 +14,6 @@ import pandas as pd
 
 from collections import namedtuple
 from functools import lru_cache
-import weakref
 import logging
 
 from perfetto.trace_processor import TraceProcessor
@@ -73,9 +72,8 @@ def _get_trace_processor(filesig: _FileSignature) -> tp.TraceProcessor:
         ),
     )
 
-    # Ensure clean-up when evicted from cache
-    weakref.finalize(trace_processor, trace_processor.close)
-
+    # The SDK closes resources when the processor is released. Registering its
+    # bound close method as a finaliser would keep evicted instances alive.
     return trace_processor
 
 
