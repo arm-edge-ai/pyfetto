@@ -306,6 +306,18 @@ The saved-PNG gallery and its optional plugin-discovery check carry the `visual`
 marker and require `--run-visual`; their existing parameter variations and
 fixture requirements are unchanged.
 
+Each core gallery case renders into a fresh pytest temporary directory. It
+declares its expected PNG filenames, checks that all and only those images were
+created and can be decoded, then copies them to the usual branch gallery. A
+failed or skipped render leaves the previous gallery untouched; old images
+cannot satisfy the current case. Temporary outputs remain available for diagnosis.
+
+The local gallery intentionally retains images from unselected or previously
+run cases. It is not proof that a complete current run succeeded, and the
+optional diff workflow below is unchanged. Use a fresh `--graph-output-dir`
+when a whole-run inventory is needed. Optional plugin galleries manage their
+own output checks.
+
 ### Running Visual Tests
 
 ```bash
@@ -367,17 +379,22 @@ Tests are skipped if the API key is not set.
            ("darkmode", {"darkmode": True}),
        ],
    )
-   def test_my_new_graph(graph_output_dir, test_id, kwargs):
-       subdir = graph_output_dir / "my_graph"
-       subdir.mkdir(exist_ok=True)
+   def test_my_new_graph(graph_output_dir, tmp_path, test_id, kwargs):
+       from tests.graph_output import validated_graph_output
 
        data = _load_pickle("my-data.pickle")
-       savefig_path = str(subdir / f"my_graph__{test_id}.png")
-
-       create_my_graph(data, savefig_path=savefig_path, **kwargs)
-
-       assert Path(savefig_path).exists()
+       filename = f"my_graph__{test_id}.png"
+       with validated_graph_output(
+           destination=graph_output_dir / "my_graph",
+           staging_dir=tmp_path / "rendered",
+           expected_names=[filename],
+       ) as subdir:
+           create_my_graph(
+               data, savefig_path=str(subdir / filename), **kwargs
+           )
    ```
+
+   For a case that produces several images, declare every expected filename.
 
 3. Run `uv run pytest --run-visual tests/test_graphs.py -v` to verify.
 

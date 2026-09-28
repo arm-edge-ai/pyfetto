@@ -22,6 +22,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
+from tests.graph_output import validated_graph_output
+
 from pyfetto.graphs import (
     create_cluster_parallelism_graph,
     create_cpu_util_timeline_per_core_graph,
@@ -583,26 +585,27 @@ def test_hidden_cpu_utilisation_graphs_close_figures(graph_function, timeline):
 )
 @pytest.mark.visual
 def test_freq_and_idle_graph_per_core(
-    graph_output_dir, per_cpu_breakdown, freq_ranges_mhz, test_id, kwargs
+    graph_output_dir, tmp_path, per_cpu_breakdown, freq_ranges_mhz, test_id, kwargs
 ):
-    subdir = graph_output_dir / "freq_idle"
-    subdir.mkdir(exist_ok=True)
+    destination = graph_output_dir / "freq_idle"
 
     filename = f"freq_idle__per_core__{test_id}"
-    create_freq_and_idle_graph(
-        per_cpu_breakdown,
-        cluster_map=CLUSTER_MAP,
-        freq_ranges_mhz=freq_ranges_mhz,
-        per_cluster=False,
-        title=f"Freq/Idle per core [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    expected = subdir / f"freqcores-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"freqcores-{filename}.png"],
+    ) as subdir:
+        create_freq_and_idle_graph(
+            per_cpu_breakdown,
+            cluster_map=CLUSTER_MAP,
+            freq_ranges_mhz=freq_ranges_mhz,
+            per_cluster=False,
+            title=f"Freq/Idle per core [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            **kwargs,
+        )
 
 
 @pytest.mark.parametrize(
@@ -615,30 +618,31 @@ def test_freq_and_idle_graph_per_core(
 )
 @pytest.mark.visual
 def test_freq_and_idle_graph_per_cluster(
-    graph_output_dir, per_cpu_breakdown, freq_ranges_mhz, test_id, kwargs
+    graph_output_dir, tmp_path, per_cpu_breakdown, freq_ranges_mhz, test_id, kwargs
 ):
-    subdir = graph_output_dir / "freq_idle"
-    subdir.mkdir(exist_ok=True)
+    destination = graph_output_dir / "freq_idle"
 
     cluster_data = get_per_cluster_idle_and_frequency_breakdown_bounded(
         per_cpu_breakdown, CLUSTER_MAP
     )
 
     filename = f"freq_idle__per_cluster__{test_id}"
-    create_freq_and_idle_graph(
-        cluster_data,
-        cluster_map=CLUSTER_MAP,
-        freq_ranges_mhz=freq_ranges_mhz,
-        per_cluster=True,
-        title=f"Freq/Idle per cluster [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    expected = subdir / f"freqclusters-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"freqclusters-{filename}.png"],
+    ) as subdir:
+        create_freq_and_idle_graph(
+            cluster_data,
+            cluster_map=CLUSTER_MAP,
+            freq_ranges_mhz=freq_ranges_mhz,
+            per_cluster=True,
+            title=f"Freq/Idle per cluster [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            **kwargs,
+        )
 
 
 # Freq and Idle Graph -- Suspend (synthetic data)
@@ -695,26 +699,27 @@ def _make_suspend_data():
     ],
 )
 @pytest.mark.visual
-def test_freq_and_idle_graph_suspend(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "freq_idle"
-    subdir.mkdir(exist_ok=True)
+def test_freq_and_idle_graph_suspend(graph_output_dir, tmp_path, test_id, kwargs):
+    destination = graph_output_dir / "freq_idle"
 
     data = _make_suspend_data()
     filename = f"freq_idle__per_core__{test_id}"
-    create_freq_and_idle_graph(
-        data,
-        cluster_map=SUSPEND_CLUSTER_MAP,
-        freq_ranges_mhz=SUSPEND_FREQ_RANGES_MHZ,
-        per_cluster=False,
-        title=f"Freq/Idle per core [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    expected = subdir / f"freqcores-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"freqcores-{filename}.png"],
+    ) as subdir:
+        create_freq_and_idle_graph(
+            data,
+            cluster_map=SUSPEND_CLUSTER_MAP,
+            freq_ranges_mhz=SUSPEND_FREQ_RANGES_MHZ,
+            per_cluster=False,
+            title=f"Freq/Idle per core [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            **kwargs,
+        )
 
 
 # Cluster Parallelism Graph
@@ -731,25 +736,26 @@ def test_freq_and_idle_graph_suspend(graph_output_dir, test_id, kwargs):
     ],
 )
 @pytest.mark.visual
-def test_cluster_parallelism_graph(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "cluster_parallelism"
-    subdir.mkdir(exist_ok=True)
+def test_cluster_parallelism_graph(graph_output_dir, tmp_path, test_id, kwargs):
+    destination = graph_output_dir / "cluster_parallelism"
 
     data = _load_pickle("cluster-parallelism.pickle")
 
     filename = f"cluster_parallelism__{test_id}"
-    create_cluster_parallelism_graph(
-        data,
-        cluster_map=CLUSTER_MAP,
-        title=f"Cluster Parallelism [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    expected = subdir / f"parallelism-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"parallelism-{filename}.png"],
+    ) as subdir:
+        create_cluster_parallelism_graph(
+            data,
+            cluster_map=CLUSTER_MAP,
+            title=f"Cluster Parallelism [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            **kwargs,
+        )
 
 
 # Thread Summary Graph
@@ -770,25 +776,26 @@ def test_cluster_parallelism_graph(graph_output_dir, test_id, kwargs):
     ],
 )
 @pytest.mark.visual
-def test_thread_summary_graph(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "thread_summary"
-    subdir.mkdir(exist_ok=True)
+def test_thread_summary_graph(graph_output_dir, tmp_path, test_id, kwargs):
+    destination = graph_output_dir / "thread_summary"
 
     data = _load_pickle("thread-time-cluster-residency.pickle")
 
     filename = f"thread_summary__{test_id}"
-    create_thread_summary_graph(
-        data,
-        cluster_map=CLUSTER_MAP,
-        title=f"Thread Summary [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    expected = subdir / f"thread_summary-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"thread_summary-{filename}.png"],
+    ) as subdir:
+        create_thread_summary_graph(
+            data,
+            cluster_map=CLUSTER_MAP,
+            title=f"Thread Summary [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            **kwargs,
+        )
 
 
 # Process Summary Graph (per_process=True)
@@ -807,29 +814,30 @@ def test_thread_summary_graph(graph_output_dir, test_id, kwargs):
     ],
 )
 @pytest.mark.visual
-def test_process_summary_graph(graph_output_dir, test_id, kwargs):
+def test_process_summary_graph(graph_output_dir, tmp_path, test_id, kwargs):
     from pyfetto.perfetto_parser.thread import aggregate_threads_by_process
 
-    subdir = graph_output_dir / "process_summary"
-    subdir.mkdir(exist_ok=True)
+    destination = graph_output_dir / "process_summary"
 
     thread_data = _load_pickle("thread-time-cluster-residency.pickle")
     process_data = aggregate_threads_by_process(thread_data, CLUSTER_MAP)
 
     filename = f"process_summary__{test_id}"
-    create_thread_summary_graph(
-        process_data,
-        cluster_map=CLUSTER_MAP,
-        title=f"Process Summary [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        per_process=True,
-        **kwargs,
-    )
-
-    expected = subdir / f"process_summary-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"process_summary-{filename}.png"],
+    ) as subdir:
+        create_thread_summary_graph(
+            process_data,
+            cluster_map=CLUSTER_MAP,
+            title=f"Process Summary [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            per_process=True,
+            **kwargs,
+        )
 
 
 # Thread Freq Summary Graph
@@ -850,26 +858,29 @@ def test_process_summary_graph(graph_output_dir, test_id, kwargs):
     ],
 )
 @pytest.mark.visual
-def test_thread_freq_summary_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
-    subdir = graph_output_dir / "thread_freq_summary"
-    subdir.mkdir(exist_ok=True)
+def test_thread_freq_summary_graph(
+    graph_output_dir, tmp_path, freq_ranges_mhz, test_id, kwargs
+):
+    destination = graph_output_dir / "thread_freq_summary"
 
     data = _load_pickle("thread-time-freq-cluster-residency.pickle")
 
     filename = f"thread_freq_summary__{test_id}"
-    create_thread_freq_summary_graph(
-        data,
-        cluster_map=CLUSTER_MAP,
-        freq_ranges_mhz=freq_ranges_mhz,
-        title=f"Thread Freq Summary [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    expected = subdir / f"thread_freq-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"thread_freq-{filename}.png"],
+    ) as subdir:
+        create_thread_freq_summary_graph(
+            data,
+            cluster_map=CLUSTER_MAP,
+            freq_ranges_mhz=freq_ranges_mhz,
+            title=f"Thread Freq Summary [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            **kwargs,
+        )
 
 
 # Utility Heatmap Graph
@@ -883,26 +894,29 @@ def test_thread_freq_summary_graph(graph_output_dir, freq_ranges_mhz, test_id, k
     ],
 )
 @pytest.mark.visual
-def test_utility_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
-    subdir = graph_output_dir / "utility_heatmap"
-    subdir.mkdir(exist_ok=True)
+def test_utility_heatmap_graph(
+    graph_output_dir, tmp_path, freq_ranges_mhz, test_id, kwargs
+):
+    destination = graph_output_dir / "utility_heatmap"
 
     data = _load_pickle("cpu-util-summary.pickle")
 
     filename = f"utility_heatmap__{test_id}"
-    create_utility_heatmap_graph(
-        data,
-        cluster_capacity_map=CLUSTER_CAPACITY_MAP,
-        cluster_map=CLUSTER_MAP,
-        freq_ranges_mhz=freq_ranges_mhz,
-        title=f"CPU Utility Heatmap [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        **kwargs,
-    )
-
-    expected = subdir / f"cpuutil-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"cpuutil-{filename}.png"],
+    ) as subdir:
+        create_utility_heatmap_graph(
+            data,
+            cluster_capacity_map=CLUSTER_CAPACITY_MAP,
+            cluster_map=CLUSTER_MAP,
+            freq_ranges_mhz=freq_ranges_mhz,
+            title=f"CPU Utility Heatmap [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            **kwargs,
+        )
 
 
 # Throughput Heatmap Graph
@@ -916,27 +930,30 @@ def test_utility_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kwarg
     ],
 )
 @pytest.mark.visual
-def test_throughput_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kwargs):
-    subdir = graph_output_dir / "throughput_heatmap"
-    subdir.mkdir(exist_ok=True)
+def test_throughput_heatmap_graph(
+    graph_output_dir, tmp_path, freq_ranges_mhz, test_id, kwargs
+):
+    destination = graph_output_dir / "throughput_heatmap"
 
     data = _load_pickle("cpu-tput-summary.pickle")
     max_dict = _load_pickle("cpu-tput-throughput-max-dict.pickle")
 
     filename = f"throughput_heatmap__{test_id}"
-    create_throughput_heatmap_graph(
-        data,
-        cpu_throughput_max_dict=max_dict,
-        cluster_map=CLUSTER_MAP,
-        freq_ranges_mhz=freq_ranges_mhz,
-        title=f"CPU Throughput Heatmap [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        **kwargs,
-    )
-
-    expected = subdir / f"cputput-{filename}.png"
-    assert expected.exists(), f"Graph not saved to {expected}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"cputput-{filename}.png"],
+    ) as subdir:
+        create_throughput_heatmap_graph(
+            data,
+            cpu_throughput_max_dict=max_dict,
+            cluster_map=CLUSTER_MAP,
+            freq_ranges_mhz=freq_ranges_mhz,
+            title=f"CPU Throughput Heatmap [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            **kwargs,
+        )
 
 
 # Thread Summary Comparison Graph
@@ -951,9 +968,8 @@ def test_throughput_heatmap_graph(graph_output_dir, freq_ranges_mhz, test_id, kw
     ],
 )
 @pytest.mark.visual
-def test_thread_summary_comparison_graph(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "thread_summary_comparison"
-    subdir.mkdir(exist_ok=True)
+def test_thread_summary_comparison_graph(graph_output_dir, tmp_path, test_id, kwargs):
+    destination = graph_output_dir / "thread_summary_comparison"
 
     pickle_path = DIR_TRACE / "comparison-thread-residency.pickle"
     if not pickle_path.exists():
@@ -962,18 +978,20 @@ def test_thread_summary_comparison_graph(graph_output_dir, test_id, kwargs):
     data = _load_pickle("comparison-thread-residency.pickle")
 
     filename = f"thread_summary_comparison__{test_id}"
-    create_thread_summary_comparison_graph(
-        data,
-        cluster_map=CLUSTER_MAP,
-        title=f"Thread Summary Comparison [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    pngs = list(subdir.glob(f"*{filename}*"))
-    assert pngs, f"No PNGs generated for {test_id}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"thread_comparison-{filename}.png"],
+    ) as subdir:
+        create_thread_summary_comparison_graph(
+            data,
+            cluster_map=CLUSTER_MAP,
+            title=f"Thread Summary Comparison [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            **kwargs,
+        )
 
 
 # Freq and Idle Comparison Graph
@@ -987,9 +1005,8 @@ def test_thread_summary_comparison_graph(graph_output_dir, test_id, kwargs):
     ],
 )
 @pytest.mark.visual
-def test_freq_and_idle_comparison_graph(graph_output_dir, test_id, kwargs):
-    subdir = graph_output_dir / "freq_idle_comparison"
-    subdir.mkdir(exist_ok=True)
+def test_freq_and_idle_comparison_graph(graph_output_dir, tmp_path, test_id, kwargs):
+    destination = graph_output_dir / "freq_idle_comparison"
 
     pickle_path = DIR_TRACE / "comparison-freq-idle-breakdown.pickle"
     if not pickle_path.exists():
@@ -998,17 +1015,19 @@ def test_freq_and_idle_comparison_graph(graph_output_dir, test_id, kwargs):
     data = _load_pickle("comparison-freq-idle-breakdown.pickle")
 
     filename = f"freq_idle_comparison__{test_id}"
-    create_freq_and_idle_comparison_graph(
-        data,
-        title=f"Freq/Idle Comparison [{test_id}]",
-        filename=filename,
-        savepath=str(subdir),
-        hide_plot=True,
-        **kwargs,
-    )
-
-    pngs = list(subdir.glob(f"*{filename}*"))
-    assert pngs, f"No PNGs generated for {test_id}"
+    with validated_graph_output(
+        destination=destination,
+        staging_dir=tmp_path / "rendered",
+        expected_names=[f"freq_comparison-{filename}.png"],
+    ) as subdir:
+        create_freq_and_idle_comparison_graph(
+            data,
+            title=f"Freq/Idle Comparison [{test_id}]",
+            filename=filename,
+            savepath=str(subdir),
+            hide_plot=True,
+            **kwargs,
+        )
 
 
 # Plugin Graph Functions (smoke test)
