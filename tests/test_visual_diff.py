@@ -7,15 +7,20 @@
 from __future__ import annotations
 
 from pathlib import Path
+import ssl
 from unittest.mock import MagicMock, patch
 
+import certifi
+import httpx
 from PIL import Image
+import pytest
 
 from tests.visual_diff import (
     ChangedImage,
     DiffReport,
     ImagePair,
     ReviewResult,
+    _create_openai_client,
     _parse_verdict,
     discover_image_pairs,
     format_report,
@@ -251,6 +256,66 @@ class TestFormatReport:
         text = format_report(report, None, no_ai=False)
         assert "new.png" in text
         assert "BRANCH ONLY" in text
+
+
+class TestCreateOpenaiClient:
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}, clear=True)
+    @patch("openai.OpenAI")
+    def test_default_endpoint_keeps_sdk_transport(self, mock_openai):
+        _create_openai_client()
+
+        mock_openai.assert_called_once_with(api_key="test-key")
+
+    @pytest.mark.parametrize("custom_ca", [False, True])
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}, clear=True)
+    @patch("openai.OpenAI")
+    def test_custom_endpoint_verifies_tls(
+        self, mock_openai, monkeypatch, tmp_path, custom_ca
+    ):
+        endpoint = "https://proxy.example.invalid/v1"
+        monkeypatch.setenv("OPENAI_BASE_URL", endpoint)
+        ca_file = certifi.where()
+        if custom_ca:
+            bundle = tmp_path / "ca-bundle.pem"
+            bundle.write_bytes(Path(ca_file).read_bytes())
+            ca_file = str(bundle)
+            monkeypatch.setenv("SSL_CERT_FILE", ca_file)
+        contexts = []
+        create_context = ssl.create_default_context
+
+        def capture_context(*args, **kwargs):
+            context = create_context(*args, **kwargs)
+            contexts.append(context)
+            return context
+
+        with patch("ssl.create_default_context", side_effect=capture_context) as create:
+            _create_openai_client()
+
+        transport = mock_openai.call_args.kwargs["http_client"]
+        with transport:
+            assert isinstance(transport, httpx.Client)
+            mock_openai.assert_called_once_with(
+                api_key="test-key", base_url=endpoint, http_client=transport
+            )
+            create.assert_called_once_with(cafile=ca_file)
+            assert contexts[0].check_hostname is True
+            assert contexts[0].verify_mode == ssl.CERT_REQUIRED
+            assert transport.follow_redirects is False
+
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}, clear=True)
+    @patch("openai.OpenAI")
+    def test_invalid_ca_bundle_fails_before_sdk_construction(
+        self, mock_openai, monkeypatch, tmp_path
+    ):
+        bundle = tmp_path / "invalid-ca.pem"
+        bundle.write_text("not a certificate\n", encoding="utf-8")
+        monkeypatch.setenv("OPENAI_BASE_URL", "https://proxy.example.invalid/v1")
+        monkeypatch.setenv("SSL_CERT_FILE", str(bundle))
+
+        with pytest.raises(ssl.SSLError):
+            _create_openai_client()
+
+        mock_openai.assert_not_called()
 
 
 # review_with_openai (mocked)

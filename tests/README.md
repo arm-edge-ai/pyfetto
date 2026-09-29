@@ -359,6 +359,9 @@ It uses a two-pass approach:
 
 Requires `OPENAI_API_KEY` and `OPENAI_BASE_URL` in `.env` (see `.env.example`).
 Tests are skipped if the API key is not set.
+Custom endpoints use normal TLS certificate and hostname verification. If an
+endpoint uses a private certificate authority, set `SSL_CERT_FILE` to a trusted
+PEM CA bundle; an invalid bundle fails rather than disabling verification.
 
 ### Adding a New Graph Test
 

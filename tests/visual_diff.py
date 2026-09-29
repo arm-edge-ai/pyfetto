@@ -309,7 +309,7 @@ def _create_openai_client():
     base_url = os.environ.get("OPENAI_BASE_URL")
     if base_url:
         client_kwargs["base_url"] = base_url
-        client_kwargs["http_client"] = httpx.Client(verify=False)
+        client_kwargs["http_client"] = httpx.Client(verify=True)
 
     return OpenAI(**client_kwargs)
 
