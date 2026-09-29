@@ -47,7 +47,7 @@ def get_jank_frames_per_process_bounded(
         all_jank_types = list(set(df_frames["jank_type"]))
         df_result = pd.DataFrame(index=all_jank_types, columns=["Count"])
         for jank_type in all_jank_types:
-            df_result.loc[jank_type]["Count"] = len(
+            df_result.loc[jank_type, "Count"] = len(
                 df_frames[df_frames["jank_type"] == jank_type].index
             )
         # Get total number of frames

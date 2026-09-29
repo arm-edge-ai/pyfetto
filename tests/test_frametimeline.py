@@ -2,12 +2,15 @@
 # Use of this source code is governed by the BSD-3-Clause license that can be
 # found in the LICENSE file.
 
-"""Tests for get_frame_duration_percentiles function."""
+"""Tests for frame-timeline analysis."""
 
 import pandas as pd
 import pytest
 
-from pyfetto.perfetto_parser.frametimeline import get_frame_duration_percentiles
+from pyfetto.perfetto_parser.frametimeline import (
+    get_frame_duration_percentiles,
+    get_jank_frames_per_process_bounded,
+)
 
 
 class TestGetFrameDurationPercentiles:
@@ -151,3 +154,87 @@ class TestGetFrameDurationPercentiles:
         assert "cpu_time_ns" not in result.columns
         assert result.loc[0.5, "dur_ns"] == 20.0
         assert result.loc[0.5, "cpu_dur_ns"] == 16.0
+
+
+@pytest.mark.parametrize(
+    ("ts_start_ns", "ts_end_ns", "expected_rows"),
+    [
+        (None, None, [[1, 2, 0, 3, 200 / 3], [1, 0, 1, 2, 50], [2, 2, 1, 5, 60]]),
+        (200, 400, [[0, 2, 0, 2, 100], [1, 0, 0, 1, 0], [1, 2, 0, 3, 200 / 3]]),
+    ],
+    ids=["all-frames", "bounded-frames"],
+)
+def test_jank_counts_per_process(
+    ts_start_ns: int | None,
+    ts_end_ns: int | None,
+    expected_rows: list[list[float]],
+) -> None:
+    """Count distinct valid frames and retain the last slice of each frame."""
+    frames = pd.DataFrame(
+        {
+            "ts_ns": [100, 200, 210, 300, 400, 500, 600],
+            "dur_ns": [10, 10, 10, 10, 10, 10, -1],
+            "slice_name": ["a1", "a2", "a2", "a3", "b1", "b2", "b3"],
+            "process_name": ["app_a"] * 4 + ["app_b"] * 3,
+            "jank_type": [
+                "No Jank",
+                "No Jank",
+                "App Deadline Missed",
+                "App Deadline Missed",
+                None,
+                "Buffer Stuffing",
+                "App Deadline Missed",
+            ],
+        }
+    )
+    original = frames.copy(deep=True)
+
+    result = get_jank_frames_per_process_bounded(
+        trace_filename="unused",
+        df_actual_frametimeline=frames,
+        ts_start_ns=ts_start_ns,
+        ts_end_ns=ts_end_ns,
+    ).set_index("process_name")
+
+    expected = pd.DataFrame(
+        expected_rows,
+        index=pd.Index(["app_a", "app_b", "All Processes"], name="process_name"),
+        columns=[
+            "No Jank",
+            "App Deadline Missed",
+            "Buffer Stuffing",
+            "Total Frames",
+            "janks%",
+        ],
+    )
+    if ts_start_ns is not None:
+        expected = expected.drop(columns="Buffer Stuffing")
+    pd.testing.assert_frame_equal(result, expected, check_dtype=False, check_like=True)
+    pd.testing.assert_frame_equal(frames, original)
+
+
+@pytest.mark.parametrize(
+    ("jank_type", "expected_percentage"),
+    [("No Jank", 0), (None, 0), ("App Deadline Missed", 100)],
+)
+def test_jank_counts_with_one_category(
+    jank_type: str | None, expected_percentage: int
+) -> None:
+    frames = pd.DataFrame(
+        {
+            "ts_ns": [100, 200],
+            "dur_ns": [10, 10],
+            "slice_name": ["frame1", "frame2"],
+            "process_name": ["app", "app"],
+            "jank_type": [jank_type, jank_type],
+        }
+    )
+
+    result = get_jank_frames_per_process_bounded(
+        trace_filename="unused", df_actual_frametimeline=frames
+    ).set_index("process_name")
+
+    assert set(result.index) == {"app", "All Processes"}
+    assert (result[jank_type or "No Jank"] == 2).all()
+    assert (result["Total Frames"] == 2).all()
+    assert (result["janks%"] == expected_percentage).all()
