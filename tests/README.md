@@ -149,7 +149,8 @@ checkout do not make their targets available inside the container: use a
 disposable checkout containing the required files, or explicitly mount their
 resolved targets at the corresponding container paths.
 
-The image keeps its virtual environment at `/opt/pyfetto-venv`, outside the
+The image includes Git for branch-aware graph comparisons and repository-based
+tests. It keeps its virtual environment at `/opt/pyfetto-venv`, outside the
 source mount, so container dependency updates do not use the host's `.venv`.
 The build installs locked dependencies first, then the complete project.
 Runtime commands also check the lockfile; resolve dependency changes locally

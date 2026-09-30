@@ -2,7 +2,7 @@ FROM python:3.12-slim-bookworm
 
 # System dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl bash \
+    curl bash git \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv
