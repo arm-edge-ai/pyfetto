@@ -156,6 +156,13 @@ The build installs locked dependencies first, then the complete project.
 Runtime commands also check the lockfile; resolve dependency changes locally
 and rebuild the image when its dependencies change.
 
+The image installs Perfetto trace processor 52.0 during the build and verifies
+the downloaded binary's SHA-256 before making it executable. Linux `amd64`,
+`arm64` and `armhf` are supported; other architectures fail the build explicitly.
+There is no processor download on first use. Keep your trace fixtures compatible
+with this version; upgrading the pinned URLs, checksums and fixture expectations
+is a separate reviewed change.
+
 ```bash
 docker compose run --build test-unit
 docker compose run --build test-integration
