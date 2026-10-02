@@ -45,3 +45,11 @@ request. Keep implementation review and follow-up updates there.
 Use the [dependency-management guidance](README.md#dependency-management).
 Validate the lockfile, relevant tests and built archives after changing
 dependencies; include both manifest and lockfile changes in the same review.
+
+## Contact
+
+For maintainer or contribution enquiries, contact
+[Ishan Godawatta](mailto:ishan.godawatta@arm.com).
+Keep review of an existing change on its pull request.
+For security vulnerabilities, follow the private reporting instructions in
+[SECURITY.md](SECURITY.md) instead.

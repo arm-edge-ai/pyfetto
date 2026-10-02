@@ -447,3 +447,9 @@ The recording configuration that used to live here has moved into the trace-capt
 ## License
 
 BSD-3-Clause. Copyright ARM Ltd.
+
+## Contributing and security
+
+See [Contributing](CONTRIBUTING.md) for development guidance and maintainer
+contact details. Report security vulnerabilities privately using the
+instructions in [SECURITY.md](SECURITY.md), not in public issues or pull requests.
