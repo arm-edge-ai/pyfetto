@@ -48,9 +48,9 @@ mode. Selecting an optional extension path with `--core-only` is an error.
 
 Plugin contract tests use synthetic packages, not installed implementations, and
 run in core-only mode too. Fresh subprocesses isolate caches, module state and CLI
-registration. The core suite also checks Git's index: `plugins/README.md` is the
-only permitted entry beneath `plugins/`. Force-added implementations, Git links
-and symlinks fail; ignored local installations do not. Run it alone with:
+registration. The core suite also checks Git's index: no entries may be tracked
+at or beneath `plugins/`, including documentation, force-added implementations,
+Git links and symlinks. Ignored local installations do not fail. Run it alone with:
 
 ```bash
 uv run --locked pytest --core-only --no-plugins tests/test_repository_content.py
@@ -281,9 +281,9 @@ See `tests/fixtures.py` for reusable factories like `make_cpufreq_khz_timeline()
 
 Full-suite commands such as `uv run pytest` discover tests in immediate plugin
 packages' `tests/` directories. A non-empty `PYFETTO_PLUGINS_PATH` selects a separate
-installation; otherwise the local `plugins/` directory is used. A README-only
-directory contributes no tests. See the
-[installation contract](../plugins/README.md#installation-and-discovery).
+installation; otherwise the local `plugins/` directory is used. An absent or
+empty directory contributes no tests. See the
+[installation contract](../README.md#plugin-installation-and-discovery).
 This is configured in the root `conftest.py`.
 
 Selecting a specific file, test node or plugin directory does not automatically

@@ -1,4 +1,4 @@
-"""Enforce the documentation-only plugin directory using Git's index."""
+"""Keep local plugin installations out of the core repository's Git index."""
 
 import os
 from pathlib import Path
@@ -31,20 +31,14 @@ def plugin_content_violations(root: Path) -> list[str]:
     for record in result.stdout.split("\0"):
         if not record:
             continue
-        header, path = record.split("\t", 1)
-        mode, _object_id, stage = header.split()
-        if path != "plugins/README.md" or mode != "100644" or stage != "0":
-            violations.append(path)
+        _header, path = record.split("\t", 1)
+        violations.append(path)
     return violations
 
 
-def test_repository_contains_only_plugin_documentation():
+def test_repository_tracks_no_plugin_installation_files():
     root = Path(__file__).parents[1]
     assert plugin_content_violations(root) == []
-    tracked = subprocess.check_output(
-        ["git", "-C", str(root), "ls-files", "--", "plugins/README.md"], text=True
-    )
-    assert tracked.strip() == "plugins/README.md"
 
 
 @pytest.fixture
@@ -56,31 +50,31 @@ def repository(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / "plugins").mkdir()
-    (tmp_path / ".gitignore").write_text(
-        "!/plugins/\n/plugins/*\n!/plugins/README.md\n", encoding="utf-8"
-    )
+    (tmp_path / ".gitignore").write_text("/plugins/\n", encoding="utf-8")
     (tmp_path / ".git" / "info" / "exclude").write_text("/plugins\n", encoding="utf-8")
-    (tmp_path / "plugins" / "README.md").write_text("Contract\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
     assert (
         subprocess.check_output(
-            ["git", "-C", str(tmp_path), "ls-files", "--", "plugins/README.md"],
+            ["git", "-C", str(tmp_path), "ls-files", "--", "plugins"],
             text=True,
         ).strip()
-        == "plugins/README.md"
+        == ""
     )
     return tmp_path
 
 
-def test_documentation_and_ignored_installation_are_allowed(repository):
+def test_ignored_installation_is_allowed(repository):
     package = repository / "plugins" / "external"
     package.mkdir()
     (package / "__init__.py").write_text("AVAILABLE_FUNCTIONS = {}\n", encoding="utf-8")
     assert plugin_content_violations(repository) == []
 
 
-@pytest.mark.parametrize("name", ["__init__.py", "external/parser.py", "odd\tname.py"])
-def test_force_added_implementation_is_rejected(repository, name):
+@pytest.mark.parametrize(
+    "name",
+    ["README.md", ".gitkeep", "__init__.py", "external/parser.py", "odd\tname.py"],
+)
+def test_force_added_plugin_entry_is_rejected(repository, name):
     source = repository / "plugins" / name
     source.parent.mkdir(exist_ok=True)
     source.write_text("pass\n", encoding="utf-8")
@@ -91,17 +85,6 @@ def test_force_added_implementation_is_rejected(repository, name):
 @pytest.mark.parametrize("path", ["plugins/external", "plugins/README.md", "plugins"])
 def test_git_link_is_rejected(repository, path):
     # update-index accepts a gitlink OID without fetching a submodule or creating a commit.
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            str(repository),
-            "update-index",
-            "--force-remove",
-            "plugins/README.md",
-        ],
-        check=True,
-    )
     subprocess.run(
         [
             "git",
@@ -131,12 +114,60 @@ def test_symlink_readme_is_rejected(repository):
             "-C",
             str(repository),
             "update-index",
+            "--add",
             "--cacheinfo",
             f"120000,{blob},plugins/README.md",
         ],
         check=True,
     )
     assert plugin_content_violations(repository) == ["plugins/README.md"]
+
+
+@pytest.mark.parametrize("existing_directory", [False, True])
+def test_clone_into_plugins_stays_ignored(repository, tmp_path, existing_directory):
+    """A local plugin repository can be cloned without adding a core gitlink."""
+    source = tmp_path / "plugin-source"
+    source.mkdir()
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    (source / "README.md").write_text("Plugin-owned documentation\n", encoding="utf-8")
+    package = source / "example_adapter"
+    package.mkdir()
+    (package / "__init__.py").write_text("AVAILABLE_FUNCTIONS = {}\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(source), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(source),
+            "-c",
+            "user.name=Test Author",
+            "-c",
+            "user.email=author@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "test: create plugin fixture",
+        ],
+        check=True,
+    )
+    checkout = tmp_path / "core-checkout"
+    checkout.mkdir()
+    subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+    shutil.copyfile(repository / ".gitignore", checkout / ".gitignore")
+    destination = checkout / "plugins"
+    if existing_directory:
+        destination.mkdir()
+    subprocess.run(
+        ["git", "clone", "-q", "--no-hardlinks", str(source), str(destination)],
+        check=True,
+    )
+    assert (destination / "README.md").read_bytes() == (
+        source / "README.md"
+    ).read_bytes()
+    assert (destination / "example_adapter" / "__init__.py").is_file()
+    subprocess.run(["git", "-C", str(checkout), "add", "."], check=True)
+    assert plugin_content_violations(checkout) == []
 
 
 def test_explicit_staged_index_is_preserved(repository, monkeypatch):
