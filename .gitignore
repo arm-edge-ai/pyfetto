@@ -21,7 +21,9 @@ pyfetto-pytest-coverage-html.zip
 tests/graph_output/
 
 # Plugins
-plugins/
+!/plugins/
+/plugins/*
+!/plugins/README.md
 
 # Optional test overlay
 /.ci

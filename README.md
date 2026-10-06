@@ -1,6 +1,33 @@
 # pyfetto
 
-Performance trace processing and visualization toolkit for Android/Perfetto traces.
+Device-neutral toolkit for parsing, analysing and visualising Perfetto traces.
+
+## Scope and contributions
+
+Pyfetto supports Perfetto traces from any device that produces them. Available
+analyses depend on the data recorded in each trace; this does not imply that every
+metric works on every device, or that every device has been tested.
+
+Non-Perfetto parser implementations and workload-specific implementations are
+outside this repository's scope. Contributions introducing either will be
+rejected, regardless of where they are placed: library, CLI, scripts, notebooks,
+examples, tests or other tracked directories.
+
+Non-Perfetto parsers belong in external plugins following the
+[plugin contract](plugins/README.md). Workload-specific analysis and orchestration
+belong in external projects that compose Pyfetto's reusable APIs.
+
+| Acceptable reusable capability | Out-of-scope implementation |
+|---|---|
+| Caller-supplied process, thread, slice or time filters | Hard-coded application identities or workload phase names |
+| Metrics derived from trace events and documented inputs | Benchmark-specific scoring, phase interpretation or reporting |
+| Device configuration read from traces or supplied by callers | Workload/device combinations embedded as special cases |
+| Synthetic fixtures exercising generic behaviour | Workload recipes disguised as tests, notebooks or examples |
+
+A named fixture or illustrative filter is not automatically workload-specific.
+Review the behaviour: parameterising one name does not generalise an algorithm
+that still embeds one workload's assumptions. Platform-specific Perfetto events
+are in scope when their data requirements are documented.
 
 ## Prerequisites
 
@@ -95,9 +122,9 @@ os.environ["TRACE_PROCESSOR_SHELL"] = "/path/to/your/trace_processor"
 After installation, `pyfetto` is available as a Python package with two subpackages:
 
 - `pyfetto.perfetto_parser` -- trace processing (queries, complex analysis, frametimeline, etc.)
-- `pyfetto.graphs` -- visualization (charts, graphs, comparison plots)
+- `pyfetto.graphs` -- visualisation (charts, graphs, comparison plots)
 
-See [`template.ipynb`](template.ipynb) for the full walkthrough covering device configuration, queries, all graph helpers, and export patterns. All functions return pandas DataFrames.
+See [`template.ipynb`](template.ipynb) for the full walkthrough covering device configuration, queries, graph helpers and export patterns. Many analyses return pandas DataFrames; consult each function's signature for its return type. Graph helpers render or save figures.
 
 #### Minimal example
 
@@ -233,7 +260,12 @@ Parameters named `trace_filename` and `trace_processor` are filled automatically
 
 ## Plugins
 
-Pyfetto supports extending functionality through plugins. Plugins are placed in the `plugins/` directory and are discovered automatically at runtime. See `pyfetto/plugin_loader.py` for the plugin contract.
+Pyfetto discovers separately installed, trusted Python plugins at runtime. This
+repository ships only [plugin documentation](plugins/README.md), not plugin
+implementations. That contract covers installation, discovery, library and CLI
+exports, data interfaces and compatibility. Existing local installations remain
+supported; new installations should use a separate checkout and
+`PYFETTO_PLUGINS_PATH`, rather than cloning over the documentation directory.
 
 ## Testing
 

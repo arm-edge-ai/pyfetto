@@ -12,7 +12,7 @@ import importlib.util
 import logging
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class LoadedPlugin:
-    """Descriptor for a successfully loaded plugin."""
+    """Loaded exports, or an error descriptor with empty exports."""
 
     meta: object | None
     available_functions: dict[str, Callable] = field(default_factory=dict)
@@ -55,6 +55,27 @@ def _load_module_from_path(name: str, path: Path) -> ModuleType | None:
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def _validate_metadata(meta: object) -> None:
+    """Require the attribute-based metadata contract, not a concrete model type."""
+    for field_name in ("name", "platform", "version", "description"):
+        value = getattr(meta, field_name, None)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"PLUGIN_META.{field_name} must be a non-empty string")
+
+
+def _function_mapping(module: ModuleType, name: str) -> dict[str, Callable]:
+    """Validate exports before consumers iterate or invoke them."""
+    value = getattr(module, name, {})
+    if not isinstance(value, Mapping):
+        raise TypeError(f"{name} must be a mapping of names to callables")
+    if any(
+        not isinstance(key, str) or not key.strip() or not callable(func)
+        for key, func in value.items()
+    ):
+        raise TypeError(f"{name} must contain non-empty string keys and callables")
+    return dict(value)
 
 
 def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
@@ -113,11 +134,12 @@ def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
                 )
                 continue
 
+            _validate_metadata(module.PLUGIN_META)
             loaded = LoadedPlugin(
                 meta=module.PLUGIN_META,
-                available_functions=module.AVAILABLE_FUNCTIONS,
-                graph_functions=getattr(module, "GRAPH_FUNCTIONS", {}),
-                parser_functions=getattr(module, "PARSER_FUNCTIONS", {}),
+                available_functions=_function_mapping(module, "AVAILABLE_FUNCTIONS"),
+                graph_functions=_function_mapping(module, "GRAPH_FUNCTIONS"),
+                parser_functions=_function_mapping(module, "PARSER_FUNCTIONS"),
             )
 
             # Optionally load CLI

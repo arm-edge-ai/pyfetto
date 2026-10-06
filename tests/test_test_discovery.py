@@ -16,6 +16,7 @@ from tests import test_backend_parity as parity_tests
 
 @pytest.fixture
 def discovery(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYFETTO_PLUGINS_PATH", raising=False)
     spec = importlib.util.spec_from_file_location(
         "test_root_hooks", Path(__file__).parents[1] / "conftest.py"
     )
@@ -127,6 +128,27 @@ def test_full_suite_includes_optional_overlay(discovery, requested_path):
         str(discovery.CI_TESTS_DIR),
         str(plugin_tests),
     ]
+
+
+def test_external_plugin_root_is_used_for_full_suite(discovery, tmp_path, monkeypatch):
+    external = tmp_path / "separate-checkout"
+    tests = external / "example" / "tests"
+    tests.mkdir(parents=True)
+    (discovery.PLUGINS_DIR / "ignored" / "tests").mkdir(parents=True)
+    monkeypatch.setenv("PYFETTO_PLUGINS_PATH", str(external))
+    config = _config(["tests"])
+    discovery.pytest_configure(config)
+    assert config.args == ["tests", str(tests)]
+    with pytest.raises(pytest.UsageError, match="cannot select optional"):
+        discovery.pytest_configure(_config([str(tests)], core_only=True))
+
+
+def test_readme_only_plugin_root_adds_no_tests(discovery):
+    discovery.PLUGINS_DIR.mkdir()
+    (discovery.PLUGINS_DIR / "README.md").write_text("Contract\n", encoding="utf-8")
+    config = _config(["tests"])
+    discovery.pytest_configure(config)
+    assert config.args == ["tests"]
 
 
 @pytest.mark.parametrize("no_plugins", [False, True])

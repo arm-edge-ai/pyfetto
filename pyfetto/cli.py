@@ -6,6 +6,7 @@
 
 import inspect
 import json
+import logging
 import re
 import typing
 from collections.abc import Callable
@@ -31,10 +32,11 @@ from pyfetto.perfetto_parser.cli_registry import REGISTRY, _INTERNAL_PARAMS
 from pyfetto.plugin_loader import discover_plugins
 
 FORMATTER_REGEX = re.compile("{[^}]+}")
+logger = logging.getLogger(__name__)
 
 app = typer.Typer(
     name="pyfetto",
-    help="Performance trace processing and visualization toolkit",
+    help="Device-neutral Perfetto trace analysis and visualisation toolkit",
     no_args_is_help=True,
 )
 
@@ -426,11 +428,22 @@ def graph() -> None:
 
 
 def create_app() -> typer.Typer:
-    """Create fully configured CLI app with plugins registered."""
+    """Register plugin commands once, retaining core and first-plugin precedence."""
+    names = {group.name for group in app.registered_groups if group.name}
+    for command in app.registered_commands:
+        if command.name:
+            names.add(command.name)
+        elif command.callback is not None:
+            names.add(command.callback.__name__.replace("_", "-"))
     plugins = discover_plugins()
     for plugin in plugins:
-        if plugin.typer_app:
-            app.add_typer(plugin.typer_app)
+        if isinstance(plugin.typer_app, typer.Typer):
+            name = plugin.typer_app.info.name
+            if not isinstance(name, str) or not name.strip():
+                logger.warning("Plugin CLI must have an explicit non-empty name")
+            elif name not in names:
+                app.add_typer(plugin.typer_app, name=name)
+                names.add(name)
     return app
 
 

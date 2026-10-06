@@ -46,6 +46,19 @@ plugin directories still exercise the actual plugin loader. Tests requiring
 installed plugins use `@pytest.mark.requires_plugins` and are skipped in this
 mode. Selecting an optional extension path with `--core-only` is an error.
 
+Plugin contract tests use synthetic packages, not installed implementations, and
+run in core-only mode too. Fresh subprocesses isolate caches, module state and CLI
+registration. The core suite also checks Git's index: `plugins/README.md` is the
+only permitted entry beneath `plugins/`. Force-added implementations, Git links
+and symlinks fail; ignored local installations do not. Run it alone with:
+
+```bash
+uv run --locked pytest --core-only --no-plugins tests/test_repository_content.py
+```
+
+Existing per-commit and CI core-test commands run this check without a separate
+entrypoint. It does not replace repository-wide semantic scope review.
+
 This is a reproducible test selection, not a security sandbox: arbitrary test
 code and third-party pytest plugins are still executable. A public CI runner
 must separately isolate untrusted code and must not contain credentials or
@@ -266,8 +279,11 @@ See `tests/fixtures.py` for reusable factories like `make_cpufreq_khz_timeline()
 
 ## Plugin Tests
 
-When the `plugins/` directory is present, full-suite commands such as `uv run
-pytest` and `uv run pytest tests` auto-discover tests from `plugins/*/tests/`.
+Full-suite commands such as `uv run pytest` discover tests in immediate plugin
+packages' `tests/` directories. A non-empty `PYFETTO_PLUGINS_PATH` selects a separate
+installation; otherwise the local `plugins/` directory is used. A README-only
+directory contributes no tests. See the
+[installation contract](../plugins/README.md#installation-and-discovery).
 This is configured in the root `conftest.py`.
 
 Selecting a specific file, test node or plugin directory does not automatically
@@ -287,12 +303,14 @@ uv run pytest --no-plugins
 uv run pytest --core-only --no-plugins
 
 # Run only plugin tests
-uv run pytest plugins/
+uv run pytest "$PYFETTO_PLUGINS_PATH"
 ```
 
 If `plugins/` is not present, plugin tests are skipped automatically -- core tests pass without the plugins directory.
 
-Some tests in `tests/test_cli.py` exercise plugin discovery and registration using the real `plugins/` directory. These are marked with `@has_plugins` and skip when the directory is absent.
+Core discovery and CLI contract tests create synthetic registration packages and
+run without installed plugins. Separately opt-in visual plugin smoke tests and
+external plugin-owned tests still exercise an actual installation when selected.
 
 ## Visual Graph Tests
 

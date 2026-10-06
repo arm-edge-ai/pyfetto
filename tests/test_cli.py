@@ -9,6 +9,7 @@ except where marked with @pytest.mark.integration.
 """
 
 from pathlib import Path
+import sys
 from unittest.mock import patch
 
 import pandas as pd
@@ -18,13 +19,43 @@ from typer.testing import CliRunner
 
 from pyfetto.cli import app
 from pyfetto.plugin_loader import discover_plugins
+from tests.plugin_stubs import write_plugin
 
 runner = CliRunner()
 
 TRACES_DIR = Path(__file__).parent / "traces"
 SMALL_TRACE = TRACES_DIR / "yes-sysinfo.pftrace"
-PLUGINS_DIR = Path(__file__).parent.parent / "plugins"
-has_plugins = pytest.mark.requires_plugins
+
+
+@pytest.fixture
+def synthetic_plugins(tmp_path, monkeypatch):
+    """Exercise real loading without importing an installed external package."""
+    import pyfetto.cli as cli
+    from pyfetto import plugin_loader
+
+    monkeypatch.delenv("PYFETTO_PLUGINS_PATH", raising=False)
+    monkeypatch.setattr(plugin_loader, "_cached_plugins", None)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setitem(sys.modules, "plugins.example", None)
+    monkeypatch.setitem(sys.modules, "plugins.example.cli", None)
+    monkeypatch.setitem(sys.modules, "plugins.without_cli", None)
+    monkeypatch.setattr(app, "registered_groups", list(app.registered_groups))
+    root = tmp_path / "synthetic"
+    write_plugin(root, cli="example")
+    write_plugin(root, name="without_cli")
+    monkeypatch.setattr(cli, "discover_plugins", lambda: discover_plugins(root))
+    return root
+
+
+@pytest.fixture(autouse=True)
+def isolated_loader_state(monkeypatch):
+    from pyfetto import plugin_loader
+
+    monkeypatch.delenv("PYFETTO_PLUGINS_PATH", raising=False)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(plugin_loader, "_cached_plugins", None)
+    for name in ("plugins.no_meta", "plugins.no_funcs"):
+        monkeypatch.setitem(sys.modules, name, None)
 
 
 # ---------------------------------------------------------------------------
@@ -316,8 +347,7 @@ class TestListCommand:
         # thread_cpu_runtime_ns_bounded takes start_ns/end_ns args
         assert "arg:" in result.output
 
-    @has_plugins
-    def test_list_shows_plugins(self):
+    def test_list_shows_plugins(self, synthetic_plugins):
         result = runner.invoke(app, ["list"])
         assert result.exit_code == 0
         assert "plugin:" in result.output
@@ -329,39 +359,35 @@ class TestListCommand:
 
 
 class TestPluginDiscovery:
-    @has_plugins
-    def test_discover_finds_plugins(self):
-        """discover_plugins returns at least one plugin from the real plugins/ dir."""
-        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
-        assert len(plugins) > 0
+    def test_discover_finds_plugins(self, synthetic_plugins):
+        plugins = discover_plugins(plugins_dir=synthetic_plugins)
+        assert len(plugins) == 2
+        assert all(plugin.error is None for plugin in plugins)
 
-    @has_plugins
-    def test_discovered_plugins_have_meta(self):
-        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
+    def test_discovered_plugins_have_meta(self, synthetic_plugins):
+        plugins = discover_plugins(plugins_dir=synthetic_plugins)
         for p in plugins:
             if p.error is None:
                 assert p.meta is not None
                 assert hasattr(p.meta, "name")
                 assert hasattr(p.meta, "platform")
 
-    @has_plugins
-    def test_plugins_with_cli_have_typer_app(self):
+    def test_plugins_with_cli_have_typer_app(self, synthetic_plugins):
         """Plugins that ship a cli.py should get a typer_app attached."""
-        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
+        plugins = discover_plugins(plugins_dir=synthetic_plugins)
         plugins_with_cli = [
             p for p in plugins if p.typer_app is not None and p.error is None
         ]
-        if not plugins_with_cli:
-            pytest.skip("No plugins with CLI found")
+        assert len(plugins_with_cli) == 1
+        assert isinstance(plugins_with_cli[0].typer_app, typer.Typer)
 
-    @has_plugins
-    def test_plugins_without_cli_have_no_typer_app(self):
+    def test_plugins_without_cli_have_no_typer_app(self, synthetic_plugins):
         """Plugins lacking cli.py should have typer_app=None."""
-        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
+        plugins = discover_plugins(plugins_dir=synthetic_plugins)
         plugins_without_cli = [
             p for p in plugins if p.typer_app is None and p.error is None
         ]
-        assert len(plugins_without_cli) >= 1
+        assert len(plugins_without_cli) == 1
 
     def test_discover_empty_dir_returns_empty(self, tmp_path):
         plugins = discover_plugins(plugins_dir=tmp_path)
@@ -396,8 +422,7 @@ class TestPluginDiscovery:
 
 
 class TestCreateApp:
-    @has_plugins
-    def test_create_app_returns_configured_typer(self):
+    def test_create_app_returns_configured_typer(self, synthetic_plugins):
         """create_app() returns the app with plugin subcommands registered."""
         from pyfetto.cli import create_app
 
@@ -405,11 +430,10 @@ class TestCreateApp:
         assert isinstance(configured_app, typer.Typer)
         result = runner.invoke(configured_app, ["--help"])
         assert result.exit_code == 0
-        assert (
-            "plugin:" not in result.output or True
-        )  # help shows commands, not plugins
-        # Verify plugin subcommands are present by checking discovered plugins
-        plugins_with_cli = [p for p in discover_plugins() if p.typer_app]
+        plugins_with_cli = [
+            p for p in discover_plugins(synthetic_plugins) if p.typer_app
+        ]
+        assert len(plugins_with_cli) == 1
         for plugin in plugins_with_cli:
             assert plugin.typer_app.info.name in result.output
 
@@ -435,19 +459,17 @@ class TestPluginDynamicRegistration:
         assert result.exit_code == 0
         assert "myplugin" in result.output
 
-    @has_plugins
-    def test_real_plugin_apps_register_on_main_app(self):
-        """Real plugin typer apps can be added to main app without error."""
+    def test_plugin_apps_register_on_main_app(self, synthetic_plugins):
+        """Discovered plugin apps register without external installations."""
         test_app = typer.Typer(name="pyfetto-test")
 
         @test_app.command()
         def placeholder():
             pass
 
-        plugins = discover_plugins(plugins_dir=PLUGINS_DIR)
+        plugins = discover_plugins(plugins_dir=synthetic_plugins)
         plugin_apps = [p for p in plugins if p.typer_app]
-        if not plugin_apps:
-            pytest.skip("No plugins with CLI found")
+        assert len(plugin_apps) == 1
         for plugin in plugin_apps:
             test_app.add_typer(plugin.typer_app)
 

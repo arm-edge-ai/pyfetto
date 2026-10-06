@@ -1,6 +1,7 @@
 """Root conftest: optional test discovery, shared CLI options, and fixtures."""
 
 from collections.abc import Iterator
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -11,6 +12,11 @@ from tests.fixtures import DummyClusterMap, make_cpufreq_khz_timeline
 
 PLUGINS_DIR = Path(__file__).parent / "plugins"
 CI_TESTS_DIR = Path(__file__).parent / ".ci" / "tests"
+
+
+def _plugins_dir() -> Path:
+    """Use the same external package root as runtime discovery."""
+    return Path(os.environ.get("PYFETTO_PLUGINS_PATH") or PLUGINS_DIR)
 
 
 def pytest_addoption(parser):
@@ -112,11 +118,11 @@ def pytest_configure(config):
         core_only
         or not full_suite_requested
         or config.getoption("--no-plugins", default=False)
-        or not PLUGINS_DIR.is_dir()
+        or not _plugins_dir().is_dir()
     ):
         return
     plugin_test_dirs = [
-        str(d) for d in sorted(PLUGINS_DIR.glob("*/tests")) if d.is_dir()
+        str(d) for d in sorted(_plugins_dir().glob("*/tests")) if d.is_dir()
     ]
     if plugin_test_dirs:
         config.args.extend(plugin_test_dirs)
@@ -126,7 +132,7 @@ def _is_extension_path(path: Path) -> bool:
     return any(
         path.absolute().is_relative_to(root.absolute())
         or path.resolve().is_relative_to(root.resolve())
-        for root in (PLUGINS_DIR, CI_TESTS_DIR.parent)
+        for root in (PLUGINS_DIR, _plugins_dir(), CI_TESTS_DIR.parent)
     )
 
 
@@ -173,7 +179,7 @@ def pytest_collection_modifyitems(config, items):
     skip_plugins = (
         config.getoption("--core-only", default=False)
         or config.getoption("--no-plugins", default=False)
-        or not PLUGINS_DIR.is_dir()
+        or not _plugins_dir().is_dir()
     )
     for item in items:
         if skip_plugins and "requires_plugins" in item.keywords:

@@ -2,6 +2,12 @@
 
 ## Preparing a change
 
+Read the [scope and contribution policy](README.md#scope-and-contributions).
+Authors and reviewers must check the entire change, including notebook code
+cells, tests and examples, against both scope boundaries. A structural plugin
+check cannot recognise arbitrary parsers or workload-specific algorithms elsewhere
+in the repository; semantic review is still required.
+
 Follow the [development setup](README.md#installation) and work on a focused
 branch based on `main`. When external contributions are available on GitHub,
 create that branch in your fork and open a pull request against

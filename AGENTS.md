@@ -5,6 +5,8 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests �
 ## Canonical sources
 
 - `README.md` — prerequisites, installation, library/CLI usage, graph gallery, plugin overview.
+- `README.md` [Scope and contributions](README.md#scope-and-contributions) — repository-wide contribution boundaries.
+- `plugins/README.md` — external plugin installation and runtime contract.
 - `template.ipynb` — canonical end-to-end walkthrough (device config, queries, graphs, CLI).
 - `tests/README.md` — testing guide, flags, visual regression, integration/Docker setup.
 - `pyproject.toml` — pinned Python version, dependencies, lint/type config.
@@ -14,7 +16,7 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests �
 
 - `pyfetto/perfetto_parser/` — query builders, trace-processing logic, complex analysis, CLI registry.
 - `pyfetto/graphs/` — plotting and styling; must stay separate from trace-processing code.
-- `plugins/` — optional, runtime-discovered. The core repo must still work when this directory is absent. Plugin tests auto-discover from `plugins/*/tests/`.
+- `plugins/` — tracked documentation only; external implementations are optional. The core repo must still work when this directory is absent. See the plugin contract and testing guide for discovery paths.
 - `conftest.py` — pytest flags and shared wiring; consult before adding new test markers.
 
 ## Code conventions
