@@ -136,6 +136,12 @@ uv run pytest tests/test_backend_benchmark.py --run-integration --run-benchmark 
 
 ### Running with Docker
 
+Run the commands below from an ordinary Git clone with its `.git` directory
+inside the checkout. Repository-content checks require the Git index. The built
+image excludes Git metadata and is not a standalone test checkout. A linked
+worktree's `.git` file points to administrative files elsewhere, outside the
+normal `/app` mount; use a disposable ordinary clone for container testing.
+
 Provision `tests/traces/` on the host first. Compose mounts the checkout read-write
 at `/app`, making files inside it available to tests. Docker does not download
 test data or require storage credentials. Host symlinks pointing outside the
@@ -303,10 +309,18 @@ uv run pytest --no-plugins
 uv run pytest --core-only --no-plugins
 
 # Run only plugin tests
-uv run pytest "$PYFETTO_PLUGINS_PATH"
+uv run --locked pytest -c pyproject.toml conftest.py "${PYFETTO_PLUGINS_PATH:-plugins}"
 ```
 
-If `plugins/` is not present, plugin tests are skipped automatically -- core tests pass without the plugins directory.
+Run these commands from the core checkout. In the plugin-only command,
+`-c pyproject.toml conftest.py` loads the core test configuration, flags and shared
+fixtures even when the plugins live in a separate checkout. It does not select
+core tests or optional CI tests. The final argument selects the configured
+plugin directory, defaulting to `plugins/` when the variable is unset or empty.
+
+During full-suite runs, an absent selected plugin directory contributes no plugin
+tests; core tests work without it. The explicit plugin-only command requires the
+selected directory to exist.
 
 Core discovery and CLI contract tests create synthetic registration packages and
 run without installed plugins. Separately opt-in visual plugin smoke tests and
