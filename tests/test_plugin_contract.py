@@ -136,11 +136,15 @@ def test_import_failure_keeps_core_and_other_plugins_usable(tmp_path, probe, fai
 def test_bad_optional_cli_preserves_library_exports(tmp_path, probe, cli_source):
     package = write_plugin(tmp_path / "plugins")
     (package / "cli.py").write_text(cli_source, encoding="utf-8")
-    probe("""
+    probe(f"""
+        import sys
         from pyfetto.plugin_loader import discover_plugins
         plugin, = discover_plugins()
         assert plugin.error is None and plugin.typer_app is None
         assert plugin.available_functions['example_value']() == 'synthetic'
+        if {cli_source.startswith("raise")!r}:
+            assert 'plugins.example.cli' not in sys.modules
+            assert not hasattr(sys.modules['plugins.example'], 'cli')
     """)
 
 
@@ -185,6 +189,139 @@ def test_precedence_and_cache_lifecycle(tmp_path, probe):
         assert loader._resolve_plugins_dir(Path('explicit')) == Path('explicit')
     """,
         plugins=tmp_path / "first",
+    )
+
+
+def test_external_namespace_supports_imports_and_mock_targets(tmp_path, probe):
+    directory = tmp_path / "external packages"
+    package = write_plugin(directory, cli="native")
+    (package / "helper.py").write_text("value = 'original'\n", encoding="utf-8")
+    with (package / "__init__.py").open("a", encoding="utf-8") as stream:
+        stream.write("from . import helper\n")
+    probe(
+        """
+        import importlib.util
+        from pathlib import Path
+        import sys
+        from unittest.mock import patch
+        from pyfetto import plugin_loader as loader
+        # Neither cwd nor the core checkout may supply an incidental parent.
+        core = Path(loader.__file__).parents[1].resolve()
+        sys.path[:] = [p for p in sys.path if p and Path(p).resolve() != core]
+        assert 'plugins' not in sys.modules
+        assert importlib.util.find_spec('plugins') is None
+        plugin, = loader.discover_plugins()
+        assert plugin.error is None and plugin.typer_app is not None
+        import plugins.example.cli
+        import plugins.example.helper
+        assert plugins.example is sys.modules['plugins.example']
+        assert plugins.example.cli is sys.modules['plugins.example.cli']
+        assert plugins.example.cli.example_value is plugins.example.example_value
+        assert plugins.__spec__.submodule_search_locations is plugins.__path__
+        with patch('plugins.example.helper.value', 'changed'):
+            assert plugins.example.helper.value == 'changed'
+        assert plugins.example.helper.value == 'original'
+        """,
+        plugins=directory,
+    )
+
+
+def test_existing_namespace_preserves_children_and_paths(tmp_path, probe):
+    directory = tmp_path / "external packages"
+    write_plugin(directory)
+    original = tmp_path / "original" / "plugins"
+    original.mkdir(parents=True)
+    (original / "existing.py").write_text("value = 1\n", encoding="utf-8")
+    probe(
+        """
+        from pathlib import Path
+        import sys
+        sys.path.insert(0, str(Path('original').resolve()))
+        import plugins.existing
+        parent, child = plugins, plugins.existing
+        original_paths = list(parent.__path__)
+        from pyfetto.plugin_loader import discover_plugins
+        for _ in range(2):
+            plugin, = discover_plugins(Path('ignored'))
+            assert plugin.error is None
+        assert sys.modules['plugins'] is parent and parent.existing is child
+        assert all(p in parent.__path__ for p in original_paths)
+        assert list(parent.__path__).count(str(Path('external packages').resolve())) == 1
+        assert parent.example is sys.modules['plugins.example']
+        """,
+        plugins=directory,
+    )
+
+
+@pytest.mark.parametrize("collision", ["module", "blocked", "unrelated_package"])
+def test_incompatible_parent_is_preserved_and_reported(tmp_path, probe, collision):
+    write_plugin(tmp_path / "external packages")
+    probe(
+        f"""
+        import importlib.util
+        from importlib.machinery import ModuleSpec
+        import sys
+        from types import ModuleType
+        original = None if {collision!r} == 'blocked' else ModuleType('plugins')
+        if {collision!r} == 'unrelated_package':
+            original.__path__ = ['unrelated']
+            original.__spec__ = ModuleSpec('plugins', loader=None, origin='unrelated/__init__.py', is_package=True)
+        sys.modules['plugins'] = original
+        from pyfetto.plugin_loader import discover_plugins
+        plugin, = discover_plugins()
+        assert plugin.error and 'plugins' in plugin.error
+        assert sys.modules['plugins'] is original
+        assert 'plugins.example' not in sys.modules
+        from pyfetto.cli import create_app
+        from typer.testing import CliRunner
+        result = CliRunner().invoke(create_app(), ['list'])
+        assert result.exit_code == 0 and 'start_ts' in result.output
+        """,
+        plugins=tmp_path / "external packages",
+    )
+
+
+def test_existing_package_for_selected_directory_is_reused(tmp_path, probe):
+    directory = tmp_path / "plugins"
+    write_plugin(directory)
+    (directory / "__init__.py").write_text("value = 'keep'\n", encoding="utf-8")
+    probe("""
+        import plugins
+        parent = plugins
+        from pyfetto.plugin_loader import discover_plugins
+        plugin, = discover_plugins()
+        assert plugin.error is None
+        assert plugins is parent and plugins.value == 'keep'
+        assert plugins.example.example_value() == 'synthetic'
+    """)
+
+
+@pytest.mark.parametrize("previously_loaded", [False, True])
+def test_failed_execution_restores_module_and_parent(
+    tmp_path, probe, previously_loaded
+):
+    directory = tmp_path / "external packages"
+    write_plugin(directory, cli="native")
+    probe(
+        f"""
+        from pathlib import Path
+        import sys
+        from pyfetto.plugin_loader import discover_plugins
+        directory = Path('external packages')
+        if {previously_loaded!r}:
+            assert discover_plugins(directory)[0].error is None
+        previous = sys.modules.get('plugins.example')
+        (directory / 'example/__init__.py').write_text(
+            "import sys\\nsys.modules.pop(__name__, None)\\nraise RuntimeError('broken package')\\n"
+        )
+        failed, = discover_plugins(directory)
+        assert failed.error == 'broken package'
+        assert sys.modules.get('plugins.example') is previous
+        assert getattr(sys.modules['plugins'], 'example', None) is previous
+        if not {previously_loaded!r}:
+            assert 'plugins.example' not in sys.modules
+        """,
+        plugins=directory,
     )
 
 

@@ -320,6 +320,13 @@ default cache, but still honour the environment. They are not isolated imports:
 packages execute again and can retain imported submodules or other state.
 Discovery adds the directory to `sys.path` and imports packages under
 `plugins.<directory_name>`; relative imports are supported.
+The loader supplies this parent namespace for external installations too and
+binds successfully loaded packages and optional CLI modules to their parents.
+An existing namespace retains its children and search paths. An unrelated
+regular `plugins` package or non-package module is not overwritten: discovery
+reports a loading error instead. Failed module execution restores its previous
+module entry, but does not undo arbitrary plugin side effects or reload its
+submodules.
 
 Plugins are trusted Python code executed during discovery. The loader is not a
 sandbox, installer, dependency resolver or automatic trace-format detector.

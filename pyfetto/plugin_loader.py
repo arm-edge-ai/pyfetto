@@ -8,6 +8,7 @@ Scans the plugins/ directory (relative to repo root) for conforming
 plugin packages and loads their metadata, functions, and CLI handlers.
 """
 
+import importlib.machinery
 import importlib.util
 import logging
 import os
@@ -46,14 +47,58 @@ def _resolve_plugins_dir(plugins_dir: Path | None = None) -> Path:
     return Path(__file__).parent.parent / "plugins"
 
 
+def _ensure_plugins_namespace(directory: Path) -> None:
+    """Provide the qualified parent without replacing unrelated packages."""
+    selected = str(directory.resolve())
+    if "plugins" not in sys.modules:
+        spec = importlib.machinery.ModuleSpec("plugins", loader=None, is_package=True)
+        spec.submodule_search_locations = [selected]
+        sys.modules["plugins"] = importlib.util.module_from_spec(spec)
+        return
+
+    parent = sys.modules["plugins"]
+    paths = getattr(parent, "__path__", None)
+    if not isinstance(parent, ModuleType) or paths is None:
+        raise ImportError("Existing 'plugins' module is not a package")
+    if selected in {str(Path(path).resolve()) for path in paths}:
+        return
+
+    spec = parent.__spec__
+    if (
+        spec is None
+        or spec.origin is not None
+        or not (
+            spec.loader is None
+            or isinstance(spec.loader, importlib.machinery.NamespaceLoader)
+        )
+    ):
+        raise ImportError("Existing 'plugins' package belongs to another directory")
+
+    # Keep explicitly selected paths stable when sys.path changes on later scans.
+    parent.__path__ = [*paths, selected]
+    spec.submodule_search_locations = parent.__path__
+
+
 def _load_module_from_path(name: str, path: Path) -> ModuleType | None:
     """Dynamically load a Python module from a file path."""
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
+    had_previous = name in sys.modules
+    previous = sys.modules.get(name)
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        # Failed rescans must not replace a previously usable module.
+        if had_previous:
+            sys.modules[name] = previous
+        else:
+            sys.modules.pop(name, None)
+        raise
+    parent_name, _, child_name = name.rpartition(".")
+    setattr(sys.modules[parent_name], child_name, module)
     return module
 
 
@@ -116,6 +161,7 @@ def discover_plugins(plugins_dir: Path | None = None) -> list[LoadedPlugin]:
 
         plugin_name = entry.name
         try:
+            _ensure_plugins_namespace(resolved_dir)
             module = _load_module_from_path(f"plugins.{plugin_name}", init_file)
             if module is None:
                 logger.warning(
