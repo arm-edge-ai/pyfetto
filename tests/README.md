@@ -309,13 +309,16 @@ uv run pytest --no-plugins
 uv run pytest --core-only --no-plugins
 
 # Run only plugin tests
-uv run --locked pytest -c pyproject.toml conftest.py "${PYFETTO_PLUGINS_PATH:-plugins}"
+uv run --locked pytest --import-mode=importlib -c pyproject.toml conftest.py "${PYFETTO_PLUGINS_PATH:-plugins}"
 ```
 
 Run these commands from the core checkout. In the plugin-only command,
 `-c pyproject.toml conftest.py` loads the core test configuration, flags and shared
 fixtures even when the plugins live in a separate checkout. It does not select
-core tests or optional CI tests. The final argument selects the configured
+core tests or optional CI tests. `--import-mode=importlib` prevents a plugin's
+own root conftest from sharing the core conftest's module name during explicit
+collection. This flag is local to the focused command, not a global test setting.
+The final argument selects the configured
 plugin directory, defaulting to `plugins/` when the variable is unset or empty.
 
 During full-suite runs, an absent selected plugin directory contributes no plugin
