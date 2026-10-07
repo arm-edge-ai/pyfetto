@@ -157,8 +157,9 @@ Runtime commands also check the lockfile; resolve dependency changes locally
 and rebuild the image when its dependencies change.
 
 The image installs Perfetto trace processor 52.0 during the build and verifies
-the downloaded binary's SHA-256 before making it executable. Linux `amd64`,
-`arm64` and `armhf` are supported; other architectures fail the build explicitly.
+the downloaded binary's SHA-256 before making it executable. The processor
+installer selects binaries for Linux `amd64`, `arm64` and `armhf`, and rejects
+other architectures; this does not establish whole-image support on each one.
 There is no processor download on first use. Keep your trace fixtures compatible
 with this version; upgrading the pinned URLs, checksums and fixture expectations
 is a separate reviewed change.
