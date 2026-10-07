@@ -182,6 +182,10 @@ the corresponding automation, not in the package.
 Visual baseline generation and comparison remain available through
 `--run-visual` and `--run-diff`, as documented below.
 
+Opt-in selection uses pytest markers, including module, class and parameter
+marks. A test name, parameter ID or directory name that happens to match a
+marker (such as `visual`) does not make an unmarked test opt-in.
+
 ---
 
 ## Writing Tests

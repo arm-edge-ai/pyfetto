@@ -182,17 +182,17 @@ def pytest_collection_modifyitems(config, items):
         or not _plugins_dir().is_dir()
     )
     for item in items:
-        if skip_plugins and "requires_plugins" in item.keywords:
+        if skip_plugins and item.get_closest_marker("requires_plugins") is not None:
             item.add_marker(
                 pytest.mark.skip(reason="installed plugin tests not selected")
             )
-        if not run_integration and "integration" in item.keywords:
+        if not run_integration and item.get_closest_marker("integration") is not None:
             item.add_marker(skip_integration)
-        if not run_benchmark and "benchmark" in item.keywords:
+        if not run_benchmark and item.get_closest_marker("benchmark") is not None:
             item.add_marker(skip_benchmark)
-        if not run_visual and "visual" in item.keywords:
+        if not run_visual and item.get_closest_marker("visual") is not None:
             item.add_marker(skip_visual)
-        if not run_diff and "diff" in item.keywords:
+        if not run_diff and item.get_closest_marker("diff") is not None:
             item.add_marker(skip_diff)
 
 

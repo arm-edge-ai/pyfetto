@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -57,15 +58,19 @@ def _config(
 def test_benchmark_requires_integration_and_explicit_opt_in(
     discovery, run_integration: bool, run_benchmark: bool
 ) -> None:
-    benchmark_markers = {marker.name for marker in benchmark_tests.pytestmark}
-    parity_markers = {marker.name for marker in parity_tests.pytestmark}
-    assert {"integration", "benchmark"} <= benchmark_markers
+    benchmark_markers = {marker.name: marker for marker in benchmark_tests.pytestmark}
+    parity_markers = {marker.name: marker for marker in parity_tests.pytestmark}
+    assert {"integration", "benchmark"} <= benchmark_markers.keys()
     assert "integration" in parity_markers and "benchmark" not in parity_markers
     benchmark_skips = []
     parity_skips = []
     items = [
-        SimpleNamespace(keywords=benchmark_markers, add_marker=benchmark_skips.append),
-        SimpleNamespace(keywords=parity_markers, add_marker=parity_skips.append),
+        SimpleNamespace(
+            get_closest_marker=benchmark_markers.get, add_marker=benchmark_skips.append
+        ),
+        SimpleNamespace(
+            get_closest_marker=parity_markers.get, add_marker=parity_skips.append
+        ),
     ]
     config = _config([], run_integration=run_integration, run_benchmark=run_benchmark)
 
@@ -385,3 +390,81 @@ def test_fixture_plugin_runs_without_core_selection(isolated_suite):
     )
     assert result.returncode == 0, result.stderr
     assert (isolated_suite / "plugin-executed").is_file()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_subprocess_opt_in_uses_markers_not_keywords(
+    isolated_suite: Path, enabled: bool
+) -> None:
+    selection = isolated_suite / "tests" / "selection"
+    selection.mkdir()
+    names = ("requires_plugins", "integration", "benchmark", "visual", "diff")
+    (selection / "test_parameters.py").write_text(
+        "import pytest\n"
+        f"@pytest.mark.parametrize('value', {names!r}, ids={names!r})\n"
+        "def test_unmarked_parameter(value):\n"
+        "    assert value\n",
+        encoding="utf-8",
+    )
+    for name in names:
+        directory = selection / name
+        directory.mkdir()
+        (directory / "test_markers.py").write_text(
+            "import pytest\n"
+            "def test_unmarked_parent():\n"
+            "    pass\n"
+            f"@pytest.mark.{name}\n"
+            "class TestMarkedClass:\n"
+            "    def test_inherited(self):\n"
+            "        pass\n"
+            f"@pytest.mark.{name}\n"
+            "def test_marked_function():\n"
+            "    pass\n"
+            f"@pytest.mark.parametrize('value', [pytest.param(1, marks=pytest.mark.{name})])\n"
+            "def test_marked_parameter(value):\n"
+            "    assert value == 1\n",
+            encoding="utf-8",
+        )
+        (directory / "test_module.py").write_text(
+            f"import pytest\npytestmark = pytest.mark.{name}\n"
+            "def test_inherited_module():\n"
+            "    pass\n",
+            encoding="utf-8",
+        )
+    flags = (
+        ["--run-integration", "--run-benchmark", "--run-visual", "--run-diff"]
+        if enabled
+        else ["--no-plugins"]
+    )
+    report = isolated_suite / "selection.xml"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--import-mode=importlib",
+            *flags,
+            str(selection),
+            "-q",
+            f"--junitxml={report}",
+        ],
+        cwd=isolated_suite,
+        env={
+            "PATH": os.defpath,
+            "PYTHONPATH": str(Path(__file__).parents[1]),
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYTHON_DOTENV_DISABLED": "1",
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    expected = "30 passed" if enabled else "10 passed, 20 skipped"
+    assert expected in result.stdout
+    cases = ET.parse(report).getroot().findall(".//testcase")
+    assert len(cases) == 30
+    for case in cases:
+        should_skip = not enabled and not case.get("name").startswith("test_unmarked")
+        assert (case.find("skipped") is not None) == should_skip, case.attrib
