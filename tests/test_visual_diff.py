@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from types import SimpleNamespace
 import ssl
 from unittest.mock import MagicMock, patch
 
@@ -15,7 +17,10 @@ import httpx
 from PIL import Image
 import pytest
 
+from tests import test_visual_regression as regression
 from tests.visual_diff import (
+    DEFAULT_OPENAI_MODEL,
+    build_parser,
     ChangedImage,
     DiffReport,
     ImagePair,
@@ -337,7 +342,7 @@ class TestReviewWithOpenai:
         mock_create_client.return_value = mock_client
 
         mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
+        mock_response.choices = [MagicMock(finish_reason="stop")]
         mock_response.choices[
             0
         ].message.content = "VERDICT: EXPLAINED\nThe label text was updated."
@@ -357,7 +362,7 @@ class TestReviewWithOpenai:
         mock_create_client.return_value = mock_client
 
         mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
+        mock_response.choices = [MagicMock(finish_reason="stop")]
         mock_response.choices[
             0
         ].message.content = (
@@ -402,7 +407,7 @@ class TestReviewWithOpenai:
         mock_create_client.return_value = mock_client
 
         mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
+        mock_response.choices = [MagicMock(finish_reason="stop")]
         mock_response.choices[0].message.content = "VERDICT: EXPLAINED\nOK."
         mock_client.chat.completions.create.return_value = mock_response
 
@@ -428,7 +433,7 @@ class TestMainWithAi:
         mock_create_client.return_value = mock_client
 
         mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
+        mock_response.choices = [MagicMock(finish_reason="stop")]
         mock_response.choices[0].message.content = "VERDICT: EXPLAINED\nOK."
         mock_client.chat.completions.create.return_value = mock_response
 
@@ -456,7 +461,7 @@ class TestMainWithAi:
         mock_create_client.return_value = mock_client
 
         mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
+        mock_response.choices = [MagicMock(finish_reason="stop")]
         mock_response.choices[
             0
         ].message.content = "VERDICT: UNEXPLAINED\nNo matching code change."
@@ -562,3 +567,212 @@ class TestMain:
             ]
         )
         assert exit_code == 0
+
+
+@pytest.fixture
+def visual_review(tmp_path, monkeypatch):
+    """Provide synthetic images and a client that never reaches the network."""
+    baseline = tmp_path / "baseline.png"
+    branch = tmp_path / "branch.png"
+    _create_png(baseline, color=(255, 0, 0))
+    _create_png(branch, color=(0, 0, 255))
+    changed = ChangedImage(ImagePair("graph.png", baseline, branch), 10.0, None)
+    client = MagicMock()
+    client.chat.completions.create.return_value = _completion(
+        "VERDICT: EXPLAINED\nThe colour change matches the diff."
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.setattr("tests.visual_diff._create_openai_client", lambda: client)
+    monkeypatch.setattr("tests.visual_diff.get_git_diff", lambda _: "synthetic diff")
+    return changed, client
+
+
+def _completion(content, finish_reason="stop"):
+    return SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                finish_reason=finish_reason,
+                message=SimpleNamespace(content=content),
+            )
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("model", "expected_options", "image_detail"),
+    [
+        (
+            "gpt-6-astra",
+            {"max_completion_tokens": 25_000, "reasoning_effort": "high"},
+            "original",
+        ),
+        ("gpt-6.1-sol", {"max_completion_tokens": 25_000}, "high"),
+        ("gpt-5.4", {"max_completion_tokens": 25_000}, "high"),
+        ("o3", {"max_completion_tokens": 25_000}, "high"),
+        ("o4-mini", {"max_completion_tokens": 25_000}, "high"),
+        ("gpt-4o", {"max_tokens": 500}, "high"),
+    ],
+)
+def test_review_preserves_model_specific_request_compatibility(
+    visual_review, model, expected_options, image_detail
+):
+    changed, client = visual_review
+    results = review_with_openai([changed], "synthetic diff", model)
+
+    assert results[0].verdict == "EXPLAINED"
+    client.chat.completions.create.assert_called_once()
+    request = client.chat.completions.create.call_args.kwargs
+    assert request["model"] == model
+    assert {key: value for key, value in request.items() if key != "messages"} == {
+        "model": model,
+        **expected_options,
+    }
+    images = request["messages"][1]["content"][1:]
+    assert len(images) == 2
+    assert all(image["image_url"]["detail"] == image_detail for image in images)
+
+
+@pytest.mark.parametrize(
+    "finish_reason", ["length", "content_filter", "tool_calls", None]
+)
+def test_incomplete_review_cannot_pass_with_a_partial_verdict(
+    visual_review, finish_reason
+):
+    changed, client = visual_review
+    client.chat.completions.create.return_value = _completion(
+        "VERDICT: EXPLAINED\nThe first difference is expected but",
+        finish_reason=finish_reason,
+    )
+
+    result = review_with_openai([changed], "synthetic diff", "gpt-6-astra")[0]
+
+    assert result.verdict == "UNEXPLAINED"
+    assert "did not complete" in result.explanation
+    client.chat.completions.create.assert_called_once()
+
+
+@pytest.mark.parametrize("unparseable", [None, "", "I cannot determine a verdict."])
+def test_complete_unparseable_review_retries_once(visual_review, unparseable):
+    changed, client = visual_review
+    client.chat.completions.create.side_effect = [
+        _completion(unparseable),
+        _completion("VERDICT: EXPLAINED\nThe label matches the diff."),
+    ]
+
+    result = review_with_openai([changed], "synthetic diff", "gpt-6-astra")[0]
+
+    assert result.verdict == "EXPLAINED"
+    assert client.chat.completions.create.call_count == 2
+
+
+def test_repeated_unparseable_review_fails_closed(visual_review):
+    changed, client = visual_review
+    client.chat.completions.create.return_value = _completion("")
+
+    result = review_with_openai([changed], "synthetic diff", "gpt-6-astra")[0]
+
+    assert result.verdict == "UNEXPLAINED"
+    assert "Could not parse" in result.explanation
+    assert client.chat.completions.create.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("environment_model", "cli_model", "expected_model"),
+    [
+        (None, None, "gpt-6-astra"),
+        ("", None, "gpt-6-astra"),
+        ("gpt-5.4", None, "gpt-5.4"),
+        ("gpt-5.4", "gpt-4o", "gpt-4o"),
+    ],
+)
+def test_cli_model_selection(
+    visual_review, tmp_path, monkeypatch, environment_model, cli_model, expected_model
+):
+    changed, client = visual_review
+    if environment_model is not None:
+        monkeypatch.setenv("OPENAI_MODEL", environment_model)
+    args = [
+        "--baseline-dir",
+        str(tmp_path / "baseline"),
+        "--branch-dir",
+        str(tmp_path / "branch"),
+    ]
+    _create_png(tmp_path / "baseline" / "graph.png", color=(255, 0, 0))
+    _create_png(tmp_path / "branch" / "graph.png", color=(0, 0, 255))
+    if cli_model is not None:
+        args.extend(["--openai-model", cli_model])
+
+    assert main(args) == 0
+    assert client.chat.completions.create.call_args.kwargs["model"] == expected_model
+
+
+@pytest.mark.parametrize("environment_model", [None, "", "gpt-5.4"])
+def test_pytest_review_uses_the_same_default_and_honours_overrides(
+    visual_review, monkeypatch, environment_model
+):
+    changed, client = visual_review
+    if environment_model is not None:
+        monkeypatch.setenv("OPENAI_MODEL", environment_model)
+    monkeypatch.setattr(regression, "get_git_diff", lambda _: "synthetic diff")
+
+    regression.test_all_diffs_explained(DiffReport(changed=[changed]))
+
+    assert client.chat.completions.create.call_args.kwargs["model"] == (
+        environment_model or "gpt-6-astra"
+    )
+
+
+def test_cli_help_matches_the_default_reviewer():
+    assert DEFAULT_OPENAI_MODEL in build_parser().format_help()
+
+
+def test_astra_request_round_trips_through_the_openai_sdk(visual_review, monkeypatch):
+    from openai import OpenAI
+
+    changed, _ = visual_review
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "synthetic-review",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "gpt-6-astra",
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "VERDICT: EXPLAINED\nThe colour change matches.",
+                        },
+                    }
+                ],
+            },
+        )
+
+    with OpenAI(
+        api_key="test-key",
+        base_url="https://api.example.test/v1",
+        http_client=httpx.Client(transport=httpx.MockTransport(respond)),
+        max_retries=0,
+    ) as client:
+        monkeypatch.setattr("tests.visual_diff._create_openai_client", lambda: client)
+        result = review_with_openai([changed], "synthetic diff", "gpt-6-astra")[0]
+
+    assert result.verdict == "EXPLAINED"
+    assert len(requests) == 1
+    assert requests[0].url.path == "/v1/chat/completions"
+    payload = json.loads(requests[0].content)
+    assert payload["model"] == "gpt-6-astra"
+    assert payload["reasoning_effort"] == "high"
+    assert payload["max_completion_tokens"] == 25_000
+    assert "max_tokens" not in payload
+    assert all(
+        image["image_url"]["detail"] == "original"
+        for image in payload["messages"][1]["content"][1:]
+    )

@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from tests.visual_diff import (
+    DEFAULT_OPENAI_MODEL,
     DiffReport,
     discover_image_pairs,
     format_report,
@@ -163,7 +164,7 @@ def test_all_diffs_explained(diff_report):
         )
 
     git_diff = get_git_diff(None)
-    model = os.environ.get("OPENAI_MODEL", "gpt-5.1")
+    model = os.environ.get("OPENAI_MODEL") or DEFAULT_OPENAI_MODEL
     results = review_with_openai(diff_report.changed, git_diff, model)
 
     report_text = format_report(diff_report, results, no_ai=False)

@@ -32,6 +32,9 @@ load_dotenv()
 
 log = logging.getLogger("visual_diff")
 
+DEFAULT_OPENAI_MODEL = "gpt-6-astra"
+REASONING_COMPLETION_TOKENS = 25_000
+
 
 # ---------------------------------------------------------------------------
 # Data classes
@@ -229,6 +232,8 @@ def _build_vision_messages(
     branch_path: Path,
     rms: float,
     git_diff: str,
+    *,
+    image_detail: str = "high",
 ) -> list[dict]:
     """Build the messages payload for an OpenAI vision API call."""
     system_msg = (
@@ -262,14 +267,14 @@ def _build_vision_messages(
             "type": "image_url",
             "image_url": {
                 "url": f"data:image/png;base64,{baseline_b64}",
-                "detail": "high",
+                "detail": image_detail,
             },
         },
         {
             "type": "image_url",
             "image_url": {
                 "url": f"data:image/png;base64,{branch_b64}",
-                "detail": "high",
+                "detail": image_detail,
             },
         },
     ]
@@ -314,7 +319,7 @@ def _create_openai_client():
     return OpenAI(**client_kwargs)
 
 
-def _review_single_image(client, img, git_diff, model, token_kwarg):
+def _review_single_image(client, img, git_diff, model, request_kwargs, image_detail):
     """Review a single changed image via the OpenAI vision API.
 
     Retries once if the model response is unparseable.
@@ -322,7 +327,11 @@ def _review_single_image(client, img, git_diff, model, token_kwarg):
     log.info("Reviewing with OpenAI: %s", img.pair.relative_path)
 
     messages = _build_vision_messages(
-        img.pair.baseline, img.pair.branch, img.rms, git_diff
+        baseline_path=img.pair.baseline,
+        branch_path=img.pair.branch,
+        rms=img.rms,
+        git_diff=git_diff,
+        image_detail=image_detail,
     )
 
     verdict = "UNEXPLAINED"
@@ -334,9 +343,16 @@ def _review_single_image(client, img, git_diff, model, token_kwarg):
             response = client.chat.completions.create(
                 model=model,
                 messages=messages,
-                **token_kwarg,
+                **request_kwargs,
             )
-            response_text = response.choices[0].message.content or ""
+            choice = response.choices[0]
+            if choice.finish_reason != "stop":
+                explanation = (
+                    "OpenAI review did not complete "
+                    f"(finish reason: {choice.finish_reason})"
+                )
+                break
+            response_text = choice.message.content or ""
             verdict, explanation = _parse_verdict(response_text)
 
             if verdict == "UNEXPLAINED" and "Could not parse" in explanation:
@@ -389,17 +405,28 @@ def review_with_openai(
 
     client = _create_openai_client()
 
-    token_kwarg = (
-        {"max_completion_tokens": 500}
-        if model.startswith(("gpt-5", "o3", "o4"))
+    # Completion limits include hidden reasoning as well as the short verdict.
+    request_kwargs: dict[str, int | str] = (
+        {"max_completion_tokens": REASONING_COMPLETION_TOKENS}
+        if model.startswith(("gpt-5", "gpt-6", "o3", "o4"))
         else {"max_tokens": 500}
     )
+    is_astra = model == "gpt-6-astra" or model.startswith("gpt-6-astra-")
+    image_detail = "original" if is_astra else "high"
+    if is_astra:
+        request_kwargs["reasoning_effort"] = "high"
 
     max_workers = min(len(changed_images), 4)
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = [
             executor.submit(
-                _review_single_image, client, img, git_diff, model, token_kwarg
+                _review_single_image,
+                client=client,
+                img=img,
+                git_diff=git_diff,
+                model=model,
+                request_kwargs=request_kwargs,
+                image_detail=image_detail,
             )
             for img in changed_images
         ]
@@ -526,7 +553,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--openai-model",
         default=None,
-        help="OpenAI model for vision review (default: env OPENAI_MODEL or gpt-4o)",
+        help=(
+            "OpenAI model for vision review "
+            f"(default: env OPENAI_MODEL or {DEFAULT_OPENAI_MODEL})"
+        ),
     )
     parser.add_argument(
         "--git-diff-file",
@@ -607,7 +637,9 @@ def main(argv: list[str] | None = None) -> int:
         if not git_diff:
             log.warning("No git diff available -- AI review will have limited context")
 
-        model = args.openai_model or os.environ.get("OPENAI_MODEL") or "gpt-5.1"
+        model = (
+            args.openai_model or os.environ.get("OPENAI_MODEL") or DEFAULT_OPENAI_MODEL
+        )
         log.info("Using OpenAI model: %s", model)
         review_results = review_with_openai(report.changed, git_diff, model)
 

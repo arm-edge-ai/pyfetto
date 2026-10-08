@@ -405,6 +405,21 @@ It uses a two-pass approach:
 - **Pass 2**: Changed images are sent to OpenAI vision with the `git diff` to determine
   whether visual differences are explained by the code changes
 
+The default reviewer is `gpt-6-astra`, using high reasoning effort and original
+image detail to preserve small labels and dense plots. Its completion limit is
+25,000 tokens, covering reasoning and the final verdict; actual usage depends on
+the comparison. Truncated or otherwise incomplete responses fail the review,
+even if their partial text contains an explained verdict.
+
+Set `OPENAI_MODEL` in the environment or `.env` to override the default. The
+standalone `tests/visual_diff.py --openai-model` option takes precedence over
+that variable. CI should omit a model override to use the repository default,
+or explicitly set `OPENAI_MODEL=gpt-6-astra`. Existing overrides still apply.
+Other GPT-5/GPT-6 and o3/o4 models use the same reasoning/output allowance with
+high image detail and their default reasoning effort. Legacy models retain
+their 500-token output limit. Confirm that your API provider supports the
+selected model and image detail level.
+
 Requires `OPENAI_API_KEY` and `OPENAI_BASE_URL` in `.env` (see `.env.example`).
 Tests are skipped if the API key is not set.
 Custom endpoints use normal TLS certificate and hostname verification. If an
