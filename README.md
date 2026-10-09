@@ -189,13 +189,29 @@ graphs.create_cpu_util_timeline_per_thread_graph(
 
 #### Graph gallery
 
-Screenshots below show a few outputs (thread residency, OPP residency, concurrency, etc.). The notebook documents the function that produces each chart, when to use it, and the relevant parameters.
+These examples show measured trace data with neutral workload and thread labels. They use different traces, so measurements and thread labels should not be compared between examples. The CPU and cluster frequency charts are two views of the same trace. The notebook documents the function that produces each chart, when to use it, and the relevant parameters.
 
-<img src="images/concurrency_charts.png" width="900px"/>
+**Cluster concurrency**
 
-<img src="images/thread_summary.png" width="350px"/> <img src="images/thread_freq_residency.png" width="400px"/>
+<img src="images/concurrency_charts.png" alt="Percentage of time with each number of active cores in a cluster" width="688px"/>
 
-<img src="images/OPP_res_per_cpu.png" width="400px"/> <img src="images/OPP_res_per_cluster.png" width="400px"/>
+**Thread execution time**
+
+<img src="images/thread_summary.png" alt="Thread execution time split by CPU cluster" width="900px"/>
+
+**Thread frequency residency**
+
+The 12 busiest threads by CPU time, with time at each observed frequency split by cluster.
+
+<img src="images/thread_freq_residency.png" alt="Frequency residency of the 12 busiest threads, split by CPU cluster" width="900px"/>
+
+**CPU frequency and idle residency**
+
+<img src="images/OPP_res_per_cpu.png" alt="Per-CPU frequency residency, idle states and unknown-frequency coverage" width="900px"/>
+
+**Cluster frequency and idle residency**
+
+<img src="images/OPP_res_per_cluster.png" alt="Frequency residency, idle states and unknown-frequency coverage aggregated by cluster" width="900px"/>
 
 ### As a CLI
 
