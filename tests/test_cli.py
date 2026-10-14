@@ -475,6 +475,7 @@ class TestPluginDynamicRegistration:
 
         result = runner.invoke(test_app, ["--help"])
         assert result.exit_code == 0
+        assert "example" in result.output
 
 
 # ---------------------------------------------------------------------------
