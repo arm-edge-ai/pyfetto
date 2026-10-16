@@ -34,7 +34,7 @@ dev = [
     "pyright>=1.1.0",
     "openai>=1.0.0",
     "httpx",
-    "jupyterlab>=4.6.3",
+    "jupyterlab>=4.6.4",
 ]
 
 [tool.setuptools.packages.find]
