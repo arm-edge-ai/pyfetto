@@ -18,19 +18,19 @@ from pyfetto.perfetto_parser.complex import (
 
 pytestmark = pytest.mark.integration
 DIR_TRACE = Path(__file__).parent / "traces"
-PATH_TRACE_TEST = DIR_TRACE / "pixel9-youtube-sched-power.pftrace"
+PATH_TRACE_TEST = DIR_TRACE / "scheduling-power.pftrace"
 PATH_DATA_THREAD_ENERGY_RESIDENCY = DIR_TRACE / "thread-energy-residency.pickle"
 PATH_DATA_THREAD_SLICE_RAW_POWER_RESIDENCY = (
     DIR_TRACE / "thread-slice-raw-power-residency.pickle"
 )
-PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}  # pixel 9
+TRACE_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
 
 
 @pytest.fixture(scope="module")
 def raw_slice_df():
     return get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
         trace_filename=str(PATH_TRACE_TEST),
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        cluster_map=TRACE_CLUSTER_MAP,
     )
 
 
@@ -50,7 +50,7 @@ def test_get_thread_energy_cluster_residency_summary(raw_slice_df):
 
     out = get_thread_energy_cluster_residency_summary(
         trace_filename=str(PATH_TRACE_TEST),
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        cluster_map=TRACE_CLUSTER_MAP,
         raw_thread_slice_freq_energy_power_and_cluster_residency_info=raw_slice_df,
     )
     assert isinstance(out, pd.DataFrame)

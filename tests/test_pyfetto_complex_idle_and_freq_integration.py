@@ -4,7 +4,7 @@
 
 """Integration tests for idle/freq residency and related functions.
 
-Uses the smallest available trace (pixel9-youtube-cpu-tput, 5MB) which has
+Uses the smallest available trace (cpu-throughput, 5MB) which has
 sched_switch, cpufreq, and cpuidle events.
 """
 
@@ -22,7 +22,7 @@ from pyfetto.perfetto_parser.complex import (
 
 pytestmark = pytest.mark.integration
 DIR_TRACE = Path(__file__).parent / "traces"
-PATH_TRACE = DIR_TRACE / "pixel9-youtube-cpu-tput.pftrace"
+PATH_TRACE = DIR_TRACE / "cpu-throughput.pftrace"
 PATH_DATA_PRESENT_CPUS = DIR_TRACE / "present-cpus.pickle"
 PATH_DATA_RAW_IDLE_FREQ = DIR_TRACE / "raw-idle-freq-info.pickle"
 PATH_DATA_PER_CPU_BREAKDOWN = DIR_TRACE / "per-cpu-idle-freq-breakdown.pickle"

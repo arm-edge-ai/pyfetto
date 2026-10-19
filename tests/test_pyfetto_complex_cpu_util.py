@@ -18,7 +18,7 @@ from pyfetto.perfetto_parser.complex import (
 
 pytestmark = pytest.mark.integration
 DIR_TRACE = Path(__file__).parent / "traces"
-PATH_TRACE_CPU_UTIL = DIR_TRACE / "pixel7-youtube-cpu-util.pftrace"
+PATH_TRACE_CPU_UTIL = DIR_TRACE / "cpu-utilisation.pftrace"
 PATH_DATA_CPU_UTIL_ACTIVITY = DIR_TRACE / "cpu-util-activity.pickle"
 PATH_DATA_CPU_UTIL_SUMMARY = DIR_TRACE / "cpu-util-summary.pickle"
 

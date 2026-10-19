@@ -39,7 +39,7 @@ pytestmark = [
 ]
 
 DIR_TRACE = Path(__file__).parent / "traces"
-TRACE_PATH = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
+TRACE_PATH = str(DIR_TRACE / "scheduling-power.pftrace")
 
 _STATIC_QUERIES = {
     name: getattr(qb, name)

@@ -4,7 +4,7 @@
 
 """Integration tests for thread activity and residency functions.
 
-Uses the smallest available trace (pixel9-youtube-cpu-tput, 5MB) which has
+Uses the smallest available trace (cpu-throughput, 5MB) which has
 sched_switch and cpufreq events for all 8 CPUs.
 """
 
@@ -22,11 +22,11 @@ from pyfetto.perfetto_parser.complex import (
 
 pytestmark = pytest.mark.integration
 DIR_TRACE = Path(__file__).parent / "traces"
-PATH_TRACE = DIR_TRACE / "pixel9-youtube-cpu-tput.pftrace"
+PATH_TRACE = DIR_TRACE / "cpu-throughput.pftrace"
 PATH_DATA_THREAD_ACTIVITY = DIR_TRACE / "thread-activity.pickle"
 PATH_DATA_THREAD_CLUSTER_RES = DIR_TRACE / "thread-time-cluster-residency.pickle"
 PATH_DATA_THREAD_FREQ_RES = DIR_TRACE / "thread-time-freq-cluster-residency.pickle"
-PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
+TRACE_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
 TASK_COMM_LEN = 15  # 16 bytes including null terminator
 
 
@@ -58,7 +58,7 @@ def test_get_thread_time_and_cluster_residency_bounded():
         expected = pickle.load(f)
 
     result = get_thread_time_and_cluster_residency_bounded(
-        str(PATH_TRACE), PIXEL9_CLUSTER_MAP
+        str(PATH_TRACE), TRACE_CLUSTER_MAP
     )
 
     assert isinstance(result, pd.DataFrame)
@@ -74,7 +74,7 @@ def test_get_thread_time_and_freq_cluster_residency_bounded():
         expected = pickle.load(f)
 
     result = get_thread_time_and_freq_cluster_residency_bounded(
-        str(PATH_TRACE), PIXEL9_CLUSTER_MAP
+        str(PATH_TRACE), TRACE_CLUSTER_MAP
     )
 
     assert isinstance(result, pd.DataFrame)

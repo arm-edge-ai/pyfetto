@@ -15,7 +15,7 @@ import pyfetto.perfetto_parser.query_bank as qb
 
 
 DIR_TRACE = Path(__file__).parent / "traces"
-PATH_TRACE_POWER = DIR_TRACE / "pixel9-youtube-sched-power.pftrace"
+PATH_TRACE_POWER = DIR_TRACE / "scheduling-power.pftrace"
 PATH_DATA_POWER_RAILS = DIR_TRACE / "power-rails.pickle"
 
 

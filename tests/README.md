@@ -104,6 +104,9 @@ Integration tests require real Perfetto trace files and `trace_processor_shell`.
 Place the required trace files and golden fixtures in `tests/traces/`, then set
 `TRACE_PROCESSOR_SHELL` to your trace processor binary (see `.env.example`).
 Trace files are not distributed with this repository.
+Use the descriptive fixture filenames referenced by the tests, such as
+`cpu-throughput.pftrace`, and retain their matching golden fixtures. Renaming a
+trace does not require regenerating golden fixtures when its contents are unchanged.
 
 ```bash
 uv run pytest --run-integration

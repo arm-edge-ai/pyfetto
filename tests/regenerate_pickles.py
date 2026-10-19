@@ -17,12 +17,12 @@ from pathlib import Path
 
 DIR_TRACE = Path(__file__).parent / "traces"
 
-PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
+TRACE_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
 PMU_CLUSTER_MAP = {"little": [0, 1, 2, 3], "mid": [4, 5, 6], "big": [7]}
 
-TRACE_CPU_TPUT = str(DIR_TRACE / "pixel9-youtube-cpu-tput.pftrace")
-TRACE_CPU_UTIL = str(DIR_TRACE / "pixel7-youtube-cpu-util.pftrace")
-TRACE_SCHED_POWER = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
+TRACE_CPU_TPUT = str(DIR_TRACE / "cpu-throughput.pftrace")
+TRACE_CPU_UTIL = str(DIR_TRACE / "cpu-utilisation.pftrace")
+TRACE_SCHED_POWER = str(DIR_TRACE / "scheduling-power.pftrace")
 TRACE_PMU = str(DIR_TRACE / "pmu-counters.pftrace")
 
 
@@ -34,7 +34,7 @@ def _dump(obj, name):
 
 
 def _gen_cpu_tput():
-    """pixel9-youtube-cpu-tput.pftrace -- independent fixtures + dependents."""
+    """cpu-throughput.pftrace -- independent fixtures + dependents."""
     from pyfetto.perfetto_parser.complex import (
         calculate_comparison_for_idle_and_frequency_breakdown_bounded,
         get_cluster_parallelism_bounded,
@@ -56,14 +56,14 @@ def _gen_cpu_tput():
 
     cluster_util = get_cluster_utilisation_timeline_bounded(
         trace_filename=TRACE_CPU_TPUT,
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        cluster_map=TRACE_CLUSTER_MAP,
         trace_processor=tp,
     )
     _dump(cluster_util, "cluster-util-timeline.pickle")
 
     cluster_par = get_cluster_parallelism_bounded(
         trace_filename=TRACE_CPU_TPUT,
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        cluster_map=TRACE_CLUSTER_MAP,
         trace_processor=tp,
     )
     _dump(cluster_par, "cluster-parallelism.pickle")
@@ -88,14 +88,14 @@ def _gen_cpu_tput():
 
     thread_cluster_res = get_thread_time_and_cluster_residency_bounded(
         trace_filename=TRACE_CPU_TPUT,
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        cluster_map=TRACE_CLUSTER_MAP,
         trace_processor=tp,
     )
     _dump(thread_cluster_res, "thread-time-cluster-residency.pickle")
 
     thread_freq_res = get_thread_time_and_freq_cluster_residency_bounded(
         trace_filename=TRACE_CPU_TPUT,
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        cluster_map=TRACE_CLUSTER_MAP,
         trace_processor=tp,
     )
     _dump(thread_freq_res, "thread-time-freq-cluster-residency.pickle")
@@ -128,7 +128,7 @@ def _gen_cpu_tput():
     comparison_thread_res = get_comparison_thread_time_and_cluster_residency_bounded(
         TRACE_CPU_TPUT,
         TRACE_CPU_TPUT,
-        PIXEL9_CLUSTER_MAP,
+        TRACE_CLUSTER_MAP,
     )
     _dump(comparison_thread_res, "comparison-thread-residency.pickle")
 
@@ -136,7 +136,7 @@ def _gen_cpu_tput():
 
 
 def _gen_cpu_util():
-    """pixel7-youtube-cpu-util.pftrace -- utility fixtures."""
+    """cpu-utilisation.pftrace -- utility fixtures."""
     from pyfetto.perfetto_parser.complex import (
         get_cpu_utility_activity,
         get_cpu_utility_summary,
@@ -160,7 +160,7 @@ def _gen_cpu_util():
 
 
 def _gen_sched_power():
-    """pixel9-youtube-sched-power.pftrace -- power/energy fixtures."""
+    """scheduling-power.pftrace -- power/energy fixtures."""
     from pyfetto.perfetto_parser.complex import (
         get_power_rails,
         get_raw_thread_slice_freq_energy_power_and_cluster_residency_info,
@@ -175,14 +175,14 @@ def _gen_sched_power():
 
     raw_slice = get_raw_thread_slice_freq_energy_power_and_cluster_residency_info(
         trace_filename=TRACE_SCHED_POWER,
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        cluster_map=TRACE_CLUSTER_MAP,
         trace_processor=tp,
     )
     _dump(raw_slice, "thread-slice-raw-power-residency.pickle")
 
     thread_energy = get_thread_energy_cluster_residency_summary(
         trace_filename=TRACE_SCHED_POWER,
-        cluster_map=PIXEL9_CLUSTER_MAP,
+        cluster_map=TRACE_CLUSTER_MAP,
         raw_thread_slice_freq_energy_power_and_cluster_residency_info=raw_slice,
         trace_processor=tp,
     )

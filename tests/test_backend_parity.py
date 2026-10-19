@@ -37,7 +37,7 @@ pytestmark = [
 
 DIR_TRACE = Path(__file__).parent / "traces"
 # Use a small but representative trace that has sched, cpufreq, cpuidle data.
-TRACE_PATH = str(DIR_TRACE / "pixel9-youtube-sched-power.pftrace")
+TRACE_PATH = str(DIR_TRACE / "scheduling-power.pftrace")
 
 # Collect only queries without format placeholders (static queries).
 _STATIC_QUERIES = {

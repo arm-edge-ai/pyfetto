@@ -25,7 +25,7 @@ TRACES_DIR = Path(__file__).parent / "traces"
 #
 # To swap traces: update the filename and EXPECTED_OFFLINE_CPUS value below
 ALL_ONLINE_TRACE = str(TRACES_DIR / "all-cpus-online.pftrace")
-CPU_OFFLINE_TRACE = str(TRACES_DIR / "pixel9-cpu7-offline.pftrace")
+CPU_OFFLINE_TRACE = str(TRACES_DIR / "cpu-offline.pftrace")
 EXPECTED_OFFLINE_CPUS = [7]  # Update this if using a different trace
 
 

@@ -4,7 +4,7 @@
 
 """Integration tests for cluster utilisation and parallelism functions.
 
-Uses the smallest available trace (pixel9-youtube-cpu-tput, 5MB) which has
+Uses the smallest available trace (cpu-throughput, 5MB) which has
 sched_switch events for all 8 CPUs.
 """
 
@@ -21,10 +21,10 @@ from pyfetto.perfetto_parser.complex import (
 
 pytestmark = pytest.mark.integration
 DIR_TRACE = Path(__file__).parent / "traces"
-PATH_TRACE = DIR_TRACE / "pixel9-youtube-cpu-tput.pftrace"
+PATH_TRACE = DIR_TRACE / "cpu-throughput.pftrace"
 PATH_DATA_CLUSTER_UTIL = DIR_TRACE / "cluster-util-timeline.pickle"
 PATH_DATA_PARALLELISM = DIR_TRACE / "cluster-parallelism.pickle"
-PIXEL9_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
+TRACE_CLUSTER_MAP = {"A520": [0, 1, 2, 3], "A720": [4, 5, 6], "X4": [7]}
 
 
 def test_get_cluster_utilisation_timeline_bounded():
@@ -32,7 +32,7 @@ def test_get_cluster_utilisation_timeline_bounded():
         expected = pickle.load(f)
 
     result = get_cluster_utilisation_timeline_bounded(
-        str(PATH_TRACE), PIXEL9_CLUSTER_MAP
+        str(PATH_TRACE), TRACE_CLUSTER_MAP
     )
 
     assert isinstance(result, pd.DataFrame)
@@ -45,7 +45,7 @@ def test_get_cluster_parallelism_bounded():
     with open(str(PATH_DATA_PARALLELISM), "rb") as f:
         expected = pickle.load(f)
 
-    result = get_cluster_parallelism_bounded(str(PATH_TRACE), PIXEL9_CLUSTER_MAP)
+    result = get_cluster_parallelism_bounded(str(PATH_TRACE), TRACE_CLUSTER_MAP)
 
     assert isinstance(result, pd.DataFrame)
     assert result.shape == expected.shape
