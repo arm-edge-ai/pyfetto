@@ -60,8 +60,8 @@ def trace_processor():
 # of exactly where the two backends diverge.
 #
 # all_slices: CLI CSV parser double-escapes embedded quotes in string fields.
-#   CLI:    pkgactive=10192:com.google.android.youtube""
-#   API:    pkgactive=10192:"com.google.android.youtube"
+#   CLI:    pkgactive=12345:com.example.app""
+#   API:    pkgactive=12345:"com.example.app"
 #   Cause:  query_runner._quote_json / pd.read_csv quoting behaviour.
 #   Impact: Only affects fields containing embedded double-quotes (rare).
 _KNOWN_DELTAS = {
