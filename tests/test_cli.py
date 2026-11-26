@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 from unittest.mock import patch
 
+import click
 import pandas as pd
 import pytest
 import typer
@@ -88,12 +89,13 @@ class TestQueryCommand:
     def test_query_help_shows_options(self):
         result = runner.invoke(app, ["query", "--help"])
         assert result.exit_code == 0
-        assert "--input" in result.output
-        assert "--query" in result.output
-        assert "--args" in result.output
-        assert "--backend" in result.output
-        assert "--output" in result.output
-        assert "--confluence-table" in result.output
+        help_text = click.unstyle(result.output)
+        assert "--input" in help_text
+        assert "--query" in help_text
+        assert "--args" in help_text
+        assert "--backend" in help_text
+        assert "--output" in help_text
+        assert "--confluence-table" in help_text
 
     def test_query_without_required_args_exits_with_error(self):
         result = runner.invoke(app, ["query"])
@@ -487,10 +489,11 @@ class TestAnalyzeCommand:
     def test_analyze_help_shows_options(self):
         result = runner.invoke(app, ["analyze", "--help"])
         assert result.exit_code == 0
-        assert "--input" in result.output
-        assert "--function" in result.output
-        assert "--args" in result.output
-        assert "--cluster-map-json" in result.output
+        help_text = click.unstyle(result.output)
+        assert "--input" in help_text
+        assert "--function" in help_text
+        assert "--args" in help_text
+        assert "--cluster-map-json" in help_text
 
     def test_analyze_unknown_function_exits_with_error(self):
         result = runner.invoke(
