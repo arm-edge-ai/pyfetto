@@ -7,8 +7,8 @@ in Python scripts or notebooks.
 
 - Python 3.12
 - [uv](https://docs.astral.sh/uv/) package manager
-- Perfetto's [trace processor](https://perfetto.dev/docs/analysis/trace-processor)
-  for analysing trace files; see [Usage](#usage) for setup.
+- A Perfetto trace file to analyse. The API backend downloads the required
+  trace processor automatically; see [Usage](#usage).
 
 ## Installation
 
@@ -43,7 +43,8 @@ Next, open the [interactive walkthrough](#interactive-walkthrough) or try the
 
 Start with [`template.ipynb`](template.ipynb) for a walkthrough of queries,
 analysis and graphs. Complete the installation above first, then set the trace
-path and trace processor path in the notebook's opening cell.
+path in the notebook's opening cell. Its API backend handles the trace processor
+for you; setting a binary path is optional.
 
 ### Jupyter Lab
 
@@ -67,25 +68,21 @@ VS Code should remember the selected kernel for the workspace.
 
 ## Usage
 
-To analyse a trace, install Perfetto's `trace_processor_shell` binary and set
-`TRACE_PROCESSOR_SHELL` to its path. Follow Perfetto's
-[trace analysis guide](https://perfetto.dev/docs/quickstart/trace-analysis) to
-obtain the binary for your machine.
+The examples below use Perfetto's [Python API backend](https://perfetto.dev/docs/analysis/trace-processor-python).
+It downloads and starts a local trace processor automatically, so you do not need
+to install a binary or set `TRACE_PROCESSOR_SHELL` yourself. Network access is
+needed when the SDK downloads or refreshes the processor; your trace is processed
+locally, not uploaded to a service.
 
-In a Python script or notebook, set it before importing Pyfetto:
+On first use, a slow download can exceed the SDK's startup timeout. If the
+download finishes but you see `Trace processor failed to start`, retry once.
+If it still fails, use the manual binary setup below.
 
-```python
-import os
-
-os.environ["TRACE_PROCESSOR_SHELL"] = "/path/to/trace_processor_shell"
-```
-
-For CLI use, set it in your shell before starting Pyfetto. For example, in
-Bash or Zsh:
-
-```bash
-export TRACE_PROCESSOR_SHELL="/path/to/trace_processor_shell"
-```
+In Python, create a processor with `get_trace_processor()` and pass it to the
+analysis functions. For the CLI, add `--backend api`. Without either of these,
+Pyfetto uses its subprocess backend, which needs an installed binary. See
+[manual binary setup](#optional-choose-a-trace-processor-binary) if you prefer
+that backend, need a specific processor version or work offline.
 
 Replace the example trace paths below with your own file. Available analyses
 depend on the events recorded in that trace. See Perfetto's
@@ -105,21 +102,24 @@ See [`template.ipynb`](template.ipynb) for the full walkthrough covering device 
 
 ```python
 from pyfetto.perfetto_parser import complex, device_config
-from pyfetto.perfetto_parser.query_runner import run_query
+from pyfetto.perfetto_parser.query_runner import get_trace_processor, run_query
 import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto import graphs
 
 perfetto_trace = "path/to/trace.perfetto-trace"
+trace_processor = get_trace_processor(perfetto_trace)
 
 # Auto-detect device configuration from trace
-cluster_map = device_config.get_cluster_map(perfetto_trace)
+cluster_map = device_config.get_cluster_map(
+    perfetto_trace, trace_processor=trace_processor
+)
 
 # Run a query
-df = run_query(perfetto_trace, qb.tid_pid_map)
+df = run_query(perfetto_trace, qb.tid_pid_map, trace_processor=trace_processor)
 
 # Generate a graph
 thread_summary = complex.get_thread_time_and_cluster_residency_bounded(
-    perfetto_trace, cluster_map, perc_threshold=0
+    perfetto_trace, cluster_map, perc_threshold=0, trace_processor=trace_processor
 )
 graphs.create_thread_summary_graph(
     thread_summary, cluster_map, num_threads=30, savepath="output_dir"
@@ -136,12 +136,15 @@ aggregates each thread across CPUs, so it produces a single all-CPU chart.
 ```python
 from pyfetto import graphs
 from pyfetto.perfetto_parser import complex
+from pyfetto.perfetto_parser.query_runner import get_trace_processor
 
 perfetto_trace = "path/to/trace.perfetto-trace"
+trace_processor = get_trace_processor(perfetto_trace)
 
 per_core_utilisation = complex.get_cpu_utilisation_timeline_per_core_bounded(
     perfetto_trace,
     window_ms=1000,
+    trace_processor=trace_processor,
 )
 graphs.create_cpu_util_timeline_per_core_graph(
     per_core_utilisation,
@@ -152,6 +155,7 @@ graphs.create_cpu_util_timeline_per_core_graph(
 per_thread_utilisation = complex.get_cpu_utilisation_timeline_per_thread_bounded(
     perfetto_trace,
     window_ms=1000,
+    trace_processor=trace_processor,
 )
 graphs.create_cpu_util_timeline_per_thread_graph(
     per_thread_utilisation,
@@ -189,24 +193,25 @@ The 12 busiest threads by CPU time, with time at each observed frequency split b
 
 ### As a CLI
 
-Use `uv run pyfetto` from the repository directory. The notebook also includes
-a CLI walkthrough.
+Use `uv run pyfetto` from the repository directory. Select `--backend api` for
+queries and analyses to use the automatically managed processor. The `list`
+command does not need a processor.
 
 ```bash
 # List available queries and their arguments
 uv run pyfetto list
 
 # Run a query and print CSV to stdout
-uv run pyfetto query -i my_perfetto_trace.perfetto-trace -q tid_pid_map
+uv run pyfetto query --backend api -i my_perfetto_trace.perfetto-trace -q tid_pid_map
 
 # Write output to a file
-uv run pyfetto query -i my_perfetto_trace.perfetto-trace -q tid_pid_map -o threads.csv
+uv run pyfetto query --backend api -i my_perfetto_trace.perfetto-trace -q tid_pid_map -o threads.csv
 
 # Pass arguments to a parameterised query
-uv run pyfetto query -i my_perfetto_trace.perfetto-trace -q thread_cpu_runtime_ns_bounded -a start_ns=10000,end_ns=40000
+uv run pyfetto query --backend api -i my_perfetto_trace.perfetto-trace -q thread_cpu_runtime_ns_bounded -a start_ns=10000,end_ns=40000
 
 # Output as a Confluence table
-uv run pyfetto query -i my_perfetto_trace.perfetto-trace -q tid_pid_map -c
+uv run pyfetto query --backend api -i my_perfetto_trace.perfetto-trace -q tid_pid_map -c
 ```
 
 #### Running analysis functions
@@ -218,19 +223,19 @@ The `analyze` command exposes complex analysis functions that combine multiple q
 uv run pyfetto list
 
 # Run a simple analysis function
-uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_present_cpus
+uv run pyfetto analyze --backend api -i my_perfetto_trace.perfetto-trace -f get_present_cpus
 
 # Pass arguments (key=value pairs)
-uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_thread_activity_bounded -a ts_start_ns=100000,ts_end_ns=500000
+uv run pyfetto analyze --backend api -i my_perfetto_trace.perfetto-trace -f get_thread_activity_bounded -a ts_start_ns=100000,ts_end_ns=500000
 
 # Functions that need a cluster_map auto-resolve it from the trace
-uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_cluster_parallelism_bounded -a ts_start_ns=0,ts_end_ns=999999999
+uv run pyfetto analyze --backend api -i my_perfetto_trace.perfetto-trace -f get_cluster_parallelism_bounded -a ts_start_ns=0,ts_end_ns=999999999
 
 # Override auto-resolved cluster_map with a JSON file
-uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f calculate_power_activity_per_cpu --cluster-map-json cluster_map.json
+uv run pyfetto analyze --backend api -i my_perfetto_trace.perfetto-trace -f calculate_power_activity_per_cpu --cluster-map-json cluster_map.json
 
 # Write output to a file
-uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_energy_rails -o energy.json
+uv run pyfetto analyze --backend api -i my_perfetto_trace.perfetto-trace -f get_energy_rails -o energy.json
 ```
 
 Output format is automatic: functions returning DataFrames produce CSV, functions returning dicts produce JSON.
@@ -249,6 +254,30 @@ def my_analysis(trace_filename: str, ts_start: int = 0, ts_end: int = 0) -> pd.D
 ```
 
 Parameters named `trace_filename` and `trace_processor` are filled automatically by the CLI. Parameters typed as `pd.DataFrame` with a `None` default are treated as internal caching inputs and hidden. A parameter named `cluster_map` is auto-resolved from the trace unless the user provides `--cluster-map-json`. See `cli_registry.py` for full details.
+
+### Optional: choose a trace processor binary
+
+For offline use or a specific processor version, obtain `trace_processor_shell`
+using Perfetto's [trace analysis guide](https://perfetto.dev/docs/quickstart/trace-analysis).
+Set its path before starting Pyfetto. This overrides the API backend's automatic
+download and also supplies the subprocess backend:
+
+```bash
+export TRACE_PROCESSOR_SHELL="/path/to/trace_processor_shell"
+```
+
+In a Python script or notebook, set it before importing Pyfetto:
+
+```python
+import os
+
+os.environ["TRACE_PROCESSOR_SHELL"] = "/path/to/trace_processor_shell"
+```
+
+The subprocess backend also finds `trace_processor_shell` on `PATH`, so the
+environment variable is optional there too. Select `--backend cli` or omit the
+backend option to use it. In Python, omitting `trace_processor` selects this
+backend. Use a matching processor version for reproducible comparisons.
 
 ## Scope and contributions
 
