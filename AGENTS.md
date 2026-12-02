@@ -5,7 +5,7 @@ Agent-facing guidance. This file extends `README.md` and the tooling manifests �
 ## Canonical sources
 
 - `README.md` — prerequisites, installation, library/CLI usage, graph gallery, plugin overview.
-- `README.md` [Scope and contributions](README.md#scope-and-contributions) — repository-wide contribution boundaries.
+- `CONTRIBUTING.md` [Scope](CONTRIBUTING.md#scope) — repository-wide contribution boundaries.
 - `README.md` [Plugins](README.md#plugins) — plugin installation and runtime contract.
 - `template.ipynb` — canonical end-to-end walkthrough (device config, queries, graphs, CLI).
 - `tests/README.md` — testing guide, flags, visual regression, integration/Docker setup.

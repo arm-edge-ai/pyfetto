@@ -1,39 +1,14 @@
 # pyfetto
 
-Device-neutral toolkit for parsing, analysing and visualising Perfetto traces.
-
-## Scope and contributions
-
-Pyfetto supports Perfetto traces from any device that produces them. Available
-analyses depend on the data recorded in each trace; this does not imply that every
-metric works on every device, or that every device has been tested.
-
-Non-Perfetto parser implementations and workload-specific implementations are
-outside this repository's scope. Contributions introducing either will be
-rejected, regardless of where they are placed: library, CLI, scripts, notebooks,
-examples, tests or other tracked directories.
-
-Non-Perfetto parsers belong in external plugins following the
-[plugin contract](#plugins). Workload-specific analysis and orchestration
-belong in external projects that compose Pyfetto's reusable APIs.
-
-| Acceptable reusable capability | Out-of-scope implementation |
-|---|---|
-| Caller-supplied process, thread, slice or time filters | Hard-coded application identities or workload phase names |
-| Metrics derived from trace events and documented inputs | Benchmark-specific scoring, phase interpretation or reporting |
-| Device configuration read from traces or supplied by callers | Workload/device combinations embedded as special cases |
-| Synthetic fixtures exercising generic behaviour | Workload recipes disguised as tests, notebooks or examples |
-
-A named fixture or illustrative filter is not automatically workload-specific.
-Review the behaviour: parameterising one name does not generalise an algorithm
-that still embeds one workload's assumptions. Platform-specific Perfetto events
-are in scope when their data requirements are documented.
+Analyse Perfetto traces from Python or the command line, and create graphs
+in Python scripts or notebooks.
 
 ## Prerequisites
 
 - Python 3.12
 - [uv](https://docs.astral.sh/uv/) package manager
-- Perfetto [trace_processor](https://perfetto.dev/docs/analysis/trace-processor)
+- Perfetto's [trace processor](https://perfetto.dev/docs/analysis/trace-processor)
+  for analysing trace files; see [Usage](#usage) for setup.
 
 ## Installation
 
@@ -44,45 +19,31 @@ git clone https://github.com/arm-edge-ai/pyfetto.git
 cd pyfetto
 ```
 
-Install dependencies:
+Install Pyfetto and its dependencies, including the notebook tools:
 
 ```bash
 uv sync --locked --group dev
+
+# Check the installation
+uv run pyfetto --help
+
+# List available queries and analysis functions
+uv run pyfetto list
 ```
 
-Set up pre-commit hooks:
+Run these commands from the repository directory. `uv run` uses the project's
+Python environment, so you do not need to activate it yourself. The help and
+list commands do not need a trace file or trace processor.
 
-```bash
-uv run pre-commit install
-```
-
-The hooks run Ruff and the core-only unit suite on each commit. To run the same
-checks manually, use `uv run --locked pre-commit run --all-files`. See the
-[testing guide](tests/README.md#core-only-checks) for core-only, optional extension
-and integration test commands.
-
-Release archives contain the installable package, not the contributor test suite.
-Use this Git checkout for testing and see the
-[distribution checks](tests/README.md#distribution-checks) for validating built archives.
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution and validation checklist.
-
-### Dependency management
-
-`pyproject.toml` defines the dependency ranges published with Pyfetto. `uv.lock`
-records the exact resolution used for development and automated checks; keep it
-committed and in sync with `pyproject.toml`. Normal setup uses `--locked` so stale
-lockfiles fail instead of changing implicitly.
-
-Use `uv add <package>` for runtime dependencies or
-`uv add --group dev <package>` for development tools. After an intentional
-dependency update, run `uv lock --check` and the relevant
-[contribution checks](CONTRIBUTING.md#validation). Do not edit `uv.lock` by hand.
+Next, open the [interactive walkthrough](#interactive-walkthrough) or try the
+[CLI examples](#as-a-cli) with your own trace. To contribute changes, follow
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Interactive walkthrough
 
-Start with [`template.ipynb`](template.ipynb) for the full walkthrough. Run
-`uv sync --locked --group dev` before opening it so the project virtual environment has
-the notebook dependencies.
+Start with [`template.ipynb`](template.ipynb) for a walkthrough of queries,
+analysis and graphs. Complete the installation above first, then set the trace
+path and trace processor path in the notebook's opening cell.
 
 ### Jupyter Lab
 
@@ -106,16 +67,30 @@ VS Code should remember the selected kernel for the workspace.
 
 ## Usage
 
-Pyfetto requires a `trace_processor_shell` binary. Point to it with the `$TRACE_PROCESSOR_SHELL` environment variable. More info [here](https://perfetto.dev/docs/quickstart/trace-analysis).
+To analyse a trace, install Perfetto's `trace_processor_shell` binary and set
+`TRACE_PROCESSOR_SHELL` to its path. Follow Perfetto's
+[trace analysis guide](https://perfetto.dev/docs/quickstart/trace-analysis) to
+obtain the binary for your machine.
 
-If you have difficulties setting up `trace_processor` in your system env, you can set it in your Python script:
+In a Python script or notebook, set it before importing Pyfetto:
 
 ```python
 import os
-os.environ["TRACE_PROCESSOR_SHELL"] = "/path/to/your/trace_processor"
+
+os.environ["TRACE_PROCESSOR_SHELL"] = "/path/to/trace_processor_shell"
 ```
 
-[Information on how to record a perfetto trace](https://perfetto.dev/docs/quickstart/android-tracing)
+For CLI use, set it in your shell before starting Pyfetto. For example, in
+Bash or Zsh:
+
+```bash
+export TRACE_PROCESSOR_SHELL="/path/to/trace_processor_shell"
+```
+
+Replace the example trace paths below with your own file. Available analyses
+depend on the events recorded in that trace. See Perfetto's
+[Android tracing guide](https://perfetto.dev/docs/quickstart/android-tracing)
+for an example recording workflow.
 
 ### As a library
 
@@ -129,7 +104,7 @@ See [`template.ipynb`](template.ipynb) for the full walkthrough covering device 
 #### Minimal example
 
 ```python
-from pyfetto.perfetto_parser import complex, frametimeline, device_config
+from pyfetto.perfetto_parser import complex, device_config
 from pyfetto.perfetto_parser.query_runner import run_query
 import pyfetto.perfetto_parser.query_bank as qb
 from pyfetto import graphs
@@ -138,10 +113,9 @@ perfetto_trace = "path/to/trace.perfetto-trace"
 
 # Auto-detect device configuration from trace
 cluster_map = device_config.get_cluster_map(perfetto_trace)
-frequency_ranges_mhz = device_config.get_freq_ranges_mhz(perfetto_trace)
 
 # Run a query
-df = run_query(perfetto_trace, qb.pid_tgid_map)
+df = run_query(perfetto_trace, qb.tid_pid_map)
 
 # Generate a graph
 thread_summary = complex.get_thread_time_and_cluster_residency_bounded(
@@ -215,23 +189,24 @@ The 12 busiest threads by CPU time, with time at each observed frequency split b
 
 ### As a CLI
 
-After installation, the `pyfetto` command is available. The template notebook includes a hands-on CLI walkthrough; the snippets below serve as a quick reference:
+Use `uv run pyfetto` from the repository directory. The notebook also includes
+a CLI walkthrough.
 
 ```bash
 # List available queries and their arguments
-pyfetto list
+uv run pyfetto list
 
 # Run a query and print CSV to stdout
-pyfetto query -i my_perfetto_trace.perfetto-trace -q pid_tgid_map
+uv run pyfetto query -i my_perfetto_trace.perfetto-trace -q tid_pid_map
 
 # Write output to a file
-pyfetto query -i my_perfetto_trace.perfetto-trace -q pid_tgid_map -o workload_runtime.csv
+uv run pyfetto query -i my_perfetto_trace.perfetto-trace -q tid_pid_map -o threads.csv
 
-# Pass arguments to a parameterized query
-pyfetto query -i my_perfetto_trace.perfetto-trace -q thread_cpu_runtime_ns_bounded -a start_ns=10000,end_ns=40000
+# Pass arguments to a parameterised query
+uv run pyfetto query -i my_perfetto_trace.perfetto-trace -q thread_cpu_runtime_ns_bounded -a start_ns=10000,end_ns=40000
 
-# Output as confluence table
-pyfetto query -i my_perfetto_trace.perfetto-trace -q pid_tgid_map -c
+# Output as a Confluence table
+uv run pyfetto query -i my_perfetto_trace.perfetto-trace -q tid_pid_map -c
 ```
 
 #### Running analysis functions
@@ -240,22 +215,22 @@ The `analyze` command exposes complex analysis functions that combine multiple q
 
 ```bash
 # List available analysis functions and their arguments
-pyfetto list
+uv run pyfetto list
 
 # Run a simple analysis function
-pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_present_cpus
+uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_present_cpus
 
 # Pass arguments (key=value pairs)
-pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_thread_activity_bounded -a ts_start_ns=100000,ts_end_ns=500000
+uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_thread_activity_bounded -a ts_start_ns=100000,ts_end_ns=500000
 
 # Functions that need a cluster_map auto-resolve it from the trace
-pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_cluster_parallelism_bounded -a ts_start_ns=0,ts_end_ns=999999999
+uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_cluster_parallelism_bounded -a ts_start_ns=0,ts_end_ns=999999999
 
 # Override auto-resolved cluster_map with a JSON file
-pyfetto analyze -i my_perfetto_trace.perfetto-trace -f calculate_power_activity_per_cpu --cluster-map-json cluster_map.json
+uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f calculate_power_activity_per_cpu --cluster-map-json cluster_map.json
 
 # Write output to a file
-pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_energy_rails -o energy.json
+uv run pyfetto analyze -i my_perfetto_trace.perfetto-trace -f get_energy_rails -o energy.json
 ```
 
 Output format is automatic: functions returning DataFrames produce CSV, functions returning dicts produce JSON.
@@ -266,6 +241,7 @@ To make a new analysis function available via `pyfetto analyze`, decorate it wit
 
 ```python
 from pyfetto.perfetto_parser.cli_registry import cli_function
+import pandas as pd
 
 @cli_function
 def my_analysis(trace_filename: str, ts_start: int = 0, ts_end: int = 0) -> pd.DataFrame:
@@ -273,6 +249,15 @@ def my_analysis(trace_filename: str, ts_start: int = 0, ts_end: int = 0) -> pd.D
 ```
 
 Parameters named `trace_filename` and `trace_processor` are filled automatically by the CLI. Parameters typed as `pd.DataFrame` with a `None` default are treated as internal caching inputs and hidden. A parameter named `cluster_map` is auto-resolved from the trace unless the user provides `--cluster-map-json`. See `cli_registry.py` for full details.
+
+## Scope and contributions
+
+Pyfetto analyses Perfetto traces. Contributions should provide reusable
+features rather than scripts for a particular application or workload.
+
+Keep parsers for other trace formats in separate plugins, and workload-specific
+scripts in separate projects. See [CONTRIBUTING.md](CONTRIBUTING.md#scope) for the
+full contribution rules and examples.
 
 ## Plugins
 
@@ -455,6 +440,22 @@ must also apply the scope policy elsewhere, including notebooks and examples.
 ## Testing
 
 See [tests/README.md](tests/README.md) for the full testing guide, including integration tests, Docker, plugin tests, and how to write new tests.
+
+Release archives contain the installable package, not the contributor test suite.
+Use a Git checkout for testing. See the
+[distribution checks](tests/README.md#distribution-checks) for validating built archives.
+
+### Dependency management
+
+`pyproject.toml` defines the dependency ranges published with Pyfetto. `uv.lock`
+records the exact resolution used for development and automated checks; keep it
+committed and in sync with `pyproject.toml`. Normal setup uses `--locked` so stale
+lockfiles fail instead of changing implicitly.
+
+Use `uv add <package>` for runtime dependencies or
+`uv add --group dev <package>` for development tools. After an intentional
+dependency update, run `uv lock --check` and the relevant
+[contribution checks](CONTRIBUTING.md#validation). Do not edit `uv.lock` by hand.
 
 ## Example perfetto config
 
